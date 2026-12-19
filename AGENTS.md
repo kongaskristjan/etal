@@ -54,3 +54,7 @@
 ## Misc
 
 - When waiting task to finish (eg. tests etc), avoid endlessly polling for the finish
+- Keep shell commands short and single-purpose, as long compound commands interrupt the human with a permission prompt
+  - Never put a deleting command (eg. `rm -rf`, especially with a glob) into a `&&` chain. Prefer a fresh directory over emptying an existing one
+  - Use absolute paths instead of chaining `cd`
+  - Put longer logic into a script file in the scratchpad instead of an inline one-liner
