@@ -16,6 +16,7 @@ from pathlib import Path
 from etal.agentkit import install_kit
 from etal.harness.base import Harness
 from etal.harness.claude import ClaudeHarness
+from etal.harness.codex import CodexHarness
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.api import agent_api_router, deliver_report, gpu_usage_logger, proposal_state
 from etal.orchestrator.checker import SessionChecker
@@ -67,6 +68,7 @@ class Orchestrator:
         self.harnesses: Mapping[str, Harness] = harnesses or {
             "fake": FakeHarness(),
             "claude": ClaudeHarness(),
+            "codex": CodexHarness(),
         }
         self.pool = GpuPool([self.settings().fake_gpu_mb], on_release=gpu_usage_logger(storage))
         self._kit = (storage.data_dir / KIT_DIR).resolve()

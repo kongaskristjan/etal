@@ -12,6 +12,15 @@ make test   # run the test suite
 make lint   # ruff check and format check
 ```
 
+Checks against the real coding-agent CLIs (a few cents each, not part of `make test`):
+
+```sh
+make check-claude   # Claude Code, logged in
+make check-codex    # Codex CLI, logged in (`codex login`) or with CODEX_API_KEY
+```
+
+`make check-codex` keeps the raw output of every run in `codex-check/`. If it fails, send back the output of `codex --version`, the full output of the make command and the `codex-check/` folder; the docstring of `checks/test_codex_real.py` has the details.
+
 Environment variables:
 
 - `PORT` - server port (default `8000`); the server only listens on localhost.
