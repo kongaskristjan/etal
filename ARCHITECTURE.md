@@ -19,7 +19,7 @@ flowchart LR
 
 ```
 pyproject.toml   uv project, ruff and pytest config
-Makefile         run, test, lint, format
+Makefile         run, test, lint, format; check-claude (opt-in real Claude Code sessions)
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
   app.py         create_app(config): FastAPI app with lifespan hook and /healthz
@@ -41,13 +41,16 @@ src/etal/
   harness/
     base.py        Harness interface, the events SessionStarted/Usage/Result, Parser
     session.py     Session (runs one harness command, logs and parses its output), SessionOutcome
+    claude.py      ClaudeHarness: the Claude Code CLI (`claude -p`, stream-json) and its parser
+    pricing.py     list prices per model, request_cost(); a fallback price for unknown models
   orchestrator/
     gpu.py       GpuPool (VRAM leases, FIFO queue) and gpu_router (the lease endpoint)
   agentkit/      stdlib-only files shipped into the sandbox
     gpu.py       request_gpu(mb): holds a lease for the process's life, limits torch
   reports/
     ingest.py    validate_report, write_citations: report folder validation and citations.json
-tests/           pytest suite
+tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams
+checks/          opt-in checks against the real CLIs, not part of `make test`
 ```
 
 ## Storage
@@ -316,3 +319,17 @@ sequenceDiagram
 - Every command leads its own session and process group. `interrupt` signals the group: `SIGTERM`, then `SIGKILL` after a grace period.
 - `stop` kills the group of every command that was run, then repeatedly scans `/proc/*/environ` for the marker and kills what carries it, until nothing does. The scan finds processes that left their group (`setsid`, daemons); it needs Linux.
 - A command's output ends when the command exits, even if a background process it left behind keeps the pipe open: the pipe is drained once more after the exit and then closed.
+
+### Claude Code adapter
+
+`ClaudeHarness` runs `claude -p --model <model> --output-format stream-json --verbose --dangerously-skip-permissions -- <prompt>`, and `--resume <session id>` for a resume. Sessions live under the CLI's `$HOME/.claude/projects/<cwd>/`, so a resume needs the same home and workspace; the subprocess sandbox passes `HOME`, so the CLI uses the machine's login (or `ANTHROPIC_API_KEY` if given in the sandbox env).
+
+The parser (one per run) reads the JSON lines:
+
+- `session_id` from the first line (`system`/`init`, before any model call).
+- `assistant` lines, the main session's and the sub-agents' (`parent_tool_use_id` set): one line per content block, repeating the usage of the API response, so usage is kept per message id. Input and cache counts are final, output counts are not (the line is written before the response ends). Each response is priced with `request_cost` (1-hour cache writes at their own rate).
+- `result` lines, one per finished turn (more than one when a background sub-agent wakes the session again). `model_usage_since_last_result` holds the exact tokens and cost of the turn; `modelUsage` and `total_cost_usd` add up the whole session across resumes, so they are not used. `is_error` gives the `Result` error text.
+
+The run's `Usage` = what the result lines reported + what was streamed since the last result line. An interrupted run has no result line, so its usage stays the streamed estimate.
+
+`pricing.PRICES` maps model ids (snapshot and `[1m]` suffixes ignored) to input, output, cache read and 5-minute / 1-hour cache write prices, with a long-prompt tier where a model has one. An unknown model is priced at the most expensive rates and logged as a warning once.

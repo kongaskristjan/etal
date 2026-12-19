@@ -16,7 +16,7 @@ class SessionStarted:
 class Usage:
     """Token usage of one run (one start or resume command) so far: a running total, not a delta.
 
-    `input_tokens` excludes the cached ones. `cost_usd` is set only if the harness reports a cost.
+    `input_tokens` excludes the cached ones. `cost_usd` is the list-price cost in dollars, if known.
     """
 
     input_tokens: int = 0
