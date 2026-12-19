@@ -17,7 +17,7 @@
 - The main agent assigns each sub-agent its own server port. The sub-agent runs the app with `PORT=<port> make run` to avoid port clashes.
 - Each sub-agent keeps its logs, screenshots and build output in its own scratchpad subfolder, named by the main agent.
 - Sub-agents stop only the processes they started (by port or PID), never with a broad `pkill`.
-- Consider simple tasks with a less expensive model (eg. Fable (main agent) -> Opus (sub-agent)). Don't go below Opus or gpt sol models.
+- For claude: use Opus for sub-agents. Codex can continue using Astra sub-agents.
 
 ## Code quality
 
