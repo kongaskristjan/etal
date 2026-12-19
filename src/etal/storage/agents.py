@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS agents (
     accepted_direction TEXT,
     session_id TEXT,
     api_token TEXT NOT NULL UNIQUE,
-    token_budget INTEGER NOT NULL,
+    cost_budget_usd REAL NOT NULL,
     time_budget_s REAL NOT NULL,
     created_at TEXT NOT NULL,
     started_at TEXT,
@@ -69,7 +69,7 @@ class Agent:
     accepted_direction: str | None
     session_id: str | None
     api_token: str
-    token_budget: int
+    cost_budget_usd: float
     time_budget_s: float
     created_at: str
     started_at: str | None
@@ -106,7 +106,7 @@ class AgentsStore(StoreBase):
         type: AgentType,
         harness: str,
         model: str,
-        token_budget: int,
+        cost_budget_usd: float,
         time_budget_s: float,
         settings_revision_id: int | None = None,
         assignment_id: int | None = None,
@@ -121,7 +121,7 @@ class AgentsStore(StoreBase):
             self.db.execute(
                 "INSERT INTO agents (id, type, spawned_type, status, harness, model,"
                 " settings_revision_id, assignment_id, human_message, api_token,"
-                " token_budget, time_budget_s, created_at)"
+                " cost_budget_usd, time_budget_s, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent_id,
@@ -134,7 +134,7 @@ class AgentsStore(StoreBase):
                     assignment_id,
                     human_message,
                     secrets.token_urlsafe(32),
-                    token_budget,
+                    cost_budget_usd,
                     time_budget_s,
                     utc_now(),
                 ),

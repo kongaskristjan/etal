@@ -24,7 +24,7 @@ def storage(tmp_path):
 
 
 def make_agent(storage, type=AgentType.COMPOUND, **overrides):
-    values = {"harness": "fake", "model": "fake-1", "token_budget": 1000, "time_budget_s": 60.0}
+    values = {"harness": "fake", "model": "fake-1", "cost_budget_usd": 1.0, "time_budget_s": 60.0}
     return storage.create_agent(type=type, **(values | overrides))
 
 

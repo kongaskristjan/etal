@@ -100,7 +100,7 @@ erDiagram
         text accepted_direction
         text session_id "harness session, for resuming"
         text api_token UK
-        int token_budget
+        float cost_budget_usd
         real time_budget_s
         text created_at
         text started_at

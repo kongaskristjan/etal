@@ -22,7 +22,7 @@ def test_startup_opens_storage_and_fails_interrupted_agents(tmp_path):
             type=AgentType.COMPOUND,
             harness="fake",
             model="fake-1",
-            token_budget=1000,
+            cost_budget_usd=1.0,
             time_budget_s=60.0,
             status=AgentStatus.RESEARCHING,
         )
