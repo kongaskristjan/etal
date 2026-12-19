@@ -60,7 +60,6 @@
 
 /* Revisions */
 
-.empty { padding: 3rem 0; text-align: center; color: var(--muted); }
 table.revisions td { white-space: nowrap; }
 table.revisions td.chips { display: table-cell; white-space: normal; }
 table.revisions td.chips .chip { margin: 0.1rem 0; vertical-align: top; }

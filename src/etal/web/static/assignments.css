@@ -1,7 +1,5 @@
 /* The Assignments page: the queue form with its report picker, and the list of assignments. */
 
-.notice { margin: 0 0 0.75rem; padding: 0.5rem 0.8rem; color: var(--good); background: var(--good-bg); border-radius: 5px; }
-
 .problems { margin: 0 0 1rem; padding: 0.5rem 0.8rem; color: var(--bad); background: var(--bad-bg); border-radius: 5px; }
 .problems p { margin: 0; font-weight: 600; }
 .problems ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
@@ -36,9 +34,6 @@
 
 .submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin-top: 1.1rem; }
 .submit-row .hint { margin: 0; }
-button.primary { color: #fff; background: var(--accent); border-color: var(--accent); font-weight: 600; }
-button.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #000); }
-@media (prefers-color-scheme: dark) { button.primary { color: var(--bg); } button.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); } }
 
 /* Report picker */
 
@@ -86,8 +81,6 @@ button.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #000); 
 .live { margin-left: 0.4rem; color: var(--good); font-weight: 600; letter-spacing: 0.03em; text-transform: none; }
 .live::before { content: ""; display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.3rem; border-radius: 50%; background: currentColor; animation: pulse 2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
-
-.empty { padding: 2rem 0; text-align: center; color: var(--muted); }
 
 table.assignments .col-queued { width: 4.5rem; color: var(--muted); }
 table.assignments .col-type { width: 7rem; }

@@ -7,7 +7,6 @@
 .filters .check { display: flex; align-items: center; gap: 0.3rem; color: var(--muted); cursor: pointer; }
 
 .count { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; }
-.empty { padding: 3rem 0; text-align: center; color: var(--muted); }
 
 table.reports thead a { color: inherit; }
 table.reports th[aria-sort] { color: var(--text); }
