@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block head %}{% include "reports/_head.html" %}{% endblock %}
+{% block content %}
+<form id="filters" class="filters" action="/reports" method="get"
+      hx-get="/reports" hx-target="#report-list" hx-push-url="true"
+      hx-trigger="input delay:200ms, submit" hx-sync="this:replace">
+  <input type="search" name="q" value="{{ filters.q }}" placeholder="Search titles and abstracts" aria-label="Search titles and abstracts" autofocus>
+  <select name="type" aria-label="Report type">
+    <option value="">All types</option>
+    {% for type in types %}
+    <option value="{{ type }}"{% if filters.type == type %} selected{% endif %}>{{ type }}</option>
+    {% endfor %}
+  </select>
+  <select name="model" aria-label="Author model">
+    <option value="">All models</option>
+    {% for model in models %}
+    <option value="{{ model }}"{% if filters.model == model %} selected{% endif %}>{{ model }}</option>
+    {% endfor %}
+  </select>
+  <label class="check"><input type="checkbox" name="abstracts" value="1"{% if filters.abstracts %} checked{% endif %}> Abstracts</label>
+  <noscript><button>Filter</button></noscript>
+</form>
+<div id="report-list">
+  {% include "reports/_table.html" %}
+</div>
+{% endblock %}

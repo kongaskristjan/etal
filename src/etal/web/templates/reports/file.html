@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ path }} · {{ report.title }}{% endblock %}
+{% block head %}{% include "reports/_head.html" %}{% endblock %}
+{% block content %}
+{% set raw = "/reports/" ~ report.id ~ "/raw/" ~ (path | urlencode) %}
+<header class="file-header">
+  <p class="crumbs"><a href="/reports/{{ report.id }}">{{ report.title }}</a> <span class="dim">/</span> <a href="/reports/{{ report.id }}#files">files</a></p>
+  <h1><code>{{ path }}</code></h1>
+  <p class="meta"><span>{{ size | file_size }}</span> <a href="{{ raw }}">Open raw</a> <a href="{{ raw }}" download>Download</a></p>
+</header>
+{% if kind == "image" %}
+<p class="file-image"><img src="{{ raw }}" alt="{{ path }}"></p>
+{% elif kind == "html" %}
+<iframe class="file-frame" src="{{ raw }}" sandbox="{{ sandbox }}" title="{{ path }}"></iframe>
+{% elif kind == "text" %}
+{% if truncated %}<p class="none">Showing the first part of a large file; open it raw for all of it.</p>{% endif %}
+<pre class="file-text"><code>{{ text }}</code></pre>
+{% else %}
+<p class="none">This is a binary file; it cannot be shown here.</p>
+{% endif %}
+{% endblock %}

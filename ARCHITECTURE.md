@@ -10,6 +10,7 @@ One Python process: a FastAPI app served by uvicorn on `127.0.0.1:$PORT`. Its li
 flowchart LR
     main["__main__.py<br/>Config.from_env()"] --> app["app.py<br/>create_app(config)"]
     app --> healthz["GET /healthz"]
+    app --> web["web.install(app)<br/>human UI pages, /static"]
     app --> storage["storage.Storage<br/>app.state.storage"]
     storage --> db[("DATA_DIR/etal.db")]
     storage --> files[("DATA_DIR/reports, agents")]
@@ -22,7 +23,7 @@ pyproject.toml   uv project, ruff and pytest config
 Makefile         run, test, lint, format
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
-  app.py         create_app(config): FastAPI app with lifespan hook and /healthz
+  app.py         create_app(config): FastAPI app with lifespan hook, /healthz and the human UI
   __main__.py    runs the app with uvicorn on 127.0.0.1
   settings.py    Settings (immutable, validated swarm settings) and their revisions in storage
   storage/       persistence behind one client; re-exports Storage and the row types
@@ -47,6 +48,21 @@ src/etal/
     gpu.py       request_gpu(mb): holds a lease for the process's life, limits torch
   reports/
     ingest.py    validate_report, write_citations: report folder validation and citations.json
+  web/           the human UI: server-rendered pages with htmx
+    __init__.py      install(app): discovers the pages, builds the navigation, mounts /static
+    ui.py            shared by pages: templates, render(), NavEntry, formatting filters,
+                     form_values(), require_same_origin()
+    markdown.py      render_markdown, render_report: report markdown to sanitised HTML; rewrite_url
+    report_files.py  resolve (safe paths inside a report folder), list_files, raw_response
+    pages/
+      reports.py     the Reports page: list, report view, file viewer, raw files, boost
+    templates/
+      base.html      page frame and top navigation
+      reports/       templates of the Reports page (partials start with `_`)
+    static/
+      app.css        shared look: colours (light and dark), frame, tables, controls, tags, chips
+      reports.css, reports.js   the Reports page's own styles and behaviour
+      vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
 tests/           pytest suite
 ```
 
@@ -316,3 +332,54 @@ sequenceDiagram
 - Every command leads its own session and process group. `interrupt` signals the group: `SIGTERM`, then `SIGKILL` after a grace period.
 - `stop` kills the group of every command that was run, then repeatedly scans `/proc/*/environ` for the marker and kills what carries it, until nothing does. The scan finds processes that left their group (`setsid`, daemons); it needs Linux.
 - A command's output ends when the command exits, even if a background process it left behind keeps the pipe open: the pipe is drained once more after the exit and then closed.
+
+## Human UI
+
+`web.install(app)` mounts the interface: HTML rendered by Jinja templates, htmx for partial updates, hand-written CSS, no build step and nothing loaded from outside the app. `/` redirects to the first page of the navigation.
+
+A page is one module in `web/pages/` that exposes `router` (its routes) and `NAV` (a `NavEntry` with label, link and order), with its templates in `templates/<page>/` extending `base.html` and its own styles and scripts in `static/<page>.css` and `.js`, linked from the template's `head` block. Pages are discovered, so adding one changes no shared file.
+
+```mermaid
+flowchart LR
+    install["web.install(app)"] -->|"imports every module"| pages["pages/*.py<br/>router, NAV"]
+    pages --> routes["app routes"]
+    pages --> nav["nav in base.html<br/>sorted by NAV.order"]
+    pages -->|"ui.render()"| templates["templates/&lt;page&gt;/"]
+```
+
+What every page gets from `ui.py`:
+
+- `render(request, template, context)` adds a `Content-Security-Policy` that only allows the app's own scripts, styles, images and frames, so templates carry no inline script. htmx runs with `allowEval` and `allowScriptTags` off.
+- `require_same_origin` guards every page router: a request that changes state is refused when the browser reports another origin (`Sec-Fetch-Site`, `Origin`). This stops other websites and agent-written figures from posting to the app.
+- `form_values(request)` reads a urlencoded form post.
+
+### Reports page
+
+| Route | Shows |
+|---|---|
+| `GET /reports` | The list. Filters (`q`, `type`, `model`), `sort`, `dir` and `abstracts` are query parameters; htmx swaps `#report-list` and pushes the URL. |
+| `GET /reports/{id}` | The report: metadata, abstract, rendered body, relationship lists, files, boost. |
+| `GET /reports/{id}/files/{path}` | A file inside the UI: text shown, images and HTML figures embedded. |
+| `GET /reports/{id}/raw/{path}` | The file itself, for images, frames and downloads. |
+| `POST /reports/{id}/boost` | Stores one of the boost steps (0.25x to 4x), returns the control. |
+
+The list is built from `list_report_summaries` and `usage_by_agent`, then filtered and sorted in Python.
+
+### Rendering reports safely
+
+Reports are written by agents and may contain any markup, so everything that reaches a page goes through `web/markdown.py`:
+
+```mermaid
+flowchart LR
+    md["report.md / abstract"] --> parse["markdown-it<br/>+ math rules<br/>+ .html image to iframe"]
+    parse --> drop["drop title and<br/>Abstract section<br/>(report body only)"]
+    drop --> clean["nh3 allowlist<br/>iframe sandbox forced<br/>ids prefixed"]
+    clean --> urls["rewrite_url on<br/>every href and src"]
+    urls --> page["page<br/>KaTeX renders .math"]
+```
+
+- **Math.** `$...$` and `$$...$$` are taken out before markdown sees them (pandoc's rules, so `$3 and $4` stays text) and emitted as `.math` elements holding the TeX source; KaTeX renders them in the browser.
+- **Sanitising.** nh3 keeps an allowlist of tags and attributes: no scripts, event handlers, styles, forms or htmx attributes. Heading ids get the prefix `s-`, so they cannot collide with the page's ids.
+- **URLs.** `rewrite_url` resolves a relative path like on disk, where report folders are siblings. Links to a `report.md` go to that report's view, other links to the file viewer, images and frames to the raw route. Links may also go to http(s) and mailto targets; every other URL is dropped, including external images and frames.
+- **Interactive figures.** A markdown image whose target ends in `.html` becomes `<iframe sandbox="allow-scripts">`, without `allow-same-origin`.
+- **Files.** `report_files.resolve` only returns paths that, after resolving symlinks, lie inside the folder of a report known to storage. Every raw response carries `Content-Security-Policy: sandbox allow-scripts` and `nosniff`, so agent-written HTML or SVG has an opaque origin even when opened directly: it cannot read the app's pages, and its posts are refused by `require_same_origin`.
