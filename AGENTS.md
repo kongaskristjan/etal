@@ -14,7 +14,7 @@
 - Main agent: communicating with the human, high level planning, answering questions and basic research for asking them.
 - Sub-agents (only your general agent, not the ones specified in this project): implementation, review and testing.
 - Each sub-agent implements, verifies and commits in its own worktree, then merges the current branch into its own, resolves conflicts and re-runs the tests, so the main agent only has to fast-forward.
-- The main agent assigns each sub-agent its own server port. The sub-agent runs the app with `PORT=<port> DATA_DIR=<main checkout>/data make run` to avoid port clashes and repeated sequence downloads.
+- The main agent assigns each sub-agent its own server port. The sub-agent runs the app with `PORT=<port> make run` to avoid port clashes.
 - Each sub-agent keeps its logs, screenshots and build output in its own scratchpad subfolder, named by the main agent.
 - Sub-agents stop only the processes they started (by port or PID), never with a broad `pkill`.
 - Consider simple tasks with a less expensive model (eg. Fable (main agent) -> Opus (sub-agent)). Don't go below Opus or gpt sol models.
