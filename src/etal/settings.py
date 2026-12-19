@@ -129,6 +129,7 @@ LABELS = {
     "grace_cost_usd": "Wrap-up cost budget (USD)",
     "grace_time_s": "Wrap-up time budget (s)",
     "spend_cap_usd": "Swarm spend cap (USD)",
+    "pause_after_failures": "Failed agents in a row before the swarm pauses",
     "gpu_limit_mb": "GPU memory per agent (MB)",
     "fake_gpu_mb": "Fake GPU memory (MB)",
     "max_report_mb": "Report size limit (MB)",
@@ -140,6 +141,7 @@ LABELS = {
 _AT_LEAST = {
     "min_reports_for_prior_types": 0,
     "concurrency": 1,
+    "pause_after_failures": 1,
     "subset_size": 1,
     "new_report_count": 0,
     "gpu_limit_mb": 1,
@@ -205,6 +207,7 @@ class Settings:
     grace_cost_usd: float = 0.5
     grace_time_s: float = 600.0
     spend_cap_usd: float | None = None
+    pause_after_failures: int = 3
     gpu_limit_mb: int = 8192
     fake_gpu_mb: int = 16384
     max_report_mb: int = 200

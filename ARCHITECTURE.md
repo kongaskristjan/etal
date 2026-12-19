@@ -321,7 +321,7 @@ The directions are questions drawn from a pool by the agent id. An agent that wa
 
 ## Settings
 
-`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, GPU and report size limits, the weighted `models` regular agents are sampled from, and the duplicate checker's model, prompt and time limit. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, the number of failed agents in a row that pauses the swarm, GPU and report size limits, the weighted `models` regular agents are sampled from, and the duplicate checker's model, prompt and time limit. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
 
 Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
 
@@ -341,6 +341,7 @@ classDiagram
         checker: SessionChecker
         harnesses: fake, claude
         active_agent_ids
+        pause_reason
         settings()
         wake()
         start()
@@ -363,6 +364,8 @@ The spawner looks at the current settings on every tick (1 s), when an agent end
 - **Type:** the oldest assignment with agents left decides it (and adds its message and selected reports); otherwise it is drawn from `type_probabilities`, leaving out Compound and Criticize until `min_reports_for_prior_types` reports exist.
 - **Model:** drawn by weight from the `models` whose harness is known.
 - **Reports:** the assignment's selected reports (reason `assignment`), then for Compound and Criticize agents a fill up to `subset_size` (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`), where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A boost of 0 hides a report.
+
+**Failures in a row.** When `pause_after_failures` agents in a row end `failed`, with no agent `done` in between, the orchestrator pauses the swarm itself: it saves a settings revision with `running` off, like the human's pause, and sets `pause_reason` ("Paused after 3 failed agents in a row. Last failure: ..."), which the spawner clears once it sees the swarm `running` again. This stops a swarm whose agents all fail at once (harness not installed or logged in, usage limit reached) from spawning forever. Agents stopped on purpose, by cancelling their task (shutdown), are not counted.
 
 The agent row records the settings revision, the budgets of that moment and the assignment. The prompt (`prompts.py`) is the `agent_instructions` setting followed by the goal, the type's objective, the assignment's message and the budget; it is kept in `logs/prompt.md`.
 
