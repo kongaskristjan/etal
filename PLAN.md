@@ -184,4 +184,46 @@ Implementation and frameworks should strive to be simple. The main process is a 
 
 Automated tests use a scripted fake agent and a tiny CPU-only training task. Real harness sessions are only used for a few trivial end-to-end checks.
 
+## 5. Implementation steps
+
+Steps are parallelized on the fly where their dependencies allow.
+
+### 5.1. Milestone 1: a fake swarm runs end to end (no UI)
+
+1. **Skeleton.** uv project, `make run` / `make test`, FastAPI app on `PORT` with a `DATA_DIR`, ruff and pytest, stub `ARCHITECTURE.md` and `README.md`.
+2. **Storage.** SQLite schema (agents, reports, citations, proposals, report deliveries, settings revisions, usage log) and the `reports/` folder layout behind one storage client.
+3. **Report ingestion.** Validate a submitted report folder, parse typed citations from the markdown links, write `citations.json` in both directions.
+4. **Settings revisions.** Prompts, type probabilities, concurrency, budgets, models and harnesses, each change stored as a timestamped revision.
+5. **Sandbox interface + subprocess backend.** Workspace folder per agent, start, stop, time budget.
+6. **Harness interface + scripted fake agent.** The fake agent plays a full lifecycle on the tiny CPU-only training task.
+7. **Orchestrator API + agent CLI.** Get reports, request cited or citing reports, propose directions (blocking), request GPU memory, submit report.
+8. **Orchestrator loop.** Spawn up to the concurrency limit, pick the agent type, sample the report subset, enforce budgets, mark interrupted agents failed on restart.
+9. **Duplicate checker.** Picks the first non-duplicate of the ranked proposals, falls back to Compound on the closest reports, exempts Criticize reproductions.
+10. **GPU leases.** VRAM queue in the orchestrator with a fake GPU, plus the Python helper that requests a slot and makes torch enforce it.
+
+Check: a test starts a swarm of about 10 fake agents and ends with reports, typed citations and a usage log on disk.
+
+### 5.2. Milestone 2: the human can see and steer it
+
+11. **Reports page.** Filterable list, sanitised rendered report, relationship lists, boost and downgrade.
+12. **Assignments page.** Queue N researchers of a type with a message and optionally selected reports.
+13. **Settings page.** Edit everything from step 4 and browse past revisions.
+14. **Full overview agent and seed report.** Human-launched summary agent, and importing a human-written seed report with its code.
+
+Check: a browser pass over the three pages against the fake swarm.
+
+### 5.3. Milestone 3: real agents
+
+15. **Claude Code adapter.** `claude -p` with streamed JSON to a log, token usage and list-price cost recorded. Checked with a few trivial real runs.
+16. **Codex adapter.** Written against recorded output and verified by the human outside the development machine.
+17. **Docker backend.** Base image (torch, both CLIs, agent CLI, GPU helper), mounts, network allowlist proxy, real GPU. Verified by the human on the GPU node.
+18. **Credentials.** How logins or API keys reach the sandbox.
+
+Check: one real Claude Code agent completes a full lifecycle on the smoke task with the subprocess backend.
+
+### 5.4. Not yet scheduled
+
+- Automatic ranking and novelty boosts
+- Probabilistically injected human insights
+
 Each run's resolved configuration, prompts, model and harness, messages, report deliveries and requests, proposals, hardware performance logs, etc. should be logged. Token and GPU usage are logged per report, with tokens priced at list price so that cost stays comparable between subscription and API key use.
