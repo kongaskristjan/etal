@@ -250,7 +250,7 @@ Rules (headings and links come from the markdown-it token stream, so code is ign
 
 ## Agent API
 
-`agent_api_router(storage, pool, checker, settings)` builds the router an agent talks to, with its bearer token (`agents.api_token`) on every request. `settings` is a callable returning the current settings; `max_report_mb` and `gpu_limit_mb` are read per request. Replies are JSON: a success carries `budget` (cost left in list-price dollars from the usage log, time left since `started_at`), a refusal is `{"detail": text}` whose text names the `etal` command to run next. All routes run on the event loop.
+`agent_api_router(storage, pool, checker, settings, on_submitted)` builds the router an agent talks to, with its bearer token (`agents.api_token`) on every request. `settings` is a callable returning the current settings; `max_report_mb` and `gpu_limit_mb` are read per request. `on_submitted(agent_id)` is called once a report is stored. Replies are JSON: a success carries `budget` (cost left in list-price dollars from the usage log, time left since `started_at`), a refusal is `{"detail": text}` whose text names the `etal` command to run next. All routes run on the event loop.
 
 | Route under `/agent-api` | Operation |
 |---|---|
@@ -308,12 +308,12 @@ Submitting needs a decided proposal; after success it only reports that the repo
 `harness/fake_agent.py` is a standard-library script that plays an agent's lifecycle by running `etal` as a subprocess and reading its text output, so tests take the same path as LLM agents. It is started in the agent's workspace like a harness CLI:
 
 ```
-fake_agent.py --model ok|slow|crash|bad-report|checker [--resume <session id>] "<prompt or message>"
+fake_agent.py --model ok|slow|crash|bad-report|linger|checker [--resume <session id>] "<prompt or message>"
 ```
 
 It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. `FakeHarness` (`harness/fake.py`) builds the command line and parses these lines.
 
-Its steps: look at the given reports and fetch one related report, propose three directions, run a pure-Python logistic regression that takes a GPU lease, write the report (stating its direction) with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training (`ETAL_FAKE_SLOW_S`), `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it.
+Its steps: look at the given reports and fetch one related report, propose three directions, run a pure-Python logistic regression that takes a GPU lease, write the report (stating its direction) with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training (`ETAL_FAKE_SLOW_S`), `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it, `linger` goes on printing usage lines after submitting.
 
 The directions are questions drawn from a pool by the agent id. An agent that was given reports flocks: its first direction repeats the one stated in its first report, so the checker has something to reject. A Criticize agent with an even id proposes to reproduce that report instead and cites it as `reproduces`.
 
@@ -385,7 +385,7 @@ stateDiagram-v2
     failed --> [*]
 ```
 
-`proposing`, `researching` and `done` are set by the agent API, the others by the agent's task. The task runs the harness session in the agent's sandbox (`ETAL_URL`, `ETAL_TOKEN`, the kit) with `run_session` (`sessions.py`), which stores the session id when it appears, turns the harness's running usage totals into usage log increments, and interrupts the run when the agent's logged cost reaches the cost limit or the deadline passes. A session is resumed at most once:
+`proposing`, `researching` and `done` are set by the agent API, the others by the agent's task. The task runs the harness session in the agent's sandbox (`ETAL_URL`, `ETAL_TOKEN`, the kit) with `run_session` (`sessions.py`), which stores the session id when it appears, turns the harness's running usage totals into usage log increments, and interrupts the run when the agent's logged cost reaches the cost limit or the deadline passes. Once the report is accepted (the API's `on_submitted` hook), the run gets `end_after_submit_s` (an `Orchestrator` option, 10 s) to end by itself and is then interrupted, so an agent that keeps talking or leaves a process running does not hold its slot; its usage up to then is logged and it stays `done`. A session is resumed at most once:
 
 | The first run ends | Then |
 |---|---|

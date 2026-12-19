@@ -17,6 +17,8 @@ The prompt and the message are ignored. Behaviours (`--model`):
                 with a usage line every tenth of a second; when resumed it skips the sleep
     crash       exits with code 3 after proposing
     bad-report  like `ok`, but first submits an invalid report, then fixes it and resubmits
+    linger      like `ok`, but does not end after submitting: goes on with a usage line every
+                tenth of a second
     checker     not a researcher: the scripted duplicate checker, see `check_duplicates`
 
 Every step is skipped or repeated safely when its result exists, so any behaviour can be
@@ -50,7 +52,7 @@ import sys
 import time
 from pathlib import Path
 
-BEHAVIOURS = ("ok", "slow", "crash", "bad-report", "checker")
+BEHAVIOURS = ("ok", "slow", "crash", "bad-report", "linger", "checker")
 SLOW_TICK_S = 0.1
 STEP_USAGE = {"input_tokens": 1000, "output_tokens": 200, "cost_usd": 0.006}
 CITATION_TYPES = ("builds upon", "relates", "reuses", "explains", "contradicts", "other")
@@ -279,7 +281,11 @@ def play(behaviour: str, resumed: bool) -> str:
         problems = re.findall(r"^  [0-9]+[.] ", refused.stderr, flags=re.MULTILINE)
         refusal = f" (after fixing {len(problems)} problems)"
     write_report(folder, agent_id, result, reports, direction)
-    return etal("submit").stdout.splitlines()[0] + refusal
+    submitted = etal("submit").stdout.splitlines()[0] + refusal
+    while behaviour == "linger":
+        time.sleep(SLOW_TICK_S)
+        emit_usage()
+    return submitted
 
 
 def check_duplicates() -> str:

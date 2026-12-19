@@ -49,7 +49,8 @@ class Orchestrator:
 
     `base_url` is where the agents reach `router`, which the app has to mount. `tick_s` is
     how often the settings and assignments are looked at when nothing else happens; `wake`
-    makes the next look immediate.
+    makes the next look immediate. `end_after_submit_s` is how long a session may go on after
+    its report was accepted before it is interrupted.
     """
 
     def __init__(
@@ -62,6 +63,7 @@ class Orchestrator:
         sandbox_env: Mapping[str, str] | None = None,
         rng: random.Random | None = None,
         tick_s: float = 1.0,
+        end_after_submit_s: float = 10.0,
     ) -> None:
         self.storage = storage
         self.harnesses: Mapping[str, Harness] = harnesses or {
@@ -76,11 +78,15 @@ class Orchestrator:
         self.checker = SessionChecker(
             storage, self.harnesses, self._new_sandbox, self.settings, self._sandbox_env
         )
-        self.router = agent_api_router(storage, self.pool, self.checker, self.settings)
+        self.router = agent_api_router(
+            storage, self.pool, self.checker, self.settings, self._report_submitted
+        )
         self._base_url = base_url
         self._rng = rng or random.Random()
         self._tick_s = tick_s
+        self._end_after_submit_s = end_after_submit_s
         self._runs: dict[str, asyncio.Task[None]] = {}
+        self._submitted: dict[str, asyncio.Event] = {}
         self._wake = asyncio.Event()
         self._spawner: asyncio.Task[None] | None = None
         self._unusable_models: object = None
@@ -189,6 +195,7 @@ class Orchestrator:
     ) -> None:
         """An agent's task: play it, then always stop its sandbox and settle its outcome."""
         sandbox = self._new_sandbox()
+        self._submitted[agent.id] = asyncio.Event()
         failure: str | None = SHUTDOWN_REASON
         try:
             failure = await self._play(agent, settings, subset, sandbox)
@@ -206,7 +213,12 @@ class Orchestrator:
                         agent.id, status=AgentStatus.FAILED, failure_reason=failure
                     )
                 del self._runs[agent.id]
+                del self._submitted[agent.id]
                 self._wake.set()
+
+    def _report_submitted(self, agent_id: str) -> None:
+        if event := self._submitted.get(agent_id):
+            event.set()
 
     async def _play(
         self,
@@ -252,6 +264,7 @@ class Orchestrator:
                 on_session_id=lambda session_id: storage.update_agent(
                     agent.id, session_id=session_id
                 ),
+                submitted=self._submitted[agent.id], end_after_submit_s=self._end_after_submit_s,
             )  # fmt: skip
 
         command = harness.start_command(prompt, agent.model)

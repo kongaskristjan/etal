@@ -276,6 +276,19 @@ async def test_shutdown_fails_running_agents(tmp_path):
         assert swarm.orchestrator.active_agent_ids == []
 
 
+async def test_session_that_lingers_after_its_report_is_ended(tmp_path):
+    async with serve(tmp_path, end_after_submit_s=0.05) as swarm:
+        storage = swarm.storage
+        [agent] = await run_agents(swarm, models=fake("linger"))
+
+        assert (agent.status, agent.failure_reason) == (AgentStatus.DONE, None)
+        assert storage.get_report(agent.report_id)
+        lines = log_lines(storage, agent)
+        assert "result" not in {line["type"] for line in lines}
+        steps = [line for line in lines if line["type"] == "usage"]
+        assert storage.agent_usage(agent.id).cost_usd == pytest.approx(len(steps) * STEP_COST)
+
+
 async def test_swarm_of_fake_agents_end_to_end(swarm):
     """The milestone check: about ten agents, four at a time, leave a complete record."""
     storage = swarm.storage
