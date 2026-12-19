@@ -25,7 +25,8 @@ Output: one JSON object per line on stdout.
 
     {"type": "session", "session_id": "fake-1a2b3c4d"}      first line; the id to resume with
     {"type": "usage", "input_tokens": 1000, "output_tokens": 200, "cost_usd": 0.006}
-                                                            an increment, after each step
+                                                            after each step: the running total
+                                                            of this run, like `harness.base.Usage`
     {"type": "result", "ok": true, "text": "..."}           last line
 
 The exit code is 0 after a submitted report, 1 with an `"ok": false` result when a step
@@ -44,7 +45,7 @@ import time
 from pathlib import Path
 
 BEHAVIOURS = ("ok", "slow", "crash", "bad-report")
-USAGE = {"input_tokens": 1000, "output_tokens": 200, "cost_usd": 0.006}
+STEP_USAGE = {"input_tokens": 1000, "output_tokens": 200, "cost_usd": 0.006}
 CITATION_TYPES = ("builds upon", "relates", "reuses", "explains", "contradicts", "other")
 TOPICS = (
     "the learning rate",
@@ -96,8 +97,18 @@ class StepFailed(Exception):
     pass
 
 
+_usage = dict.fromkeys(STEP_USAGE, 0)
+
+
 def emit(**line: object) -> None:
     print(json.dumps(line), flush=True)
+
+
+def emit_usage() -> None:
+    """Count one more step and print the run's usage so far."""
+    for name, amount in STEP_USAGE.items():
+        _usage[name] = round(_usage[name] + amount, 6)
+    emit(type="usage", **_usage)
 
 
 def etal(*args: str, refused_ok: bool = False) -> subprocess.CompletedProcess:
@@ -106,7 +117,7 @@ def etal(*args: str, refused_ok: bool = False) -> subprocess.CompletedProcess:
         done = subprocess.run(["etal", *args], capture_output=True, text=True)
     except OSError as e:
         raise StepFailed(f"cannot run the etal command: {e}") from e
-    emit(type="usage", **USAGE)
+    emit_usage()
     if done.returncode != 0 and not (refused_ok and done.returncode == 1):
         raise StepFailed(f"`etal {args[0]}` exited with {done.returncode}: {done.stderr.strip()}")
     return done
@@ -150,7 +161,7 @@ def train(folder: Path, agent_id: str) -> dict:
         seed = int(agent_id, 16)
         command = [sys.executable, "code/train.py", str(seed), "0.5", "assets/results.json"]
         done = subprocess.run(command, cwd=folder, capture_output=True, text=True)
-        emit(type="usage", **USAGE)
+        emit_usage()
         if done.returncode != 0:
             raise StepFailed(f"training failed: {done.stderr.strip()}")
     return json.loads(results.read_text())
@@ -223,7 +234,7 @@ def play(behaviour: str, resumed: bool) -> str:
         deadline = time.monotonic() + float(os.environ.get("ETAL_FAKE_SLOW_S", "3600"))
         while time.monotonic() < deadline:
             time.sleep(0.5)
-            emit(type="usage", **USAGE)
+            emit_usage()
     reports = report_ids(etal("reports").stdout)
     refusal = ""
     if behaviour == "bad-report":

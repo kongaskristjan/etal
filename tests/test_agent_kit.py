@@ -122,8 +122,10 @@ def test_fake_agent_ok_ends_with_a_stored_report(swarm, tmp_path):
     done, lines = run_fake(swarm, agent, "--model", "ok")
     assert done.returncode == 0, done.stderr + done.stdout
     assert lines[0]["type"] == "session" and lines[0]["session_id"].startswith("fake-")
-    assert all(set(line) == {"type", *fake_agent.USAGE} for line in lines[1:-1])
-    assert lines[1]["type"] == "usage"
+    steps = len(lines) - 2
+    assert lines[1] == {"type": "usage", **fake_agent.STEP_USAGE}
+    assert [line["input_tokens"] for line in lines[1:-1]] == [1000 * n for n in range(1, steps + 1)]
+    assert lines[-2]["cost_usd"] == pytest.approx(0.006 * steps)
     assert lines[-1]["type"] == "result" and lines[-1]["ok"] is True
 
     report_id = f"compound-{agent.id}"

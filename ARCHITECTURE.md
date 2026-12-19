@@ -19,11 +19,12 @@ flowchart LR
 
 ```
 pyproject.toml   uv project, ruff and pytest config
-Makefile         run, test, lint, format
+Makefile         run, test, lint, format; check-claude (opt-in real Claude Code sessions)
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
   app.py         create_app(config): FastAPI app with lifespan hook and /healthz
   __main__.py    runs the app with uvicorn on 127.0.0.1
+  settings.py    Settings (immutable, validated swarm settings) and their revisions in storage
   storage/       persistence behind one client; re-exports Storage and the row types
     client.py              Storage: opens the connection, creates the schema, composes the areas
     base.py                StoreBase (connection + data dir shared by the areas), utc_now()
@@ -34,6 +35,15 @@ src/etal/
     usage.py               UsageStore: append-only usage log and its totals
     assignments.py         AssignmentsStore: human-queued work
     settings_revisions.py  SettingsRevisionsStore: opaque JSON revisions
+  sandbox/
+    base.py        Sandbox and Process interfaces
+    subprocess.py  SubprocessSandbox: local processes with a small environment
+  harness/
+    base.py        Harness interface, the events SessionStarted/Usage/Result, Parser
+    session.py     Session (runs one harness command, logs and parses its output), SessionOutcome
+    claude.py      ClaudeHarness: the Claude Code CLI (`claude -p`, stream-json) and its parser
+    pricing.py     list prices per model, request_cost(); a fallback price for unknown models
+    fake_agent.py  scripted agent without an LLM, driving the real `etal` command
   orchestrator/
     api.py       agent_api_router: the agent-facing HTTP API; deliver_report, gpu_usage_logger
     checker.py   Checker protocol and CheckResult awaited by propose; AcceptFirstChecker
@@ -41,11 +51,10 @@ src/etal/
   agentkit/      stdlib-only files shipped into the sandbox; install_kit(directory)
     cli.py       the `etal` command: the agent's only way to the agent API
     gpu.py       request_gpu(mb): holds a lease for the process's life, limits torch
-  harness/
-    fake_agent.py  scripted agent without an LLM, driving the real `etal` command
   reports/
     ingest.py    validate_report, write_citations: report folder validation and citations.json
-tests/           pytest suite
+tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams
+checks/          opt-in checks against the real CLIs, not part of `make test`
 ```
 
 ## Storage
@@ -274,7 +283,17 @@ Submitting needs a decided proposal; after success it only reports that the repo
 fake_agent.py --model ok|slow|crash|bad-report [--resume <session id>] "<prompt or message>"
 ```
 
-It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` increments, finally `{"type": "result", "ok", "text"}`. Its steps: look at the given reports and fetch one related report, propose three directions derived from its agent id (a Criticize agent with an even id proposes a reproduction), run a pure-Python logistic regression that takes a GPU lease, write the report with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training, `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it.
+It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. Its steps: look at the given reports and fetch one related report, propose three directions derived from its agent id (a Criticize agent with an even id proposes a reproduction), run a pure-Python logistic regression that takes a GPU lease, write the report with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training, `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it.
+
+## Settings
+
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, GPU and report size limits, the weighted `models` regular agents are sampled from and the `checker_model`. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
+
+Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
+
+- `current_settings(storage)` → `(settings, revision id)`: the latest revision, or the defaults and `None` before the first save. The orchestrator calls it on every decision, so changes apply without a restart; an agent records the revision it was spawned under.
+- `save_settings(storage, settings)` → revision id: a new revision unless the settings equal the current ones.
+- `settings_at(storage, revision id)`: the settings in effect at that revision.
 
 ## GPU leases
 
@@ -299,3 +318,89 @@ sequenceDiagram
     T--xR: process exits, socket closed
     R->>P: release(lease) → on_release(lease, MB-seconds)
 ```
+
+## Sandbox and harness
+
+An agent is one session of a coding-agent CLI (the harness) that runs inside a sandbox on the agent's workspace. Both are interfaces, so any harness runs in any sandbox.
+
+```mermaid
+classDiagram
+    class Sandbox {
+        start(workspace, env, time_limit)
+        run(argv) Process
+        stop()
+    }
+    class Process {
+        lines() output lines
+        wait() exit status
+        interrupt()
+    }
+    class Harness {
+        start_command(prompt, model) argv
+        resume_command(session_id, message, model) argv
+        parser() Parser
+    }
+    class Session {
+        start(sandbox, harness, command, log_path)$
+        events() parsed events
+        interrupt()
+        wait() SessionOutcome
+    }
+    Sandbox <|-- SubprocessSandbox
+    Sandbox --> Process : run
+    Session --> Process : reads
+    Session --> Harness : parser
+```
+
+- **Sandbox** (`sandbox/base.py`): one per agent. `run` starts a command in the workspace and can be called repeatedly. `Process.interrupt` stops one command (terminate, then kill) and leaves the sandbox usable. `stop` kills everything that still runs in it. `time_limit` makes the sandbox stop by itself.
+- **Harness** (`harness/base.py`): builds the command lines and creates a `Parser` per run, which turns one output line into events: `SessionStarted` (the harness's session id), `Usage` (the run's running token total, cost if reported) and `Result` (the harness finished by itself, with its error if any).
+- **Session** (`harness/session.py`): one run of a start or resume command. A background task appends every output line to the log file, parses it, queues the events for the caller and keeps the latest of each for the `SessionOutcome` (exit status, session id, usage, result).
+
+Session lifecycle as the orchestrator drives it, with the budget wrap-up:
+
+```mermaid
+sequenceDiagram
+    participant L as Orchestrator loop
+    participant S as Session
+    participant X as Sandbox
+    L->>X: start(workspace, env, time_limit)
+    L->>S: Session.start(start_command(prompt, model))
+    S->>X: run(argv)
+    loop while the harness runs
+        X-->>S: output line
+        S-->>L: log line appended, events (session id, usage)
+    end
+    alt harness finishes by itself
+        S-->>L: wait(): outcome with a Result
+    else budget runs out
+        L->>S: interrupt()
+        S-->>L: wait(): outcome with the session id
+        L->>S: Session.start(resume_command(session id, message, model))
+        S->>X: run(argv)
+        S-->>L: wait(): outcome
+    end
+    L->>X: stop()
+```
+
+### Subprocess sandbox
+
+`sandbox/subprocess.py` runs commands as local processes; it isolates nothing and is for development and tests.
+
+- Environment: only `PATH`, `HOME` and `LANG` of the orchestrator, the configured extra directories in front of `PATH`, the variables given to `start`, and a marker variable `ETAL_SANDBOX_ID` that is unique to the sandbox.
+- Every command leads its own session and process group. `interrupt` signals the group: `SIGTERM`, then `SIGKILL` after a grace period.
+- `stop` kills the group of every command that was run, then repeatedly scans `/proc/*/environ` for the marker and kills what carries it, until nothing does. The scan finds processes that left their group (`setsid`, daemons); it needs Linux.
+- A command's output ends when the command exits, even if a background process it left behind keeps the pipe open: the pipe is drained once more after the exit and then closed.
+
+### Claude Code adapter
+
+`ClaudeHarness` runs `claude -p --model <model> --output-format stream-json --verbose --dangerously-skip-permissions -- <prompt>`, and `--resume <session id>` for a resume. Sessions live under the CLI's `$HOME/.claude/projects/<cwd>/`, so a resume needs the same home and workspace; the subprocess sandbox passes `HOME`, so the CLI uses the machine's login (or `ANTHROPIC_API_KEY` if given in the sandbox env).
+
+The parser (one per run) reads the JSON lines:
+
+- `session_id` from the first line (`system`/`init`, before any model call).
+- `assistant` lines, the main session's and the sub-agents' (`parent_tool_use_id` set): one line per content block, repeating the usage of the API response, so usage is kept per message id. Input and cache counts are final, output counts are not (the line is written before the response ends). Each response is priced with `request_cost` (1-hour cache writes at their own rate).
+- `result` lines, one per finished turn (more than one when a background sub-agent wakes the session again). `model_usage_since_last_result` holds the exact tokens and cost of the turn; `modelUsage` and `total_cost_usd` add up the whole session across resumes, so they are not used. `is_error` gives the `Result` error text.
+
+The run's `Usage` = what the result lines reported + what was streamed since the last result line. An interrupted run has no result line, so its usage stays the streamed estimate.
+
+`pricing.PRICES` maps model ids (snapshot and `[1m]` suffixes ignored) to input, output, cache read and 5-minute / 1-hour cache write prices, with a long-prompt tier where a model has one. An unknown model is priced at the most expensive rates and logged as a warning once.
