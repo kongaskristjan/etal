@@ -20,8 +20,11 @@ import operator
 from collections.abc import Iterable
 from dataclasses import astuple, dataclass
 
+from etal.harness import claude_transcript
 from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Usage
+from etal.harness.claude_transcript import result_error
 from etal.harness.pricing import request_cost
+from etal.harness.transcript import Entry
 
 COMMON_FLAGS = ("--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions")
 
@@ -47,6 +50,9 @@ class ClaudeHarness(Harness):
 
     def parser(self) -> Parser:
         return ClaudeParser()
+
+    def transcribe(self, line: str) -> list[Entry]:
+        return claude_transcript.transcribe(line)
 
 
 @dataclass(frozen=True)
@@ -91,7 +97,7 @@ class ClaudeParser:
                     events.append(self._usage())
             case "result":
                 self._result(data)
-                events += [self._usage(), Result(_error(data))]
+                events += [self._usage(), Result(result_error(data))]
         return events
 
     def _assistant(self, message: dict) -> bool:
@@ -143,13 +149,3 @@ def _model_usage_tally(usage: dict) -> _Tally:
         usage.get("cacheCreationInputTokens") or 0,
         usage.get("costUSD") or 0.0,
     )
-
-
-def _error(result: dict) -> str | None:
-    """The error text of a result line, None if the turn succeeded."""
-    if not result.get("is_error") and result.get("subtype", "success") == "success":
-        return None
-    for text in (result.get("result"), "; ".join(map(str, result.get("errors") or ()))):
-        if isinstance(text, str) and text.strip():
-            return text.strip()
-    return str(result.get("subtype") or "error")

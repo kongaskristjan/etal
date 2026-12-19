@@ -4,6 +4,9 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
+from etal.harness import transcript
+from etal.harness.transcript import Entry
+
 
 @dataclass(frozen=True)
 class SessionStarted:
@@ -53,3 +56,11 @@ class Harness(ABC):
     @abstractmethod
     def parser(self) -> Parser:
         """A parser for the output of one run. It may keep state, so every run gets a new one."""
+
+    def transcribe(self, line: str) -> list[Entry]:
+        """What one output line adds to the human-readable transcript of a session.
+
+        Must depend on this line alone, so that any part of a log can be shown. A harness
+        without a translation of its own shows its lines as they are.
+        """
+        return transcript.raw(line)
