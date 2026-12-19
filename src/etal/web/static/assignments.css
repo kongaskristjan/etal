@@ -1,0 +1,142 @@
+/* The Assignments page: the queue form with its report picker, and the list of assignments. */
+
+.notice { margin: 0 0 0.75rem; padding: 0.5rem 0.8rem; color: var(--good); background: var(--good-bg); border-radius: 5px; }
+
+.problems { margin: 0 0 1rem; padding: 0.5rem 0.8rem; color: var(--bad); background: var(--bad-bg); border-radius: 5px; }
+.problems p { margin: 0; font-weight: 600; }
+.problems ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
+
+/* Form */
+
+.assign-form { margin-bottom: 1.5rem; padding: 1rem 1.25rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+.assign-form h1 { margin: 0 0 0.8rem; font-size: 1.15rem; }
+.assign-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.assign-form legend, .field > label { display: block; margin-bottom: 0.3rem; padding: 0; font-weight: 600; }
+.assign-form .hint { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.9rem; }
+
+.assign-grid { display: grid; grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "main picker" "submit picker"; gap: 0 2.5rem; }
+.assign-main { grid-area: main; }
+.picker { grid-area: picker; }
+.submit-row { grid-area: submit; align-self: start; }
+
+.field + .field { margin-top: 1rem; }
+.field input[type="number"] { width: 6rem; }
+.field textarea { display: block; width: 100%; min-height: 7.5rem; resize: vertical; line-height: 1.45; }
+
+.type-choice { display: inline-flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+.type-choice label { cursor: pointer; }
+.type-choice label + label { border-left: 1px solid var(--border); }
+.type-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.type-choice span { display: block; padding: 0.3rem 0.7rem; }
+.type-choice .tag { padding: 0; border: 0; font-size: 0.93rem; color: var(--text); }
+.type-choice label:hover > span { background: var(--hover); }
+.type-choice input:checked + span { background: var(--info-bg); box-shadow: inset 0 -2px 0 var(--accent); }
+.type-choice input:checked + span .tag { font-weight: 600; }
+.type-choice input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin-top: 1.1rem; }
+.submit-row .hint { margin: 0; }
+button.primary { color: #fff; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+button.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #000); }
+@media (prefers-color-scheme: dark) { button.primary { color: var(--bg); } button.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); } }
+
+/* Report picker */
+
+.picker:disabled .picker-on, .picker:not(:disabled) .picker-off { display: none; }
+.picker:disabled legend { color: var(--muted); }
+.picker .hint { margin: 0 0 0.5rem; }
+.optional { margin-left: 0.3rem; color: var(--muted); font-weight: normal; font-size: 0.9rem; }
+.picker-off { display: flex; align-items: center; justify-content: center; min-height: 10rem; margin: 0; padding: 1rem; text-align: center; color: var(--muted); border: 1px dashed var(--border); border-radius: 6px; }
+.pick-summary { margin: 0 0 0.35rem; font-weight: 600; font-size: 0.9rem; }
+.pick-summary:empty { display: none; }
+
+.picked { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.5rem; }
+.picked:empty { display: none; }
+.picked button { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; height: auto; padding: 0.1rem 0.25rem 0.1rem 0.5rem; font-size: 0.88rem; color: var(--info); background: var(--info-bg); border: 0; border-radius: 4px; }
+.picked button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picked button::after { content: "×"; padding: 0 0.2rem; font-size: 1.1em; line-height: 1; }
+.picked button:hover { background: color-mix(in srgb, var(--info-bg) 70%, var(--info)); }
+
+#pick-search { width: 100%; }
+
+.pick-list { max-height: 22rem; margin: 0.4rem 0 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border); border-radius: 5px; scrollbar-width: thin; }
+.pick + .pick { border-top: 1px solid var(--border); }
+.pick-row { display: flex; align-items: baseline; gap: 0.4rem 0.6rem; padding: 0.3rem 0.4rem 0.3rem 0.55rem; }
+.pick-row:hover { background: var(--hover); }
+.pick-row label { display: flex; align-items: baseline; flex: 1 1 auto; gap: 0.5rem; min-width: 0; cursor: pointer; }
+.pick-row input { flex: none; margin: 0; transform: translateY(0.1rem); }
+.pick-title { font-weight: 500; }
+.pick:has(input:checked) { background: color-mix(in srgb, var(--info-bg) 55%, transparent); }
+.pick-meta { flex: none; color: var(--muted); font-size: 0.88rem; white-space: nowrap; }
+.pick-abstract { padding: 0 0.8rem 0.6rem 2.1rem; font-size: 0.93rem; }
+.pick-abstract a { font-size: 0.88rem; }
+.abstract-text p { margin: 0 0 0.4rem; }
+.abstract-text img, .abstract-text iframe { max-width: 100%; }
+.abstract-text code { padding: 0.1em 0.3em; background: var(--sunken); border-radius: 3px; }
+.math:not(:has(.katex)) { font-family: var(--mono); font-size: 0.88em; color: var(--muted); }
+
+.abstract-toggle { flex: none; width: 1.3rem; height: 1.3rem; padding: 0; border: 0; background: none; color: var(--muted); border-radius: 4px; }
+.abstract-toggle::before { content: "▸"; display: inline-block; transition: transform 0.1s; }
+.abstract-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+
+/* List */
+
+.assignment-list h2 { margin: 0 0 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.assignment-list h2 .n { margin-left: 0.2rem; color: var(--text); }
+.live { margin-left: 0.4rem; color: var(--good); font-weight: 600; letter-spacing: 0.03em; text-transform: none; }
+.live::before { content: ""; display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.3rem; border-radius: 50%; background: currentColor; animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+
+.empty { padding: 2rem 0; text-align: center; color: var(--muted); }
+
+table.assignments .col-queued { width: 4.5rem; color: var(--muted); }
+table.assignments .col-type { width: 7rem; }
+table.assignments .col-message { min-width: 16rem; }
+table.assignments .col-agents { width: 40%; min-width: 16rem; }
+table.assignments .col-action { width: 1%; white-space: nowrap; text-align: right; }
+
+.message { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.with-reports { margin: 0.35rem 0 0; padding: 0; list-style: none; font-size: 0.93rem; }
+.with-reports li { padding-left: 1.1em; text-indent: -1.1em; }
+.with-reports li::before { content: "↳"; display: inline-block; width: 1.1em; text-indent: 0; color: var(--muted); }
+
+.progress { margin: 0; font-variant-numeric: tabular-nums; }
+.waiting { color: var(--warn); }
+.agent-list { margin: 0.3rem 0 0; padding: 0; list-style: none; font-size: 0.93rem; }
+.agent-list li { padding: 0.1rem 0; }
+.agent-list .result { font-weight: 500; }
+.agent-list .result::before { content: "→ "; color: var(--muted); font-weight: normal; }
+
+.status-starting, .status-proposing, .status-researching, .status-wrapping_up { color: var(--info); background: var(--info-bg); }
+.status-done { color: var(--good); background: var(--good-bg); }
+.status-failed { color: var(--bad); background: var(--bad-bg); }
+
+.just-queued > td { animation: flash 2.5s ease-out; }
+@keyframes flash { from { background: var(--info-bg); } }
+
+/* Narrow windows: the form stacks, the list rows become blocks. */
+
+@media (max-width: 1000px) {
+  .assign-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "main" "picker" "submit"; }
+  .assign-form .picker { margin-top: 1.25rem; }
+}
+
+@media (max-width: 700px) {
+  main { padding: 0.75rem 0.6rem 3rem; }
+  .assign-form { padding: 0.8rem 0.8rem 1rem; }
+  .pick-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .pick-meta { grid-row: 2; padding-left: 1.45rem; white-space: normal; }
+  .agent-list .result { display: block; padding-left: 1rem; }
+  table.assignments thead { display: none; }
+  table.assignments, table.assignments tbody, table.assignments tr, table.assignments td { display: block; width: auto; min-width: 0; }
+  table.assignments tr { display: grid; grid-template-columns: auto 1fr; padding: 0.5rem 0.6rem; }
+  table.assignments tbody tr + tr { border-top: 1px solid var(--border); }
+  table.assignments tbody tr + tr > td { border-top: 0; }
+  table.assignments td { padding: 0.15rem 0; }
+  table.assignments .col-queued { order: 2; width: auto; justify-self: end; }
+  table.assignments .col-type { order: 1; }
+  table.assignments .col-message, table.assignments .col-agents { grid-column: 1 / -1; order: 3; }
+  table.assignments .col-agents { order: 4; }
+  table.assignments .col-action { grid-column: 1 / -1; order: 5; text-align: left; }
+  table.assignments .col-action:empty { display: none; }
+}
