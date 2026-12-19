@@ -568,7 +568,7 @@ What every page gets from `ui.py`:
 
 ### Swarm control
 
-`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused or stopped by its spend cap, the agents at work (every agent not `done` or `failed`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
+`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused (with the orchestrator's `pause_reason` if it paused the swarm itself) or stopped by its spend cap, the agents at work (every agent not `done` or `failed`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
 
 ```mermaid
 sequenceDiagram

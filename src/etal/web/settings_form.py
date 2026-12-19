@@ -197,6 +197,11 @@ GROUPS = (
                 "Empty for no cap.",
                 placeholder="no cap",
             ),
+            Field(
+                "pause_after_failures",
+                "The swarm pauses itself when this many agents in a row fail, eg. because the "
+                "harness is not logged in or has reached its usage limit.",
+            ),
         ),
     ),
     Group(

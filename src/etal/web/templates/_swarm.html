@@ -9,6 +9,7 @@
 } %}
 <div id="swarm" class="swarm swarm-{{ swarm.state }}" hx-get="/settings/swarm" hx-trigger="every 5s" hx-swap="outerHTML">
   <span class="swarm-state" title="{{ states[swarm.state][1] }}">{{ states[swarm.state][0] }}</span>
+  {% if swarm.state == "paused" and swarm.pause_reason %}<span class="swarm-reason" title="{{ swarm.pause_reason }}">{{ swarm.pause_reason }}</span>{% endif %}
   <span class="swarm-stat" title="Agents at work now, of the concurrency limit"><b>{{ swarm.active }}</b>/{{ swarm.concurrency }} agents</span>
   <span class="swarm-stat" title="List-price spend of all agents so far{{ ', of the spend cap' if swarm.cap_usd is not none }}"><b>{{ swarm.spent_usd | usd }}</b> {% if swarm.cap_usd is none %}spent{% else %}of {{ swarm.cap_usd | usd }}{% endif %}</span>
   <form id="swarm-toggle-{{ 'on' if swarm.running else 'off' }}" hx-preserve method="post" action="/settings/swarm"
