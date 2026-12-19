@@ -1,4 +1,5 @@
-/* Shared look of the human UI: colours, page frame, tables, form controls, tags and chips.
+/* Shared look of the human UI: colours, page frame with the swarm control, tables, form
+   controls, notices, side columns, tags and chips.
    Page-specific rules live in <page>.css, linked from the page's templates. */
 
 :root {
@@ -18,6 +19,10 @@
   --info: #23509f;
   --info-bg: #e2eafa;
   --warn: #8a5a00;
+  --warn-bg: #fbedcf;
+  --independent: #2a9d8f;
+  --compound: #6a72d9;
+  --criticize: #d9902f;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 }
 
@@ -38,6 +43,7 @@
     --info: #a3bff7;
     --info-bg: #1d2c4c;
     --warn: #e0b45c;
+    --warn-bg: #3f3011;
   }
 }
 
@@ -66,10 +72,12 @@ code, pre, kbd, samp { font-family: var(--mono); font-size: 0.93em; }
 /* Page frame */
 
 .topbar {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.5rem;
-  height: 2.75rem;
+  gap: 0 1.5rem;
+  min-height: 2.75rem;
   padding: 0 1.25rem;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -78,7 +86,7 @@ code, pre, kbd, samp { font-family: var(--mono); font-size: 0.93em; }
 .brand { font-weight: 700; color: var(--text); letter-spacing: 0.01em; }
 .brand:hover { text-decoration: none; }
 
-.topbar nav { display: flex; align-self: stretch; gap: 0.25rem; }
+.topbar nav { display: flex; height: 2.75rem; gap: 0.25rem; }
 
 .topbar nav a {
   display: flex;
@@ -92,6 +100,38 @@ code, pre, kbd, samp { font-family: var(--mono); font-size: 0.93em; }
 .topbar nav a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
 
 main { max-width: 100rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
+
+/* Swarm control: state, live numbers and the start/pause button, at the right of the top bar */
+
+.swarm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.9rem; min-height: 2.75rem; margin-left: auto; padding: 0.35rem 0; white-space: nowrap; }
+.swarm form { margin: 0; }
+.swarm button { min-width: 4.2rem; }
+
+.swarm-state { display: inline-flex; align-items: center; gap: 0.45rem; height: 1.7rem; padding: 0 0.7rem 0 0.6rem; font-weight: 600; border-radius: 999px; }
+.swarm-state::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: currentColor; }
+.swarm-running .swarm-state { color: var(--good); background: var(--good-bg); }
+.swarm-running .swarm-state::before { animation: swarm-pulse 2s ease-in-out infinite; }
+.swarm-paused .swarm-state { color: var(--warn); background: var(--warn-bg); }
+.swarm-paused .swarm-state::before { height: 0.65rem; border: solid currentColor; border-width: 0 0.19rem; border-radius: 0; background: none; }
+.swarm-capped .swarm-state { color: var(--bad); background: var(--bad-bg); }
+
+@keyframes swarm-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .swarm-state::before { animation: none !important; } }
+
+.swarm-stat { color: var(--muted); font-variant-numeric: tabular-nums; }
+.swarm-stat b { font-weight: 600; color: var(--text); }
+
+@media (max-width: 480px) {
+  .topbar { padding: 0 0.6rem; }
+  .swarm { gap: 0.3rem 0.55rem; margin-left: 0; font-size: 0.93rem; flex-grow: 1; }
+  .swarm form { margin-left: auto; }
+  .swarm button { min-width: 0; }
+}
+
+.swarm-message { position: absolute; top: calc(100% + 0.4rem); right: 1.25rem; z-index: 20; max-width: calc(100% - 2.5rem); margin: 0; padding: 0.55rem 0.85rem; background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 6px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.16); }
+.swarm-message a { font-weight: 600; text-decoration: underline; }
+.swarm-message:not([hidden]) { animation: swarm-message-out 0.4s 12s forwards; }
+@keyframes swarm-message-out { to { opacity: 0; visibility: hidden; } }
 
 /* Form controls */
 
@@ -118,7 +158,36 @@ button, .button {
 
 button:hover, .button:hover { background: var(--hover); }
 
+a.button { display: inline-flex; align-items: center; color: inherit; }
+a.button:hover { text-decoration: none; }
+
+button.primary { padding: 0 1.1rem; font-weight: 600; color: var(--surface); background: var(--accent); border-color: var(--accent); }
+button.primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
+
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Notices: the outcome of an action, or a pointer to the next step */
+
+.notice { margin: 0 0 1rem; padding: 0.6rem 0.9rem; color: var(--good); background: var(--good-bg); border-radius: 6px; }
+.notice-info { color: var(--info); background: var(--info-bg); }
+.notice-bad { color: var(--bad); background: var(--bad-bg); }
+.notice a { color: inherit; text-decoration: underline; }
+.notice ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+
+/* Side column: small titled sections next to the main content */
+
+.side { font-size: 0.93rem; }
+.side section { padding: 0.8rem 0; border-top: 1px solid var(--border); scroll-margin-top: 1rem; }
+.side section:first-child { padding-top: 0; border-top: 0; }
+.side h2 { margin: 0 0 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.side h2 .n { margin-left: 0.2rem; color: var(--text); font-weight: 600; }
+
+.entries { margin: 0; padding: 0; list-style: none; }
+.entries li { padding: 0.25rem 0; }
+.entry-meta { color: var(--muted); font-size: 0.88rem; }
+
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; margin: 0 0 0.4rem; color: var(--muted); font-size: 0.93rem; }
+.crumbs { margin: 0 0 0.3rem; }
 
 /* Data tables */
 
@@ -152,13 +221,14 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 
 .tag { color: var(--muted); border: 1px solid var(--border); }
 .tag::before { content: ""; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.35em; border-radius: 50%; background: var(--muted); }
-.tag-independent::before { background: #2a9d8f; }
-.tag-compound::before { background: #6a72d9; }
-.tag-criticize::before { background: #d9902f; }
+.tag-independent::before { background: var(--independent); }
+.tag-compound::before { background: var(--compound); }
+.tag-criticize::before { background: var(--criticize); }
 
 .chip { color: var(--muted); background: var(--sunken); }
 .chip b { font-weight: 600; color: var(--text); }
-.chip-reproduces { color: var(--good); background: var(--good-bg); font-weight: 600; }
-.chip-contradicts { color: var(--bad); background: var(--bad-bg); font-weight: 600; }
-.chip-builds-upon { color: var(--info); background: var(--info-bg); }
-.chip-reproduces b, .chip-contradicts b, .chip-builds-upon b { color: inherit; }
+.chip-good, .chip-reproduces { color: var(--good); background: var(--good-bg); font-weight: 600; }
+.chip-bad, .chip-contradicts { color: var(--bad); background: var(--bad-bg); font-weight: 600; }
+.chip-warn { color: var(--warn); background: var(--warn-bg); font-weight: 600; }
+.chip-info, .chip-builds-upon { color: var(--info); background: var(--info-bg); }
+.chip-good b, .chip-bad b, .chip-warn b, .chip-info b, .chip-reproduces b, .chip-contradicts b, .chip-builds-upon b { color: inherit; }

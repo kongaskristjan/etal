@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "settings/_changes.html" as c %}
+{% block title %}Settings revisions{% endblock %}
+{% block head %}{% include "settings/_head.html" %}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <p class="crumbs"><a href="/settings">Settings</a> /</p>
+  <h1>Revisions</h1>
+</header>
+{% if rows %}
+<div class="table-scroll">
+<table class="data revisions">
+  <thead>
+    <tr>
+      <th>Revision</th>
+      <th>Saved</th>
+      <th title="How long it was in effect">In effect</th>
+      <th>Changed against the one before</th>
+      <th class="num" title="Agents spawned under this revision">Agents</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="col-id"><a href="/settings/revisions/{{ row.revision.id }}">Revision {{ row.revision.id }}</a></td>
+      <td class="col-saved">{{ row.revision.created_at | when }} <span class="dim">({{ row.revision.created_at | ago }})</span></td>
+      <td class="col-effect">{% if row.replaced_at %}{{ row.seconds_in_effect | duration }}{% else %}<span class="chip chip-good">now</span>{% endif %}</td>
+      <td class="chips">{{ c.chips(row.changes) }}</td>
+      <td class="num">{% if row.agents %}{{ row.agents }}{% else %}<span class="zero">0</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">No revisions yet. Every save of the settings, and every start and pause of the swarm, is kept as one.</p>
+{% endif %}
+{% endblock %}

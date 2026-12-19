@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false}'>
+  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "responseHandling": [{"code": "204", "swap": false}, {"code": "[23]..|422", "swap": true}, {"code": "...", "swap": false, "error": true}]}'>
   <title>{% block title %}{% endblock %} · et al.</title>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
@@ -17,6 +17,8 @@
       <a href="{{ entry.href }}"{% if request.url.path.startswith(entry.href) %} aria-current="page"{% endif %}>{{ entry.label }}</a>
       {% endfor %}
     </nav>
+    {% include "_swarm.html" %}
+    <p id="swarm-message" class="swarm-message" role="alert" hidden></p>
   </header>
   <main>
     {% block content %}{% endblock %}

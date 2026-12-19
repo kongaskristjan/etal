@@ -1,0 +1,265 @@
+"""Tests for the Settings page: the form, saving, revisions, and the swarm control in the header."""
+
+import dataclasses
+from dataclasses import fields
+from html import escape
+
+import pytest
+from fastapi.testclient import TestClient
+
+from etal.app import create_app
+from etal.config import Config
+from etal.settings import ModelChoice, Settings, current_settings, save_settings
+from etal.storage import AgentStatus, AgentType, Usage
+from etal.web.settings_diff import line_diff
+from etal.web.settings_form import FIELDS, to_form
+
+GOAL = "Make small transformers train faster."
+
+
+@pytest.fixture
+def client(tmp_path):
+    with TestClient(create_app(Config(data_dir=tmp_path)), follow_redirects=False) as client:
+        client.storage = client.app.state.storage
+        yield client
+
+
+def revisions(client):
+    return client.storage.list_settings_revisions()
+
+
+def save(client, base=None, **changes):
+    """Post the form as the page shows it for the settings in effect, with some fields changed."""
+    settings, revision_id = current_settings(client.storage)
+    form = to_form(settings) | {"base": "" if revision_id is None else str(revision_id)}
+    if base is not None:
+        form = to_form(Settings.from_dict(revisions(client)[base - 1].document)) | {"base": base}
+    return client.post("/settings", data=form | changes)
+
+
+def test_form_covers_every_setting_and_shows_the_values_in_effect(client):
+    assert {field.name for field in FIELDS} == {f.name for f in fields(Settings)} - {"running"}
+
+    page = client.get("/settings").text
+    assert '<a href="/settings" aria-current="page">Settings</a>' in page
+    assert "The defaults are in effect" in page
+    assert 'name="concurrency" value="2"' in page
+    assert 'name="type_probabilities.compound" value="40"' in page
+    assert 'name="spend_cap_usd" value="" placeholder="no cap"' in page
+    assert '<option value="fake" selected>fake</option>' in page
+    assert 'name="models.0.model" value="ok"' in page
+    assert "Cost budget per agent</label>" in page
+
+    save_settings(client.storage, dataclasses.replace(Settings(), goal=GOAL, concurrency=7))
+    page = client.get("/settings").text
+    assert f">{GOAL}</textarea>" in page
+    assert 'name="concurrency" value="7"' in page
+    assert "Revision 1</a> is in effect" in page
+
+
+def test_save_creates_a_revision_that_is_in_effect(client):
+    response = save(
+        client,
+        **{
+            "goal": f"  {GOAL}\r\nIn two lines. ",
+            "time_budget_s": "900",
+            "spend_cap_usd": "50",
+            "type_probabilities.independent": "1",
+            "type_probabilities.compound": "1",
+            "type_probabilities.criticize": "2",
+            "models.0.weight": "2",
+            "models.3.harness": "claude",
+            "models.3.model": "claude-opus-4-8",
+            "models.3.weight": "1",
+        },
+    )
+    assert response.headers["location"] == "/settings?saved=1"
+    settings, revision_id = current_settings(client.storage)
+    assert revision_id == 1
+    assert settings.goal == f"{GOAL}\nIn two lines."
+    assert (settings.time_budget_s, settings.spend_cap_usd) == (900, 50)
+    assert settings.type_probabilities[AgentType.CRITICIZE] == 0.5
+    assert settings.models == (
+        ModelChoice("fake", "ok", 2.0),
+        ModelChoice("claude", "claude-opus-4-8", 1.0),
+    )
+
+    page = client.get(response.headers["location"]).text
+    assert 'Saved as <a href="/settings/revisions/1">revision 1</a>, now in effect.' in page
+    assert 'name="type_probabilities.criticize" value="50"' in page
+    assert 'name="models.1.model" value="claude-opus-4-8"' in page
+
+
+def test_problems_are_shown_with_the_entered_values(client):
+    response = save(client, goal=GOAL, concurrency="0", **{"models.0.model": " "})
+    assert response.status_code == 422
+    assert revisions(client) == []
+    page = response.text
+    assert '<a href="#concurrency">Concurrent agents must be at least 1.</a>' in page
+    assert '<p class="field-problem">Concurrent agents must be at least 1.</p>' in page
+    assert '<a href="#models">Every model needs both a harness and a model name.</a>' in page
+    assert f">{GOAL}</textarea>" in page
+    assert 'name="concurrency" value="0"' in page
+    assert "data-dirty" in page
+
+
+def test_unchanged_save_creates_no_revision(client):
+    assert save(client, goal=GOAL).headers["location"] == "/settings?saved=1"
+    response = save(client)
+    assert response.headers["location"] == "/settings?unchanged=1"
+    assert "Nothing was changed" in client.get(response.headers["location"]).text
+
+    # Probabilities are shown rounded; saving the form as shown must not store the rounding.
+    sevenths = {"independent": 1, "compound": 2, "criticize": 4}
+    uneven = Settings.from_dict({"goal": GOAL, "type_probabilities": sevenths})
+    save_settings(client.storage, uneven)
+    assert 'name="type_probabilities.independent" value="14.3"' in client.get("/settings").text
+    assert save(client, concurrency="3").headers["location"] == "/settings?saved=3"
+    assert current_settings(client.storage)[0].type_probabilities == uneven.type_probabilities
+    assert save(client).headers["location"] == "/settings?unchanged=1"
+    assert len(revisions(client)) == 3
+
+
+def test_revisions_show_what_changed(client):
+    save(client, goal=f"{GOAL}\nUse three seeds.")
+    save(client, goal=f"{GOAL}\nUse five seeds.", concurrency="4")
+    agent = client.storage.create_agent(
+        type=AgentType.INDEPENDENT,
+        harness="fake",
+        model="ok",
+        cost_budget_usd=5.0,
+        time_budget_s=60.0,
+        settings_revision_id=2,
+    )
+    assert agent.settings_revision_id == 2
+
+    listing = client.get("/settings/revisions").text
+    assert listing.index("Revision 2</a>") < listing.index("Revision 1</a>")
+    assert '<span class="chip">Concurrent agents <b>2 → 4</b></span>' in listing
+    assert '<span class="chip" title="Edited">Research goal</span>' in listing
+
+    view = client.get("/settings/revisions/2").text
+    assert 'Changed against <a href="/settings/revisions/1">revision 1</a>' in view
+    assert (
+        '<span class="old">2</span> <span class="arrow">→</span> <span class="new">4</span>' in view
+    )
+    assert f'<div class="line same">{GOAL}</div>' in view
+    assert '<div class="line del">Use <mark>three</mark> seeds.</div>' in view
+    assert '<div class="line add">Use <mark>five</mark> seeds.</div>' in view
+    assert "1 agent spawned under it" in view
+    assert "<dt>Time budget per agent</dt>" in view and "7200 s (2 h)" in view
+    assert 'href="/settings?revision=2"' not in view
+
+    first = client.get("/settings/revisions/1").text
+    assert "Changed against the defaults" in first
+    assert 'href="/settings?revision=1"' in first
+    assert client.get("/settings/revisions/3").status_code == 404
+
+
+def test_an_old_revision_is_loaded_into_the_form_and_saved_as_a_new_one(client):
+    save(client, goal=GOAL, concurrency="3")
+    save(client, concurrency="5")
+    client.post("/settings/swarm", data={"running": "1"})
+
+    page = client.get("/settings?revision=1").text
+    assert 'name="concurrency" value="3"' in page
+    assert 'name="base" value="1"' in page
+    assert 'These are the values of <a href="/settings/revisions/1">revision 1</a>' in page
+    assert client.get("/settings?revision=9").status_code == 404
+
+    assert save(client, base=1).headers["location"] == "/settings?saved=4"
+    settings, _ = current_settings(client.storage)
+    assert (settings.concurrency, settings.running) == (3, True)
+
+
+def test_line_diff_leaves_out_distant_unchanged_lines():
+    old = "\n".join(f"line {n}" for n in range(1, 11))
+    diff = line_diff(old, old.replace("line 6", "another 6") + "\nline 11")
+    assert [(line.kind, "".join(text for text, _ in line.parts)) for line in diff] == [
+        ("skip", "3 unchanged lines"),
+        ("same", "line 4"),
+        ("same", "line 5"),
+        ("del", "line 6"),
+        ("add", "another 6"),
+        ("same", "line 7"),
+        ("same", "line 8"),
+        ("same", "line 9"),
+        ("same", "line 10"),
+        ("add", "line 11"),
+    ]
+    assert diff[3].parts == (("line", True), (" 6", False))
+
+
+def test_header_shows_the_swarm_state_and_live_numbers_on_every_page(client):
+    page = client.get("/reports").text
+    assert 'class="swarm swarm-paused"' in page
+    assert 'hx-get="/settings/swarm" hx-trigger="every 5s"' in page
+    assert "<b>0</b>/2 agents" in page and "<b>$0.00</b> spent" in page
+
+    save_settings(
+        client.storage,
+        dataclasses.replace(Settings(), goal=GOAL, running=True, spend_cap_usd=10.0),
+    )
+    agents = [
+        client.storage.create_agent(
+            type=AgentType.INDEPENDENT,
+            harness="fake",
+            model="ok",
+            cost_budget_usd=5.0,
+            time_budget_s=60.0,
+            status=status,
+        )
+        for status in (AgentStatus.RESEARCHING, AgentStatus.DONE, AgentStatus.QUEUED)
+    ]
+    client.storage.log_usage(agents[0].id, Usage(cost_usd=1.25))
+    client.storage.log_usage(agents[1].id, Usage(cost_usd=3.0))
+    control = client.get("/settings/swarm").text
+    assert 'class="swarm swarm-running"' in control
+    assert "<b>1</b>/2 agents" in control and "<b>$4.25</b> of $10.00" in control
+    assert ">Pause</button>" in control
+
+    client.storage.log_usage(agents[0].id, Usage(cost_usd=6.0))
+    control = client.get("/settings/swarm").text
+    assert 'class="swarm swarm-capped"' in control and "Spend cap reached" in control
+
+
+def test_start_and_pause_flip_running_as_revisions(client):
+    save(client, goal=GOAL)
+    htmx = {"HX-Request": "true"}
+
+    started = client.post("/settings/swarm", data={"running": "1"}, headers=htmx)
+    assert started.status_code == 200
+    assert 'class="swarm swarm-running"' in started.text
+    assert (
+        '<p id="swarm-message" class="swarm-message" role="alert" hx-swap-oob="true" hidden>'
+        in (started.text)
+    )
+    assert current_settings(client.storage)[0].running
+    assert '<span class="chip chip-good">Started</span>' in client.get("/settings/revisions").text
+
+    paused = client.post("/settings/swarm", data={"running": "0"}, headers=htmx)
+    assert 'class="swarm swarm-paused"' in paused.text
+    settings, revision_id = current_settings(client.storage)
+    assert (settings.running, settings.goal, revision_id) == (False, GOAL, 3)
+
+    # Without htmx the browser is sent back to a page.
+    plain = client.post("/settings/swarm", data={"running": "1"})
+    assert (plain.status_code, plain.headers["location"]) == (303, "/settings")
+    assert client.post("/settings/swarm", data={"running": "maybe"}).status_code == 422
+
+
+def test_swarm_does_not_run_without_a_goal(client):
+    refused = client.post("/settings/swarm", data={"running": "1"}, headers={"HX-Request": "true"})
+    assert refused.status_code == 422
+    assert 'class="swarm swarm-paused"' in refused.text
+    assert 'hx-swap-oob="true">' in refused.text
+    assert '<a href="/settings#goal">Set the goal</a>' in refused.text
+    assert revisions(client) == []
+    plain = client.post("/settings/swarm", data={"running": "1"})
+    assert plain.headers["location"] == "/settings#goal"
+
+    save_settings(client.storage, dataclasses.replace(Settings(), goal=GOAL, running=True))
+    cleared = save(client, goal="")
+    assert cleared.status_code == 422
+    assert escape("Research goal is empty") in cleared.text
+    assert current_settings(client.storage)[0].goal == GOAL

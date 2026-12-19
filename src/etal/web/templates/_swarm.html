@@ -1,0 +1,25 @@
+{# The swarm status control in the header of every page. It polls itself; the toggle form is
+   kept across polls while the state stays the same, so a click is never lost to a refresh.
+   `refused` is set in the reply to a start or pause. #}
+{% if swarm is not defined %}{% set swarm = swarm_status(request) %}{% endif %}
+{% set states = {
+  "running": ("Running", "Agents are being spawned."),
+  "paused": ("Paused", "No new agents are spawned. Active agents finish their work."),
+  "capped": ("Spend cap reached", "No new agents are spawned until you raise the spend cap in Settings."),
+} %}
+<div id="swarm" class="swarm swarm-{{ swarm.state }}" hx-get="/settings/swarm" hx-trigger="every 5s" hx-swap="outerHTML">
+  <span class="swarm-state" title="{{ states[swarm.state][1] }}">{{ states[swarm.state][0] }}</span>
+  <span class="swarm-stat" title="Agents at work now, of the concurrency limit"><b>{{ swarm.active }}</b>/{{ swarm.concurrency }} agents</span>
+  <span class="swarm-stat" title="List-price spend of all agents so far{{ ', of the spend cap' if swarm.cap_usd is not none }}"><b>{{ swarm.spent_usd | usd }}</b> {% if swarm.cap_usd is none %}spent{% else %}of {{ swarm.cap_usd | usd }}{% endif %}</span>
+  <form id="swarm-toggle-{{ 'on' if swarm.running else 'off' }}" hx-preserve method="post" action="/settings/swarm"
+        hx-post="/settings/swarm" hx-target="#swarm" hx-swap="outerHTML">
+    <input type="hidden" name="running" value="{{ '0' if swarm.running else '1' }}">
+    {% if swarm.running %}<button title="Stop spawning agents; active agents finish their work">Pause</button>
+    {% else %}<button class="primary" title="Start spawning agents">Start</button>{% endif %}
+  </form>
+</div>
+{% if refused is defined %}
+<p id="swarm-message" class="swarm-message" role="alert" hx-swap-oob="true"{% if not refused %} hidden{% endif %}>
+  {% if refused %}The swarm needs a research goal to start. <a href="/settings#goal">Set the goal</a> and save it first.{% endif %}
+</p>
+{% endif %}

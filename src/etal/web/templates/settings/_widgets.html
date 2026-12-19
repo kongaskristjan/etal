@@ -1,0 +1,83 @@
+{# The form widgets: one macro per `Field.widget`, called as widget(field, values, options).
+   `values` are the flat form fields; the first control of a widget carries the id `input-<name>`. #}
+
+{% macro number(field, values, options) %}
+<span class="quantity">
+  {% if field.unit == "USD" %}<span class="unit">$</span>{% endif %}
+  <input type="number" step="any" id="input-{{ field.name }}" name="{{ field.name }}" value="{{ values[field.name] }}"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %} aria-describedby="hint-{{ field.name }}">
+  {% if field.unit in ("s", "MB") %}
+  <span class="unit">{{ field.unit }}</span>
+  <output class="readout" data-readout="{{ field.unit }}"></output>
+  {% endif %}
+</span>
+{% endmacro %}
+
+{% macro text(field, values, options) %}
+<textarea id="input-{{ field.name }}" name="{{ field.name }}" rows="{{ field.rows }}" aria-describedby="hint-{{ field.name }}">{{ values[field.name] }}</textarea>
+{% endmacro %}
+
+{% macro type_weights(field, values, options) %}
+<div class="weights" data-shares>
+  {% for kind in options.types %}
+  <label class="weight">
+    <span class="tag tag-{{ kind }}">{{ kind }}</span>
+    <input type="number" step="any" min="0"{% if loop.first %} id="input-{{ field.name }}"{% endif %} name="{{ field.key(kind) }}" value="{{ values[field.key(kind)] }}" data-weight>
+    <output class="share" data-share title="Share of the spawned agents"></output>
+    <span class="share-bar" aria-hidden="true"><span class="seg seg-{{ kind }}" data-seg></span></span>
+  </label>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro type_texts(field, values, options) %}
+{% for kind in options.types %}
+<div class="type-text">
+  <label for="{{ 'input-' ~ field.name if loop.first else field.key(kind) }}"><span class="tag tag-{{ kind }}">{{ kind }}</span></label>
+  <textarea id="{{ 'input-' ~ field.name if loop.first else field.key(kind) }}" name="{{ field.key(kind) }}" rows="{{ field.rows }}">{{ values[field.key(kind)] }}</textarea>
+</div>
+{% endfor %}
+{% endmacro %}
+
+{% macro harness_select(name, value, options, id="") %}
+<select name="{{ name }}"{% if id %} id="{{ id }}"{% endif %} aria-label="Harness">
+  {% for harness in options.harnesses %}
+  <option value="{{ harness }}"{% if harness == value %} selected{% endif %}>{{ harness }}</option>
+  {% endfor %}
+  {% if value and value not in options.harnesses %}<option value="{{ value }}" selected>{{ value }}</option>{% endif %}
+</select>
+{% endmacro %}
+
+{% macro model_input(name, value) %}
+<input type="text" name="{{ name }}" value="{{ value }}" list="model-names" placeholder="model id" aria-label="Model" spellcheck="false" autocapitalize="off">
+{% endmacro %}
+
+{% macro model(field, values, options) %}
+<span class="model-ref">
+  {{ harness_select(field.name ~ ".harness", values[field.name ~ ".harness"], options, "input-" ~ field.name) }}
+  {{ model_input(field.name ~ ".model", values[field.name ~ ".model"]) }}
+</span>
+{% endmacro %}
+
+{% macro model_row(field, number, row, options) %}
+<tr>
+  <td>{{ harness_select(field.name ~ "." ~ number ~ ".harness", row.harness, options) }}</td>
+  <td>{{ model_input(field.name ~ "." ~ number ~ ".model", row.model) }}</td>
+  <td><input type="number" step="any" min="0" name="{{ field.name }}.{{ number }}.weight" value="{{ row.weight }}" aria-label="Weight" data-weight></td>
+  <td class="num"><output class="share" data-share title="Share of the spawned agents"></output></td>
+  <td><button type="button" class="icon" data-remove-row title="Remove this model" aria-label="Remove this model">×</button></td>
+</tr>
+{% endmacro %}
+
+{% macro models(field, values, options) %}
+<table class="models" data-shares>
+  <thead><tr><th>Harness</th><th>Model</th><th>Weight</th><th class="num">Share</th><th></th></tr></thead>
+  <tbody>
+    {% for number, row in field.numbered_rows(values) %}{{ model_row(field, number, row, options) }}{% endfor %}
+  </tbody>
+</table>
+<template data-row-template>{{ model_row(field, "__n__", {"harness": "", "model": "", "weight": "1"}, options) }}</template>
+<button type="button" id="input-{{ field.name }}" data-add-row>Add model</button>
+<datalist id="model-names">
+  {% for name in options.model_names %}<option value="{{ name }}">{% endfor %}
+</datalist>
+{% endmacro %}

@@ -76,8 +76,25 @@ def age(timestamp: str) -> str:
     return f"{int(seconds // 86400)}d"
 
 
+def ago(timestamp: str) -> str:
+    """`age` as a phrase: `just now`, `12m ago`."""
+    short = age(timestamp)
+    return "just now" if short == "now" else f"{short} ago"
+
+
 def when(timestamp: str) -> str:
     return datetime.fromisoformat(timestamp).astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def duration(seconds: float) -> str:
+    """A time span in its two largest units: `45 s`, `10 min`, `2 h 30 min`, `3 d 4 h`."""
+    left = round(seconds)
+    parts = []
+    for unit, size in (("d", 86400), ("h", 3600), ("min", 60), ("s", 1)):
+        count, left = divmod(left, size)
+        if count:
+            parts.append(f"{count} {unit}")
+    return " ".join(parts[:2]) or "0 s"
 
 
 def usd(amount: float) -> str:
@@ -105,3 +122,4 @@ def multiplier(value: float) -> str:
 templates.env.filters.update(
     age=age, when=when, usd=usd, gpu_time=gpu_time, file_size=file_size, multiplier=multiplier
 )
+templates.env.filters.update(ago=ago, duration=duration)

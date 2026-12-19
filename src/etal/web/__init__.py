@@ -14,6 +14,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from etal.web import pages
+from etal.web.swarm import swarm_status
 from etal.web.ui import WEB_DIR, require_same_origin, templates
 
 
@@ -26,7 +27,7 @@ def install(app: FastAPI) -> None:
     modules.sort(key=lambda module: module.NAV.order)
     for module in modules:
         app.include_router(module.router, dependencies=[Depends(require_same_origin)])
-    templates.env.globals["nav"] = [module.NAV for module in modules]
+    templates.env.globals.update(nav=[module.NAV for module in modules], swarm_status=swarm_status)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     home = modules[0].NAV.href
 

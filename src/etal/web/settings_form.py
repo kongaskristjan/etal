@@ -1,0 +1,338 @@
+"""The Settings form as data: its fields in groups, their form encoding and their display.
+
+A `Field` describes one attribute of `Settings`: `widget` names the macro in
+`templates/settings/_widgets.html` that draws it, `to_form` and `from_form` translate
+between its value and flat form fields, `leaves` are its human-readable values in a
+revision. A new setting is one more entry in `GROUPS`.
+"""
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, ClassVar
+
+from etal.settings import LABELS, REGULAR_TYPES, ModelChoice, ModelRef, Settings
+from etal.web.ui import duration, usd
+
+HARNESSES = ("fake", "claude")
+
+_UNIT = re.compile(r"(.*) \((USD|s|MB)\)")
+
+Form = Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Leaf:
+    """One displayed value of a revision; `long` ones are compared line by line."""
+
+    label: str
+    text: str
+    long: bool = False
+
+
+@dataclass(frozen=True)
+class Field:
+    """A number, unless a subclass says otherwise; the unit comes from its label."""
+
+    name: str
+    hint: str = ""
+    placeholder: str = ""
+    rows: int = 4
+    # Phrases, besides the label, by which the model's problems name this field.
+    mentions: tuple[str, ...] = ()
+
+    widget: ClassVar[str] = "number"
+
+    @property
+    def label(self) -> str:
+        match = _UNIT.fullmatch(LABELS[self.name])
+        return match[1] if match else LABELS[self.name]
+
+    @property
+    def unit(self) -> str:
+        match = _UNIT.fullmatch(LABELS[self.name])
+        return match[2] if match else ""
+
+    def concerns(self, problem: str) -> bool:
+        return any(phrase in problem for phrase in (LABELS[self.name], *self.mentions))
+
+    def to_form(self, value: Any) -> dict[str, str]:
+        return {self.name: "" if value is None else _number(value)}
+
+    def from_form(self, form: Form) -> Any:
+        """The field's part of a settings document; `Settings.from_dict` parses numbers."""
+        return form.get(self.name, "").strip()
+
+    def leaves(self, value: Any) -> list[Leaf]:
+        if value is None:
+            return [Leaf(self.label, self.placeholder or "none")]
+        if self.unit == "USD":
+            return [Leaf(self.label, usd(value))]
+        if self.unit == "s":
+            return [Leaf(self.label, f"{_number(value)} s ({duration(value)})")]
+        return [Leaf(self.label, f"{_number(value)} {self.unit}".strip())]
+
+
+class Text(Field):
+    widget = "text"
+
+    def to_form(self, value: str) -> dict[str, str]:
+        return {self.name: value}
+
+    def from_form(self, form: Form) -> str:
+        return _text(form.get(self.name, ""))
+
+    def leaves(self, value: str) -> list[Leaf]:
+        return [Leaf(self.label, value, long=True)]
+
+
+class PerType(Field):
+    """A value for each regular agent type."""
+
+    def key(self, kind: str) -> str:
+        return f"{self.name}.{kind}"
+
+
+class TypeWeights(PerType):
+    """A weight per agent type, entered in any scale and shown as percentages."""
+
+    widget = "type_weights"
+
+    def to_form(self, value: Mapping[str, float]) -> dict[str, str]:
+        return {self.key(kind): _number(round(value[kind] * 100, 1)) for kind in REGULAR_TYPES}
+
+    def from_form(self, form: Form) -> dict[str, str]:
+        return {str(kind): form.get(self.key(kind), "").strip() for kind in REGULAR_TYPES}
+
+    def leaves(self, value: Mapping[str, float]) -> list[Leaf]:
+        return [
+            Leaf(f"{self.label}: {kind}", f"{_number(round(value[kind] * 100, 1))}%")
+            for kind in REGULAR_TYPES
+        ]
+
+
+class TypeTexts(PerType):
+    """A text per agent type."""
+
+    widget = "type_texts"
+
+    def to_form(self, value: Mapping[str, str]) -> dict[str, str]:
+        return {self.key(kind): value[kind] for kind in REGULAR_TYPES}
+
+    def from_form(self, form: Form) -> dict[str, str]:
+        return {str(kind): _text(form.get(self.key(kind), "")) for kind in REGULAR_TYPES}
+
+    def leaves(self, value: Mapping[str, str]) -> list[Leaf]:
+        return [Leaf(f"{self.label}: {kind}", value[kind], long=True) for kind in REGULAR_TYPES]
+
+
+class Model(Field):
+    """One harness and model."""
+
+    widget = "model"
+    parts: ClassVar[tuple[str, ...]] = ("harness", "model")
+
+    def to_form(self, value: ModelRef) -> dict[str, str]:
+        return {f"{self.name}.harness": value.harness, f"{self.name}.model": value.model}
+
+    def from_form(self, form: Form) -> dict[str, str]:
+        return {part: form.get(f"{self.name}.{part}", "").strip() for part in self.parts}
+
+    def leaves(self, value: ModelRef) -> list[Leaf]:
+        return [Leaf(self.label, f"{value.harness} {value.model}")]
+
+
+class Models(Model):
+    """The weighted list of models: one numbered row of form fields per model."""
+
+    widget = "models"
+    parts = ("harness", "model", "weight")
+
+    def to_form(self, value: tuple[ModelChoice, ...]) -> dict[str, str]:
+        form = {}
+        for index, choice in enumerate(value):
+            form[f"{self.name}.{index}.harness"] = choice.harness
+            form[f"{self.name}.{index}.model"] = choice.model
+            form[f"{self.name}.{index}.weight"] = _number(choice.weight)
+        return form
+
+    def numbered_rows(self, form: Form) -> list[tuple[int, dict[str, str]]]:
+        """The rows present in a form, in order, each with its number."""
+        pattern = re.compile(rf"{re.escape(self.name)}\.(\d+)\.\w+")
+        numbers = sorted({int(match[1]) for key in form if (match := pattern.fullmatch(key))})
+        return [
+            (n, {part: form.get(f"{self.name}.{n}.{part}", "").strip() for part in self.parts})
+            for n in numbers
+        ]
+
+    def from_form(self, form: Form) -> list[dict[str, str]]:
+        return [row for _, row in self.numbered_rows(form)]
+
+    def leaves(self, value: tuple[ModelChoice, ...]) -> list[Leaf]:
+        lines = [f"{m.harness} {m.model}, weight {_number(m.weight)}" for m in value]
+        return [Leaf(self.label, "\n".join(lines), long=True)]
+
+
+@dataclass(frozen=True)
+class Group:
+    title: str
+    fields: tuple[Field, ...]
+
+    @property
+    def anchor(self) -> str:
+        return "section-" + self.title.lower().replace(" ", "-")
+
+
+GROUPS = (
+    Group(
+        "Swarm",
+        (
+            Text(
+                "goal",
+                "What the swarm researches. Every agent is given this text; "
+                "the swarm cannot run without it.",
+            ),
+            Field("concurrency", "How many agents run at the same time."),
+            Field(
+                "spend_cap_usd",
+                "No agents are spawned once the list-price spend of all agents reaches this. "
+                "Empty for no cap.",
+                placeholder="no cap",
+            ),
+        ),
+    ),
+    Group(
+        "Agent types",
+        (
+            TypeWeights(
+                "type_probabilities",
+                "How often each type is spawned. Enter relative weights in any scale: "
+                "they are scaled to add up to 100%.",
+                mentions=("type probability", "The probability of"),
+            ),
+            TypeTexts(
+                "type_objectives",
+                "What an agent of each type is told to pursue.",
+                rows=3,
+                mentions=("The objective of",),
+            ),
+            Field(
+                "min_reports_for_prior_types",
+                "Until the swarm has this many reports, every agent is an Independent one.",
+            ),
+        ),
+    ),
+    Group(
+        "Report sampling",
+        (
+            Field(
+                "subset_size",
+                "How many prior reports a Compound or Criticize agent starts with. "
+                "It can fetch more along their citations.",
+            ),
+            Field(
+                "new_report_boost",
+                "Multiplies the chance of each of the newest reports to be picked, "
+                "on top of your own boost of a report. 1 treats new and old alike.",
+            ),
+            Field("new_report_count", "How many of the newest reports get the new report boost."),
+        ),
+    ),
+    Group(
+        "Budgets",
+        (
+            Field(
+                "cost_budget_usd",
+                "List-price cost of the tokens an agent may use before it has to wrap up.",
+            ),
+            Field("time_budget_s", "How long an agent may run before it has to wrap up."),
+            Field(
+                "grace_cost_usd",
+                "What an agent that ran out of budget may still spend on writing up its report.",
+            ),
+            Field(
+                "grace_time_s",
+                "How long an agent that ran out of budget has to write up its report "
+                "before it is stopped.",
+            ),
+        ),
+    ),
+    Group(
+        "Models",
+        (
+            Models(
+                "models",
+                "Each new agent draws its harness and model from this list, "
+                "in proportion to the weights.",
+                mentions=(
+                    "Every model needs",
+                    "At least one model needs",
+                    "The weight of",
+                    "is listed more than once",
+                    "A model",
+                ),
+            ),
+            Model("checker_model", "Checks every agent's proposed directions for duplicates."),
+        ),
+    ),
+    Group(
+        "GPU",
+        (
+            Field("gpu_limit_mb", "The most GPU memory one agent may hold at a time."),
+            Field(
+                "fake_gpu_mb",
+                "Size of the simulated GPU that agents share when the node has no real one.",
+            ),
+        ),
+    ),
+    Group(
+        "Report limits",
+        (
+            Field(
+                "max_report_mb",
+                "A submitted report folder (text, assets and code) above this size is refused.",
+            ),
+        ),
+    ),
+)
+FIELDS = tuple(field for group in GROUPS for field in group.fields)
+
+
+def to_form(settings: Settings) -> dict[str, str]:
+    """The form fields that show `settings`."""
+    form: dict[str, str] = {}
+    for field in FIELDS:
+        form |= field.to_form(getattr(settings, field.name))
+    return form
+
+
+def from_form(form: Form, base: Settings) -> dict[str, Any]:
+    """The settings document of a form post that was filled in from `base`.
+
+    A field left as the form showed it keeps its exact value in `base`, so the rounding
+    of displayed numbers never changes a setting.
+    """
+    document = base.to_dict()
+    shown = to_form(base)
+    for field in FIELDS:
+        entered = field.from_form(form)
+        if entered != field.from_form(shown):
+            document[field.name] = entered
+    return document
+
+
+def assign_problems(problems: list[str]) -> list[tuple[str, Field | None]]:
+    """Each problem with the field it is about, where that can be told."""
+    return [
+        (problem, next((field for field in FIELDS if field.concerns(problem)), None))
+        for problem in problems
+    ]
+
+
+def _number(value: float) -> str:
+    return format(value, ".12g")
+
+
+def _text(value: str) -> str:
+    """Submitted text with the line ends browsers send turned back into newlines."""
+    return value.replace("\r\n", "\n").strip()
