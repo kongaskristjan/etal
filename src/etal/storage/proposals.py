@@ -25,8 +25,6 @@ CREATE TABLE IF NOT EXISTS proposals (
 class Verdict(StrEnum):
     ACCEPTED = "accepted"
     DUPLICATE = "duplicate"
-    REPRODUCTION = "reproduction"
-    """A Criticize agent's reproduction of a named report: accepted without the duplicate check."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,106 @@
+"""Following one harness run on behalf of an agent: its usage goes to the agent's usage log as
+it accrues, and the run is interrupted when it reaches its cost limit or its deadline."""
+
+import asyncio
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from etal.harness.base import Harness, SessionStarted
+from etal.harness.base import Usage as RunUsage
+from etal.harness.pricing import request_cost
+from etal.harness.session import Session, SessionOutcome
+from etal.sandbox.base import Sandbox
+from etal.storage import Storage, Usage
+
+ERROR_TEXT_LIMIT = 500
+
+
+@dataclass(frozen=True)
+class RunEnd:
+    outcome: SessionOutcome
+    over_limit: bool
+    """The run was interrupted because it reached its cost limit or its deadline."""
+
+
+async def run_session(
+    storage: Storage,
+    agent_id: str,
+    sandbox: Sandbox,
+    harness: Harness,
+    command: Sequence[str],
+    log_path: Path,
+    *,
+    model: str,
+    deadline: float,
+    cost_limit: float | None = None,
+    on_session_id: Callable[[str], None] | None = None,
+) -> RunEnd:
+    """Run one start or resume command to its end and log its usage to `agent_id`.
+
+    `deadline` is a time of the event loop's clock. `cost_limit` is compared with the agent's
+    total logged cost, so it also counts what others logged for the agent meanwhile.
+    """
+    session = await Session.start(sandbox, harness, command, log_path)
+    logged = RunUsage()
+    over_limit = False
+
+    def log(usage: RunUsage) -> None:
+        nonlocal logged
+        increment = _increment(model, logged, usage)
+        if increment != Usage():
+            storage.log_usage(agent_id, increment)
+        logged = usage
+
+    try:
+        async with asyncio.timeout_at(deadline):
+            async for event in session.events():
+                if isinstance(event, SessionStarted) and on_session_id:
+                    on_session_id(event.session_id)
+                elif isinstance(event, RunUsage):
+                    log(event)
+                    spent = storage.agent_usage(agent_id).cost_usd
+                    if cost_limit is not None and spent >= cost_limit:
+                        over_limit = True
+                        break
+    except TimeoutError:
+        over_limit = True
+    if over_limit:
+        await session.interrupt()
+    outcome = await session.wait()
+    log(outcome.usage)
+    return RunEnd(outcome, over_limit)
+
+
+def harness_failure(outcome: SessionOutcome) -> str | None:
+    """How a run that ended by itself went wrong, as the end of a sentence; None if it did not."""
+    if outcome.result is None:
+        return f"crashed with exit status {outcome.exit_code}"
+    if outcome.result.error:
+        return f"reported an error: {outcome.result.error[:ERROR_TEXT_LIMIT]}"
+    return None
+
+
+def _increment(model: str, before: RunUsage, now: RunUsage) -> Usage:
+    """What a run used between two of its running totals, as a usage log entry."""
+
+    def cost(usage: RunUsage) -> float:
+        if usage.cost_usd is not None:
+            return usage.cost_usd
+        if usage == RunUsage():
+            return 0.0
+        return request_cost(
+            model,
+            usage.input_tokens,
+            usage.output_tokens,
+            usage.cache_read_tokens,
+            usage.cache_write_tokens,
+        )
+
+    return Usage(
+        input_tokens=now.input_tokens - before.input_tokens,
+        output_tokens=now.output_tokens - before.output_tokens,
+        cache_read_tokens=now.cache_read_tokens - before.cache_read_tokens,
+        cache_write_tokens=now.cache_write_tokens - before.cache_write_tokens,
+        cost_usd=cost(now) - cost(before),
+    )

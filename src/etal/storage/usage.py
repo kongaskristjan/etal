@@ -86,3 +86,7 @@ class UsageStore(StoreBase):
         """Total usage of every agent that has any, keyed by agent id."""
         rows = self.db.execute(f"SELECT u.agent_id, {_TOTALS} FROM usage_log u GROUP BY u.agent_id")
         return {row["agent_id"]: _usage(row) for row in rows}
+
+    def total_usage(self) -> Usage:
+        """The usage of the whole swarm."""
+        return _usage(self.db.execute(f"SELECT {_TOTALS} FROM usage_log u").fetchone())

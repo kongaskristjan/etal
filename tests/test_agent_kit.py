@@ -161,3 +161,25 @@ def test_fake_agent_crash_and_resume(swarm):
     assert done.returncode == 0, done.stderr + done.stdout
     assert lines[0] == {"type": "session", "session_id": session}
     assert Path(swarm.storage.report_dir(f"independent-{agent.id}"), "report.md").is_file()
+
+
+def test_fake_agent_flocks_and_criticize_reproduces(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    given = "compound-1a2b3c"
+    question = "How does the seed change the loss curve?"
+    (tmp_path / "reports" / given).mkdir(parents=True)
+    (tmp_path / "reports" / given / "report.md").write_text(f"# T\n\n## Direction\n\n{question}\n")
+
+    own = fake_agent.directions("00000b", "independent", [])
+    assert len(set(own)) == 3 and own == fake_agent.directions("00000b", "compound", ["no-file"])
+    assert fake_agent.directions("00000b", "criticize", [given]) == [question, *own[:2]]
+    reproduction = f"Reproduce the loss curve of {given} with a new seed"
+    assert fake_agent.directions("00000a", "criticize", [given])[0] == reproduction
+
+    folder = tmp_path / "reports" / "criticize-00000a"
+    (folder / "assets").mkdir(parents=True)
+    result = {"losses": [0.7, 0.2], "learning_rate": 0.5, "accuracy": 0.9, "seed": 1, "device": "c"}
+    fake_agent.write_report(folder, "00000a", result, [given], reproduction)
+    report = (folder / "report.md").read_text()
+    assert f"[{given} (reproduces)](../{given}/report.md)" in report
+    assert f"## Direction\n\n{reproduction}\n" in report

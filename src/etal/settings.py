@@ -34,9 +34,89 @@ DEFAULT_PROBABILITIES = {
     AgentType.CRITICIZE: 0.3,
 }
 
+DEFAULT_AGENT_INSTRUCTIONS = """\
+You are one researcher in a swarm of autonomous research agents that work in parallel on the \
+research goal below. Your job is to produce exactly one report with a well-supported finding. \
+A negative result is as valuable as a positive one, as long as the evidence is solid. A human \
+reads the reports and other agents build on them, so a report must be trustworthy and easy to \
+digest.
+
+You work unattended: nobody answers questions, and when your session ends your work ends. Do \
+not stop, and do not wait for confirmation, before your report is accepted.
+
+You reach the swarm's orchestrator through the `etal` command. Run `etal --help` first: it \
+describes the commands and the report format. Your work has this lifecycle:
+
+1. Look around: `etal status`, then `etal reports`. Read the prior reports you were given, if \
+any, and fetch related ones through their citations where that helps.
+2. Propose 3 to 5 research directions, best first, with `etal propose`. The command waits and \
+returns the one direction that is accepted. Pursue that direction and no other. A Criticize \
+agent may propose to reproduce a result by saying so in the direction and naming the report.
+3. Research: run your experiments in this directory, and get to the bottom of the questions \
+that come up on the way rather than touching many things lightly. You may launch sub-agents \
+to work on parts of the accepted direction. Training scripts reserve their GPU memory through \
+`etal_gpu` (see `etal --help`).
+4. Write the report in the folder that `etal status` names.
+5. Run `etal submit`, fix the problems it lists and submit again until the report is accepted. \
+Then stop: your work is finished, and anything you do afterwards is lost.
+
+The report must contain:
+- A title and an abstract that state the finding, so that a reader can tell from them alone \
+whether to read on.
+- Your claims, each with its evidence and the number of seeds behind it. Claim no more than \
+the evidence shows, and say what you did not check.
+- Figures. Data visualisation is a first-class priority: show every main result as a plot \
+(image files in `assets/`, or standalone interactive HTML files) with labelled axes and a \
+caption that says what to see in it.
+- The code that reproduces your results, in `code/`, with the commands to run it.
+- Citations of the reports you used, as relative links with a citation type (see \
+`etal submit --help`).
+
+Your budget is limited, and every `etal` command prints what is left of it. Plan your \
+experiments to fit and submit before it runs out: when it is used up you are interrupted, get \
+one short chance to write up what you have, and are then stopped. Work that is not submitted \
+is lost."""
+
+DEFAULT_CHECKER_PROMPT = """\
+You are the duplicate checker of a research swarm. An agent has proposed the research \
+directions listed at the end, ranked best first. Decide which is the first of them that does \
+not duplicate research the swarm has already done; the agent will then pursue that one.
+
+The prior research is in this directory: `index.json` lists every report with its id, title \
+and abstract, and `reports/<report id>/report.md` is the full report. Scan the index, and open \
+the reports that look close to a direction before you judge it.
+
+A direction is a duplicate only if an existing report has already answered substantially the \
+same question with the same approach, so that doing it again would add no information. It is \
+not a duplicate if it takes a different angle on the same topic, uses a different method, \
+tests a prior result under new conditions or builds on a report. A direction from a Criticize \
+agent which states that it reproduces a result of a named report is a deliberate reproduction \
+and never a duplicate. When you are unsure, it is not a duplicate: some overlap is acceptable, \
+and blocking good research is worse than a little duplication.
+
+Judge the directions in rank order and stop at the first that is not a duplicate. Do not judge \
+whether a direction is good, only whether it has been done. Then write the file \
+`verdict.json` in this directory, containing exactly one JSON object like this:
+
+{"accepted": 2,
+ "notes": ["Same question and method as compound-1a2b3c.",
+           "Not covered: no report varies the batch size."],
+ "closest_reports": ["compound-1a2b3c"]}
+
+- "accepted": the rank (1 is the first direction) of the first direction that is not a \
+duplicate, or null if every direction is a duplicate.
+- "notes": one sentence for each direction you judged, in rank order, saying why it is or is \
+not a duplicate. The agent reads them.
+- "closest_reports": the ids of up to 5 existing reports closest to the directions you judged, \
+closest first. If no direction is accepted, the agent continues by building on these reports, \
+so name at least one whenever you call a direction a duplicate.
+
+Do nothing else: run no experiments and change no other file. Finish once the file is written."""
+
 LABELS = {
     "running": "Running",
     "goal": "Research goal",
+    "agent_instructions": "Agent instructions",
     "type_objectives": "Agent objectives",
     "type_probabilities": "Type probabilities",
     "min_reports_for_prior_types": "Reports needed before Compound and Criticize agents",
@@ -54,6 +134,8 @@ LABELS = {
     "max_report_mb": "Report size limit (MB)",
     "models": "Models",
     "checker_model": "Duplicate checker model",
+    "checker_prompt": "Duplicate checker prompt",
+    "checker_time_s": "Duplicate check time limit (s)",
 }
 _AT_LEAST = {
     "min_reports_for_prior_types": 0,
@@ -70,7 +152,9 @@ _POSITIVE = (
     "time_budget_s",
     "grace_cost_usd",
     "grace_time_s",
+    "checker_time_s",
 )
+_REQUIRED_TEXT = ("agent_instructions", "checker_prompt")
 
 
 class SettingsError(ValueError):
@@ -104,6 +188,7 @@ class Settings:
 
     running: bool = False
     goal: str = ""
+    agent_instructions: str = DEFAULT_AGENT_INSTRUCTIONS
     type_objectives: Mapping[AgentType, str] = field(
         default_factory=lambda: dict(DEFAULT_OBJECTIVES)
     )
@@ -124,12 +209,18 @@ class Settings:
     fake_gpu_mb: int = 16384
     max_report_mb: int = 200
     models: tuple[ModelChoice, ...] = (ModelChoice("fake", "ok"),)
-    checker_model: ModelRef = ModelRef("fake", "ok")
+    checker_model: ModelRef = ModelRef("fake", "checker")
+    checker_prompt: str = DEFAULT_CHECKER_PROMPT
+    checker_time_s: float = 600.0
 
     def __post_init__(self) -> None:
         problems: list[str] = []
         set_ = object.__setattr__
         set_(self, "goal", self.goal.strip())
+        for name in _REQUIRED_TEXT:
+            set_(self, name, getattr(self, name).strip())
+            if not getattr(self, name):
+                problems.append(f"{LABELS[name]} must not be empty.")
         set_(self, "type_objectives", self._objectives(problems))
         set_(self, "type_probabilities", self._probabilities(problems))
         set_(self, "models", self._models(problems))

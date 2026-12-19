@@ -63,8 +63,9 @@ closest prior reports are copied into reports/ for you to build on.
 You propose once; a proposal cannot be changed. If the command is cut off (eg. by a timeout
 of your shell tool), run it again unchanged: it goes on waiting for the same decision.
 
-Criticize agents may instead reproduce a result of a report they have, without that check:
-  etal propose --reproduce <report id> "<which result you reproduce and how>"
+A Criticize agent may propose to reproduce a result: a direction that says so and names the
+report (eg. "Reproduce the warmup result of compound-1a2b3c with 5 new seeds") is not a
+duplicate. Cite that report with the type `reproduces` in your report.
 """
 
 SUBMIT_HELP = """\
@@ -191,8 +192,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(f"Direction: none yet. Look around, then run: {PROPOSE_EXAMPLE}")
         if reply["type"] == "criticize":
             print(
-                "As a Criticize agent you may instead reproduce a result of a report you have: "
-                'etal propose --reproduce <report id> "<which result and how>"'
+                "As a Criticize agent you may propose to reproduce a result: say so in the "
+                "direction and name the report."
             )
         print("Report folder: named once your direction is accepted.")
     elif reply["proposal"] == "checking":
@@ -268,8 +269,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def cmd_propose(args: argparse.Namespace) -> int:
-    body = {"directions": args.directions, "reproduce": args.reproduce}
-    reply = call("POST", "/propose", body, blocking=True)
+    reply = call("POST", "/propose", {"directions": args.directions}, blocking=True)
     if reply["repeated"]:
         print("You had already proposed, and a proposal cannot be changed. Its outcome:")
     duplicates = [
@@ -355,7 +355,6 @@ def build_parser() -> argparse.ArgumentParser:
     ).add_argument("report", help="id of the report to get, as listed by `etal citations`")
     propose = command("propose", cmd_propose, PROPOSE_HELP)
     propose.add_argument("directions", nargs="*", metavar="direction", help="best first")
-    propose.add_argument("--reproduce", metavar="REPORT", help="Criticize agents only")
     command("submit", cmd_submit, SUBMIT_HELP)
     return parser
 

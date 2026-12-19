@@ -4,7 +4,7 @@ See `PLAN.md` for the target design. This file describes what exists.
 
 ## Process
 
-One Python process: a FastAPI app served by uvicorn on `127.0.0.1:$PORT`. Its lifespan hook owns the process-wide resources: it opens the `Storage` on `DATA_DIR`, publishes it as `app.state.storage`, marks agents interrupted by the previous shutdown as failed, and closes the storage on shutdown.
+One Python process: a FastAPI app served by uvicorn on `127.0.0.1:$PORT`. Its lifespan hook owns the process-wide resources: it opens the `Storage` on `DATA_DIR` (`app.state.storage`), marks agents interrupted by the previous shutdown as failed, builds the `Orchestrator` (`app.state.orchestrator`), mounts its agent API and runs it until shutdown. Agents reach the API at the server's own address, `http://127.0.0.1:$PORT`.
 
 ```mermaid
 flowchart LR
@@ -12,8 +12,11 @@ flowchart LR
     app --> healthz["GET /healthz"]
     app --> web["web.install(app)<br/>human UI pages, /static"]
     app --> storage["storage.Storage<br/>app.state.storage"]
+    app --> orchestrator["orchestrator.loop.Orchestrator<br/>app.state.orchestrator"]
+    orchestrator --> api["/agent-api/*"]
+    orchestrator --> storage
     storage --> db[("DATA_DIR/etal.db")]
-    storage --> files[("DATA_DIR/reports, agents")]
+    storage --> files[("DATA_DIR/reports, agents, kit")]
 ```
 
 ## Directory structure
@@ -23,7 +26,8 @@ pyproject.toml   uv project, ruff and pytest config
 Makefile         run, test, lint, format; check-claude (opt-in real Claude Code sessions)
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
-  app.py         create_app(config): FastAPI app with lifespan hook, /healthz and the human UI
+  app.py         create_app(config): FastAPI app with /healthz and the human UI; its lifespan
+                 owns the storage and the orchestrator
   __main__.py    runs the app with uvicorn on 127.0.0.1
   settings.py    Settings (immutable, validated swarm settings) and their revisions in storage
   storage/       persistence behind one client; re-exports Storage and the row types
@@ -44,10 +48,15 @@ src/etal/
     session.py     Session (runs one harness command, logs and parses its output), SessionOutcome
     claude.py      ClaudeHarness: the Claude Code CLI (`claude -p`, stream-json) and its parser
     pricing.py     list prices per model, request_cost(); a fallback price for unknown models
-    fake_agent.py  scripted agent without an LLM, driving the real `etal` command
+    fake.py        FakeHarness: runs fake_agent.py; the model name is its behaviour
+    fake_agent.py  scripted agent and scripted duplicate checker without an LLM
   orchestrator/
+    loop.py      Orchestrator: spawns agents and runs each through its life; session_log()
+    sampling.py  choose_type, choose_model, sample_reports: the random choices at spawn
+    prompts.py   agent_prompt, the resume messages, checker_prompt
+    sessions.py  run_session: one harness run with usage logging, cost limit and deadline
     api.py       agent_api_router: the agent-facing HTTP API; deliver_report, gpu_usage_logger
-    checker.py   Checker protocol and CheckResult awaited by propose; AcceptFirstChecker
+    checker.py   Checker protocol, CheckResult; SessionChecker (LLM session), parse_verdict
     gpu.py       GpuPool (VRAM leases, FIFO queue) and gpu_router (the lease endpoint)
   agentkit/      stdlib-only files shipped into the sandbox; install_kit(directory)
     cli.py       the `etal` command: the agent's only way to the agent API
@@ -215,7 +224,9 @@ DATA_DIR/
   reports/<report id>/        a stored report folder: report.md, assets/, code/, citations.json
   agents/<agent id>/
     workspace/                the agent's working directory
-    logs/
+    logs/                     prompt.md, session.log, resume.md; checker-prompt.md, checker.log
+    checker/                  the workspace of the duplicate check of the agent's proposal
+  kit/                        the agent kit, on PATH and PYTHONPATH of every sandbox
 ```
 
 `store_report` indexes a report and copies or moves its folder into `reports/` as one step: the rows are only committed once the folder is in place. `create_agent` creates the agent's `workspace/` and `logs/`.
@@ -255,7 +266,7 @@ Rules (headings and links come from the markdown-it token stream, so code is ign
 | `GET /reports` | the reports delivered to the agent: id, type, title, abstract |
 | `GET /reports/{id}/citations` | live from the database: what a delivered report cites and what cites it, each with type, title and whether the agent has it |
 | `POST /reports/{id}/fetch` | deliver a report that cites, or is cited by, a delivered one (reason `citation`) |
-| `POST /propose` | `{"directions": [3 to 5], "reproduce": report id or null}`; stays open until the outcome is stored |
+| `POST /propose` | `{"directions": [3 to 5]}`; stays open until the outcome is stored |
 | `POST /submit` | validate the agent's report folder; problems go back to the agent, a valid report is stored |
 | `POST /gpu/lease` | see GPU leases |
 
@@ -266,18 +277,16 @@ Reports never travel over HTTP. `deliver_report(storage, agent_id, report_id, re
 ```mermaid
 flowchart TD
     call["POST /propose"] --> stored{"proposals stored?"}
-    stored -->|no, reproduce| repro["Criticize agent, report delivered:<br/>verdict reproduction, no check"]
     stored -->|no| add["store proposals<br/>status proposing"]
     stored -->|yes| pending
     add --> pending{"verdicts stored?"}
     pending -->|no| check["await the agent's check task<br/>(started if not running)"]
     check -->|checker raised| retry["503: propose again"]
     check --> outcome
-    repro --> outcome
     pending -->|yes| outcome["reply with the stored outcome"]
 ```
 
-A proposal is made once: later calls ignore their directions and wait for, or return, the stored outcome, so a cut-off `etal propose` is simply repeated. The check runs as its own task per agent, shielded from the request that started it. Its outcome is applied in this order, the verdicts last because their presence marks the outcome as stored:
+A proposal is made once: later calls ignore their directions and wait for, or return, the stored outcome, so a cut-off `etal propose` is simply repeated. A reproduction has no mechanism of its own: a Criticize agent says in the direction which report it reproduces, and the checker does not call that a duplicate. The check runs as its own task per agent, shielded from the request that started it. Its outcome is applied in this order, the verdicts last because their presence marks the outcome as stored:
 
 - **A rank is accepted:** `accepted_direction` set; ranks before it get verdict `duplicate`, ranks after it stay unchecked.
 - **None is accepted:** the agent's type becomes `compound`, and the closest reports named by the checker are delivered (reason `compound_fallback`); `accepted_direction` stays empty.
@@ -307,20 +316,121 @@ Submitting needs a decided proposal; after success it only reports that the repo
 `harness/fake_agent.py` is a standard-library script that plays an agent's lifecycle by running `etal` as a subprocess and reading its text output, so tests take the same path as LLM agents. It is started in the agent's workspace like a harness CLI:
 
 ```
-fake_agent.py --model ok|slow|crash|bad-report [--resume <session id>] "<prompt or message>"
+fake_agent.py --model ok|slow|crash|bad-report|checker [--resume <session id>] "<prompt or message>"
 ```
 
-It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. Its steps: look at the given reports and fetch one related report, propose three directions derived from its agent id (a Criticize agent with an even id proposes a reproduction), run a pure-Python logistic regression that takes a GPU lease, write the report with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training, `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it.
+It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. `FakeHarness` (`harness/fake.py`) builds the command line and parses these lines.
+
+Its steps: look at the given reports and fetch one related report, propose three directions, run a pure-Python logistic regression that takes a GPU lease, write the report (stating its direction) with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training (`ETAL_FAKE_SLOW_S`), `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it.
+
+The directions are questions drawn from a pool by the agent id. An agent that was given reports flocks: its first direction repeats the one stated in its first report, so the checker has something to reject. A Criticize agent with an even id proposes to reproduce that report instead and cites it as `reproduces`.
+
+`--model checker` is the scripted duplicate checker, run in a checker workspace (see Duplicate checker): a direction is a duplicate of every report whose `report.md` contains its text; a Criticize agent's direction starting with "Reproduce" and naming an indexed report is not.
 
 ## Settings
 
-`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, GPU and report size limits, the weighted `models` regular agents are sampled from and the `checker_model`. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, GPU and report size limits, the weighted `models` regular agents are sampled from, and the duplicate checker's model, prompt and time limit. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
 
 Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
 
 - `current_settings(storage)` → `(settings, revision id)`: the latest revision, or the defaults and `None` before the first save. The orchestrator calls it on every decision, so changes apply without a restart; an agent records the revision it was spawned under.
 - `save_settings(storage, settings)` → revision id: a new revision unless the settings equal the current ones.
 - `settings_at(storage, revision id)`: the settings in effect at that revision.
+
+## Orchestrator
+
+`Orchestrator(storage, base_url)` (`orchestrator/loop.py`) is the swarm of one data directory.
+
+```mermaid
+classDiagram
+    class Orchestrator {
+        router: the agent API
+        pool: GpuPool
+        checker: SessionChecker
+        harnesses: fake, claude
+        active_agent_ids
+        settings()
+        wake()
+        start()
+        stop()
+    }
+    Orchestrator --> GpuPool : one fake GPU of fake_gpu_mb
+    Orchestrator --> SessionChecker
+    Orchestrator --> Harness : by name
+    Orchestrator --> Sandbox : one per agent and per check
+    SessionChecker --> Harness
+    SessionChecker --> Sandbox
+```
+
+It runs one spawner task and one task per active agent; these tasks are the concurrency slots. Duplicate checks run inside the propose request's check task and hold no slot. The kit is installed once into `DATA_DIR/kit`. `stop()` cancels all tasks: every sandbox is stopped and agents without a report are failed.
+
+### Spawning
+
+The spawner looks at the current settings on every tick (1 s), when an agent ends and on `wake()`. It spawns while `running`, while fewer than `concurrency` agents are active, and while the swarm's total logged cost is below `spend_cap_usd`. Per agent (`sampling.py`, all with one random generator):
+
+- **Type:** the oldest assignment with agents left decides it (and adds its message and selected reports); otherwise it is drawn from `type_probabilities`, leaving out Compound and Criticize until `min_reports_for_prior_types` reports exist.
+- **Model:** drawn by weight from the `models` whose harness is known.
+- **Reports:** the assignment's selected reports (reason `assignment`), then for Compound and Criticize agents a fill up to `subset_size` (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`), where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A boost of 0 hides a report.
+
+The agent row records the settings revision, the budgets of that moment and the assignment. The prompt (`prompts.py`) is the `agent_instructions` setting followed by the goal, the type's objective, the assignment's message and the budget; it is kept in `logs/prompt.md`.
+
+### Agent run
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: spawned, reports delivered
+    queued --> starting: sandbox started, session started
+    starting --> proposing: etal propose
+    proposing --> researching: checker decided
+    researching --> done: etal submit accepted
+    researching --> wrapping_up: budget used up, session interrupted and resumed
+    wrapping_up --> done: etal submit accepted
+    wrapping_up --> failed: no report within the grace budgets
+    starting --> failed: budget used up without a decided proposal
+    proposing --> failed: budget used up without a decided proposal
+    researching --> failed: crash, harness error, shutdown
+    done --> [*]
+    failed --> [*]
+```
+
+`proposing`, `researching` and `done` are set by the agent API, the others by the agent's task. The task runs the harness session in the agent's sandbox (`ETAL_URL`, `ETAL_TOKEN`, the kit) with `run_session` (`sessions.py`), which stores the session id when it appears, turns the harness's running usage totals into usage log increments, and interrupts the run when the agent's logged cost reaches the cost limit or the deadline passes. A session is resumed at most once:
+
+| The first run ends | Then |
+|---|---|
+| with the report submitted | `done` |
+| by reaching the cost or time budget, proposal decided | `wrapping_up`; resumed with the wrap-up message under `grace_cost_usd` and `grace_time_s` |
+| by reaching the budget, proposal not decided | `failed` |
+| by itself without a result line, or with a harness error | `failed` (exit status and log path, or the error text) |
+| by itself, cleanly, without a report | resumed with a reminder to submit, on the rest of the budget plus the grace budgets |
+
+After the resume the agent is `done` if its report is stored and `failed` otherwise. The sandbox is stopped in every case. Whether an agent succeeded is decided by its stored report alone, never by how the session ended.
+
+### Duplicate checker
+
+`SessionChecker.check(agent, directions)` is awaited by the propose route. Without any report it accepts the first direction at once. Otherwise it runs a session of `checker_model` in its own sandbox on `agents/<id>/checker/`:
+
+```
+index.json       every report: id, title, abstract, file
+reports/<id>/report.md
+proposal.json    the proposing agent's type and its directions
+verdict.json     written by the session
+```
+
+The prompt is the `checker_prompt` setting followed by the agent's type and the ranked directions. The verdict is `{"accepted": rank or null, "notes": [a sentence per judged direction], "closest_reports": [ids]}`; `parse_verdict` requires known report ids, and at least one whenever a direction is called a duplicate, since they become the Compound fallback's reports.
+
+```mermaid
+flowchart TD
+    check["check()"] --> any{"any reports?"}
+    any -->|no| first["accept rank 1"]
+    any -->|yes| run["session in the checker workspace"]
+    run -->|crashed, harness error, over checker_time_s| unchecked["accept rank 1,<br/>note: the check failed"]
+    run --> valid{"verdict.json valid?"}
+    valid -->|yes| result["CheckResult"]
+    valid -->|no, first time| resume["resume with the problem"] --> valid
+    valid -->|no, again| unchecked
+```
+
+The session's usage is logged to the agent whose proposal is checked, so it counts towards that agent's budget.
 
 ## GPU leases
 
@@ -383,7 +493,7 @@ classDiagram
 - **Harness** (`harness/base.py`): builds the command lines and creates a `Parser` per run, which turns one output line into events: `SessionStarted` (the harness's session id), `Usage` (the run's running token total, cost if reported) and `Result` (the harness finished by itself, with its error if any).
 - **Session** (`harness/session.py`): one run of a start or resume command. A background task appends every output line to the log file, parses it, queues the events for the caller and keeps the latest of each for the `SessionOutcome` (exit status, session id, usage, result).
 
-Session lifecycle as the orchestrator drives it, with the budget wrap-up:
+One run and its resume, as the agent's task drives them (see Agent run for the outcomes):
 
 ```mermaid
 sequenceDiagram

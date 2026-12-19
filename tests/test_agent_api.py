@@ -107,8 +107,8 @@ async def client(storage, checker):
         yield client
 
 
-async def propose(client, agent, directions=DIRECTIONS, reproduce=None):
-    body = {"directions": directions, "reproduce": reproduce}
+async def propose(client, agent, directions=DIRECTIONS):
+    body = {"directions": directions}
     return await client.post("/agent-api/propose", json=body, headers=auth(agent))
 
 
@@ -267,29 +267,6 @@ async def test_all_duplicates_turn_the_agent_into_a_compound_agent(
         assert (workspace_reports(storage, agent) / report.id / "report.md").is_file()
     assert [d.reason for d in storage.deliveries_to_agent(agent.id)] == ["compound_fallback"] * 2
     assert (workspace_reports(storage, agent) / f"compound-{agent.id}" / "code").is_dir()
-
-
-async def test_criticize_reproduction_skips_the_check(client, storage, checker, tmp_path):
-    report = make_report(storage, tmp_path)
-    plan = ["Rerun the headline result"]
-    compound = make_agent(storage)
-    give(storage, compound, report)
-    refused = await propose(client, compound, plan, reproduce=report.id)
-    assert refused.status_code == 403 and "Criticize" in refused.json()["detail"]
-
-    critic = make_agent(storage, type=AgentType.CRITICIZE)
-    assert (await propose(client, critic, plan, reproduce=report.id)).status_code == 404
-    give(storage, critic, report)
-    reply = (await propose(client, critic, plan, reproduce=report.id)).json()
-    assert (reply["proposal"], reply["direction"]) == (
-        "accepted",
-        f"Reproduce {report.id}: Rerun the headline result",
-    )
-    assert reply["report_folder"] == f"reports/criticize-{critic.id}/"
-    [proposal] = storage.list_proposals(critic.id)
-    assert (proposal.verdict, proposal.closest_report_ids) == (Verdict.REPRODUCTION, (report.id,))
-    assert storage.get_agent(critic.id).status == AgentStatus.RESEARCHING
-    assert checker.calls == 0
 
 
 async def test_propose_again_waits_for_the_same_check(client, storage, checker):
