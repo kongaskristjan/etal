@@ -40,7 +40,10 @@ def test_defaults_when_nothing_is_stored(storage):
         AgentType.CRITICIZE: 0.3,
     }
     assert settings.models == (ModelChoice("fake", "ok", 1.0),)
-    assert settings.checker_model == ModelRef("fake", "ok")
+    assert settings.checker_model == ModelRef("fake", "checker")
+    assert (
+        "etal --help" in settings.agent_instructions and "verdict.json" in settings.checker_prompt
+    )
 
 
 def test_save_round_trip_and_unchanged_save(storage):
@@ -114,9 +117,11 @@ def test_all_problems_are_reported_at_once():
         type_objectives={"criticize": " "},
         models=[{"harness": "fake", "model": "ok", "weight": 0}],
         checker_model={"harness": "", "model": "ok"},
+        checker_prompt=" ",
     )
     assert found == [
         "Concurrent agents must be a whole number, not 'many'.",
+        "Duplicate checker prompt must not be empty.",
         "The objective of criticize agents is empty; describe their task.",
         "At least one type probability must be greater than 0.",
         "At least one model needs a weight greater than 0.",

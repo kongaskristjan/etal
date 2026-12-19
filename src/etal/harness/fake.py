@@ -1,0 +1,39 @@
+"""The fake harness adapter: runs the scripted `fake_agent.py`, whose model name is a behaviour."""
+
+import json
+import sys
+from collections.abc import Iterable
+
+from etal.harness import fake_agent
+from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Usage
+
+
+class FakeHarness(Harness):
+    """Starts the fake agent with the orchestrator's own Python, so it only fits a sandbox that
+    shares the orchestrator's file system (the subprocess backend)."""
+
+    def start_command(self, prompt: str, model: str) -> list[str]:
+        return [sys.executable, fake_agent.__file__, "--model", model, prompt]
+
+    def resume_command(self, session_id: str, message: str, model: str) -> list[str]:
+        return [
+            sys.executable, fake_agent.__file__, "--model", model, "--resume", session_id, message
+        ]  # fmt: skip
+
+    def parser(self) -> Parser:
+        return parse_line
+
+
+def parse_line(line: str) -> Iterable[Event]:
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return []
+    match data:
+        case {"type": "session", "session_id": str(session_id)}:
+            return [SessionStarted(session_id)]
+        case {"type": "usage", "input_tokens": int(i), "output_tokens": int(o), "cost_usd": cost}:
+            return [Usage(input_tokens=i, output_tokens=o, cost_usd=float(cost))]
+        case {"type": "result", "ok": ok, "text": str(text)}:
+            return [Result(None if ok else text)]
+    return []

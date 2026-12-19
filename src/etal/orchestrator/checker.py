@@ -1,10 +1,39 @@
-"""The duplicate checker interface awaited by the propose route, and a checker that accepts all."""
+"""The duplicate checker: decides which of an agent's ranked directions is the first that does
+not duplicate existing research.
 
-from collections.abc import Sequence
+`Checker` is the interface the propose route awaits. `SessionChecker` is the real one: an LLM
+session in its own sandbox, on a workspace holding every report's `report.md`, an index of
+them and the proposal, that writes its verdict as a small JSON file. A check never blocks
+research: whenever it fails, the agent's first direction is accepted.
+"""
+
+import asyncio
+import json
+import logging
+import shutil
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
-from etal.storage import Agent
+from etal.harness.base import Harness
+from etal.orchestrator.prompts import checker_prompt, checker_retry_message
+from etal.orchestrator.sessions import harness_failure, run_session
+from etal.sandbox.base import Sandbox
+from etal.settings import Settings
+from etal.storage import Agent, Report, Storage
+
+logger = logging.getLogger(__name__)
+
+CHECKER_DIR = "checker"
+"""The checker's workspace inside the folder of the agent whose proposal it checks."""
+CHECKER_LOG = "checker.log"
+CHECKER_PROMPT_FILE = "checker-prompt.md"
+PROPOSAL_FILE = "proposal.json"
+INDEX_FILE = "index.json"
+VERDICT_FILE = "verdict.json"
+MAX_CLOSEST = 5
+SANDBOX_MARGIN_S = 60.0
 
 
 @dataclass(frozen=True)
@@ -34,3 +63,174 @@ class AcceptFirstChecker:
 
     async def check(self, agent: Agent, directions: Sequence[str]) -> CheckResult:
         return CheckResult(accepted_rank=1)
+
+
+class VerdictError(ValueError):
+    """A verdict file that cannot be used; the message tells the checker session what to fix."""
+
+
+def parse_verdict(text: str, direction_count: int, report_ids: Collection[str]) -> CheckResult:
+    """Validate the content of a verdict file:
+
+    {"accepted": rank or null, "notes": [a sentence per judged direction],
+     "closest_reports": [report ids, at least one unless the first direction is accepted]}
+    """
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        raise VerdictError(f"it is not valid JSON ({error}).") from None
+    if not isinstance(data, dict):
+        raise VerdictError("it must hold one JSON object.")
+    accepted = data.get("accepted")
+    if accepted is not None and not (type(accepted) is int and 1 <= accepted <= direction_count):
+        raise VerdictError(
+            f'"accepted" must be a rank from 1 to {direction_count}, or null if every '
+            "direction is a duplicate."
+        )
+    judged = accepted or direction_count
+    notes = data.get("notes")
+    if (
+        not isinstance(notes, list)
+        or len(notes) < judged
+        or not all(isinstance(note, str) and note.strip() for note in notes)
+    ):
+        raise VerdictError(
+            f'"notes" must be a list with one sentence for each of the {judged} directions '
+            "you judged, in rank order."
+        )
+    closest = data.get("closest_reports")
+    if not isinstance(closest, list) or not all(isinstance(item, str) for item in closest):
+        raise VerdictError('"closest_reports" must be a list of report ids.')
+    unknown = [item for item in closest if item not in report_ids]
+    if unknown:
+        raise VerdictError(
+            f'"closest_reports" names reports that do not exist: {", ".join(unknown)}. Use the '
+            f"ids of {INDEX_FILE}."
+        )
+    if accepted != 1 and not closest:
+        raise VerdictError(
+            '"closest_reports" must name at least one report, because you called a direction '
+            "a duplicate."
+        )
+    return CheckResult(
+        accepted,
+        tuple(note.strip() for note in notes[:judged]),
+        tuple(dict.fromkeys(closest))[:MAX_CLOSEST],
+    )
+
+
+def _unchecked(reason: str) -> CheckResult:
+    logger.warning("A duplicate check failed, the first direction is accepted: %s", reason)
+    return CheckResult(
+        1, (f"Accepted without a duplicate check, because the check failed: {reason}",)
+    )
+
+
+class SessionChecker:
+    """Runs each check as a harness session of `settings.checker_model` in its own sandbox.
+
+    The session's usage is logged to the agent whose proposal it checks.
+    """
+
+    def __init__(
+        self,
+        storage: Storage,
+        harnesses: Mapping[str, Harness],
+        new_sandbox: Callable[[], Sandbox],
+        settings: Callable[[], Settings],
+        sandbox_env: Mapping[str, str] | None = None,
+    ) -> None:
+        self._storage = storage
+        self._harnesses = harnesses
+        self._new_sandbox = new_sandbox
+        self._settings = settings
+        self._sandbox_env = dict(sandbox_env or {})
+        self._tasks: set[asyncio.Task] = set()
+
+    async def check(self, agent: Agent, directions: Sequence[str]) -> CheckResult:
+        reports = self._storage.list_reports()
+        if not reports:
+            return CheckResult(1, ("Accepted without a check: there are no reports yet.",))
+        task = asyncio.current_task()
+        self._tasks.add(task)
+        try:
+            return await self._judge(agent, directions, reports)
+        except Exception as error:
+            logger.exception("The duplicate check of agent %s raised", agent.id)
+            return _unchecked(f"{error}")
+        finally:
+            self._tasks.discard(task)
+
+    async def close(self) -> None:
+        """Cancel the running checks, which stops their sandboxes."""
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _judge(
+        self, agent: Agent, directions: Sequence[str], reports: Sequence[Report]
+    ) -> CheckResult:
+        """One session, resumed once if its verdict file is missing or invalid."""
+        settings = self._settings()
+        ref = settings.checker_model
+        harness = self._harnesses.get(ref.harness)
+        if harness is None:
+            return _unchecked(f"there is no harness named `{ref.harness}`.")
+        workspace = self._prepare(agent, directions, reports)
+        logs = self._storage.logs_dir(agent.id)
+        prompt = checker_prompt(settings, agent.type, directions)
+        (logs / CHECKER_PROMPT_FILE).write_text(prompt)
+        report_ids = {report.id for report in reports}
+        deadline = asyncio.get_running_loop().time() + settings.checker_time_s
+        command = harness.start_command(prompt, ref.model)
+        sandbox = self._new_sandbox()
+        try:
+            await sandbox.start(
+                workspace, self._sandbox_env, settings.checker_time_s + SANDBOX_MARGIN_S
+            )
+            for last_try in (False, True):
+                end = await run_session(
+                    self._storage, agent.id, sandbox, harness, command, logs / CHECKER_LOG,
+                    model=ref.model, deadline=deadline,
+                )  # fmt: skip
+                if end.over_limit:
+                    return _unchecked(f"it took longer than {settings.checker_time_s:.0f} s.")
+                if failure := harness_failure(end.outcome):
+                    return _unchecked(f"the {ref.harness} session {failure}")
+                try:
+                    return parse_verdict(
+                        (workspace / VERDICT_FILE).read_text(), len(directions), report_ids
+                    )
+                except FileNotFoundError:
+                    problem = "the file does not exist."
+                except VerdictError as error:
+                    problem = str(error)
+                if last_try or not end.outcome.session_id:
+                    return _unchecked(f"its {VERDICT_FILE} was not usable: {problem}")
+                message = checker_retry_message(problem, VERDICT_FILE)
+                command = harness.resume_command(end.outcome.session_id, message, ref.model)
+        finally:
+            await sandbox.stop()
+
+    def _prepare(self, agent: Agent, directions: Sequence[str], reports: Sequence[Report]) -> Path:
+        """Lay out a fresh checker workspace: the reports' texts, their index, the proposal."""
+        workspace = self._storage.agent_dir(agent.id) / CHECKER_DIR
+        shutil.rmtree(workspace, ignore_errors=True)
+        index = []
+        for report in reports:
+            file = Path("reports", report.id, "report.md")
+            (workspace / file).parent.mkdir(parents=True)
+            shutil.copyfile(self._storage.report_dir(report.id) / "report.md", workspace / file)
+            index.append(
+                {
+                    "id": report.id,
+                    "title": report.title,
+                    "abstract": report.abstract,
+                    "file": str(file),
+                }
+            )
+        (workspace / INDEX_FILE).write_text(json.dumps(index, indent=1))
+        proposal = {"agent_type": agent.type, "directions": list(directions)}
+        (workspace / PROPOSAL_FILE).write_text(json.dumps(proposal, indent=1))
+        return workspace
