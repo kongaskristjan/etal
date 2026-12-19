@@ -1,0 +1,24 @@
+"""FastAPI app factory; the lifespan hook owns the process-wide resources."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from etal.config import Config
+
+
+def create_app(config: Config) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        config.data_dir.mkdir(parents=True, exist_ok=True)
+        yield
+
+    app = FastAPI(title="et al.", lifespan=lifespan)
+    app.state.config = config
+
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app
