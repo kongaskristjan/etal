@@ -24,6 +24,7 @@ src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
   app.py         create_app(config): FastAPI app with lifespan hook and /healthz
   __main__.py    runs the app with uvicorn on 127.0.0.1
+  settings.py    Settings (immutable, validated swarm settings) and their revisions in storage
   storage/       persistence behind one client; re-exports Storage and the row types
     client.py              Storage: opens the connection, creates the schema, composes the areas
     base.py                StoreBase (connection + data dir shared by the areas), utc_now()
@@ -209,6 +210,16 @@ Rules (headings and links come from the markdown-it token stream, so code is ign
 {"cites":    [{"report": "compound-1a2b3c", "type": "builds upon"}],
  "cited_by": [{"report": "criticize-4d5e6f", "type": "reproduces"}]}
 ```
+
+## Settings
+
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, GPU and report size limits, the weighted `models` regular agents are sampled from and the `checker_model`. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
+
+Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
+
+- `current_settings(storage)` → `(settings, revision id)`: the latest revision, or the defaults and `None` before the first save. The orchestrator calls it on every decision, so changes apply without a restart; an agent records the revision it was spawned under.
+- `save_settings(storage, settings)` → revision id: a new revision unless the settings equal the current ones.
+- `settings_at(storage, revision id)`: the settings in effect at that revision.
 
 ## GPU leases
 
