@@ -1,0 +1,24 @@
+{% set steps = (boost_steps | list + [report.boost]) | unique | sort %}
+{% set state = "up" if report.boost > 1 else ("down" if report.boost < 1 else "neutral") %}
+<form class="boost boost-{{ state }}{{ ' compact' if compact }}" method="post" action="/reports/{{ report.id }}/boost"
+      hx-post="/reports/{{ report.id }}/boost" hx-trigger="change" hx-swap="outerHTML">
+  {% if compact %}
+  <input type="hidden" name="compact" value="1">
+  <select name="boost" id="boost-{{ report.id }}" aria-label="Visibility boost" title="How often agents are given this report, relative to others">
+    {% for step in steps %}
+    <option value="{{ step }}"{% if step == report.boost %} selected{% endif %}>{{ step | multiplier }}</option>
+    {% endfor %}
+  </select>
+  {% else %}
+  <div class="segments" role="radiogroup" aria-label="Visibility boost">
+    {% for step in steps %}
+    <label><input type="radio" name="boost" id="boost-{{ report.id }}-{{ loop.index }}" value="{{ step }}"{% if step == report.boost %} checked{% endif %}><span>{{ step | multiplier }}</span></label>
+    {% endfor %}
+  </div>
+  <p class="hint">
+    {% if state == "up" %}Boosted: agents are given this report {{ report.boost | multiplier }} as often.
+    {% elif state == "down" %}Downgraded: agents are given this report {{ report.boost | multiplier }} as often.
+    {% else %}Normal visibility. Raise it to hand this report to more agents, lower it to hide it.{% endif %}
+  </p>
+  {% endif %}
+</form>

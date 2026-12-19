@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from etal.config import HOST, Config
 from etal.orchestrator.loop import Orchestrator
 from etal.storage import Storage
+from etal.web import install as install_web
 
 
 def create_app(config: Config, **orchestrator_options: Any) -> FastAPI:
@@ -34,4 +35,5 @@ def create_app(config: Config, **orchestrator_options: Any) -> FastAPI:
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
+    install_web(app)
     return app

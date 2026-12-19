@@ -157,6 +157,16 @@ class AgentsStore(StoreBase):
         rows = self.db.execute(f"SELECT * FROM agents {where} ORDER BY rowid", statuses)
         return [_agent(row) for row in rows]
 
+    def agents_by_assignment(self) -> dict[int, list[Agent]]:
+        """The agents spawned for each assignment, in creation order."""
+        result: dict[int, list[Agent]] = {}
+        rows = self.db.execute(
+            "SELECT * FROM agents WHERE assignment_id IS NOT NULL ORDER BY rowid"
+        )
+        for row in rows:
+            result.setdefault(row["assignment_id"], []).append(_agent(row))
+        return result
+
     def update_agent(self, agent_id: str, **changes: Any) -> Agent:
         """Set the given columns of an agent.
 

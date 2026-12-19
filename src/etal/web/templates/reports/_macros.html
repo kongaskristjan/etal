@@ -1,0 +1,18 @@
+{% macro type_tag(type) %}<span class="tag tag-{{ type }}">{{ type }}</span>{% endmacro %}
+
+{% macro citation_chip(type, label, count=none) -%}
+<span class="chip chip-{{ type | replace(' ', '-') }}" title="{{ type }}">{{ label }}{% if count is not none %} <b>{{ count }}</b>{% endif %}</span>
+{%- endmacro %}
+
+{% macro cited_by_chips(report, labels) -%}
+{% for type, label in labels.items() if report.cited_by_type.get(type) %}{{ citation_chip(type, label, report.cited_by_type[type]) }} {% endfor %}
+{%- endmacro %}
+
+{% macro report_link(report) -%}
+<a href="/reports/{{ report.id }}">{{ report.title }}</a>
+<span class="entry-meta">{{ type_tag(report.type) }} {{ report.author_model or "human" }} · {{ report.created_at | age }}</span>
+{%- endmacro %}
+
+{% macro count_link(report, count, anchor) -%}
+{% if count %}<a href="/reports/{{ report.id }}#{{ anchor }}">{{ count }}</a>{% else %}<span class="zero">0</span>{% endif %}
+{%- endmacro %}

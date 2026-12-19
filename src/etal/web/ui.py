@@ -1,0 +1,111 @@
+"""What the pages of the human UI share: templates, navigation, formatting, request helpers."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from fastapi import HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
+from etal.storage import Storage
+
+WEB_DIR = Path(__file__).parent
+
+# Pages load nothing from outside the app and run no inline script.
+PAGE_CSP = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
+
+templates = Jinja2Templates(directory=WEB_DIR / "templates")
+
+
+@dataclass(frozen=True)
+class NavEntry:
+    """A page's entry in the top navigation; entries are shown in ascending `order`."""
+
+    label: str
+    href: str
+    order: int
+
+
+def render(request: Request, template: str, context: dict[str, Any]) -> HTMLResponse:
+    """A page or an htmx partial from a template, with the page security headers."""
+    response = templates.TemplateResponse(request, template, context)
+    response.headers["Content-Security-Policy"] = PAGE_CSP
+    return response
+
+
+def get_storage(request: Request) -> Storage:
+    return request.app.state.storage
+
+
+async def form_lists(request: Request) -> dict[str, list[str]]:
+    """The fields of a urlencoded form post, each with all its values."""
+    return parse_qs((await request.body()).decode(), keep_blank_values=True)
+
+
+async def form_values(request: Request) -> dict[str, str]:
+    """The fields of a urlencoded form post; the last value of a repeated field wins."""
+    return {name: values[-1] for name, values in (await form_lists(request)).items()}
+
+
+def require_same_origin(request: Request) -> None:
+    """Refuse state-changing requests a browser sends on behalf of another origin.
+
+    That covers other websites and the sandboxed frames of agent-written figures, whose
+    origin is opaque. Requests without these browser headers (scripts, tests) pass.
+    """
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    site = request.headers.get("sec-fetch-site")
+    origin = request.headers.get("origin")
+    foreign_origin = origin is not None and urlsplit(origin).netloc != request.headers.get("host")
+    if site not in (None, "same-origin") or foreign_origin:
+        raise HTTPException(403, "cross-origin request refused")
+
+
+def age(timestamp: str) -> str:
+    """How long ago an ISO timestamp was, in one short unit: `now`, `12m`, `5h`, `3d`."""
+    seconds = (datetime.now(UTC) - datetime.fromisoformat(timestamp)).total_seconds()
+    if seconds < 60:
+        return "now"
+    if seconds < 3600:
+        return f"{int(seconds // 60)}m"
+    if seconds < 48 * 3600:
+        return f"{int(seconds // 3600)}h"
+    return f"{int(seconds // 86400)}d"
+
+
+def when(timestamp: str) -> str:
+    return datetime.fromisoformat(timestamp).astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def usd(amount: float) -> str:
+    return f"${amount:,.2f}"
+
+
+def gpu_time(mb_seconds: float) -> str:
+    """GPU memory held over time, in GB·h (GB·min for small amounts)."""
+    gb_hours = mb_seconds / 1024 / 3600
+    return f"{gb_hours:.2f} GB·h" if gb_hours >= 0.1 else f"{gb_hours * 60:.1f} GB·min"
+
+
+def file_size(size: int) -> str:
+    for unit in ("B", "kB", "MB"):
+        if size < 1000:
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1000
+    return f"{size:.1f} GB"
+
+
+def multiplier(value: float) -> str:
+    return f"{value:g}x"
+
+
+templates.env.filters.update(
+    age=age, when=when, usd=usd, gpu_time=gpu_time, file_size=file_size, multiplier=multiplier
+)

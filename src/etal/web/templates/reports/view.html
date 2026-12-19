@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% import "reports/_macros.html" as m %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block head %}{% include "reports/_head.html" %}{% endblock %}
+{% block content %}
+<div class="report-layout">
+  <article class="report">
+    <header class="report-header">
+      <h1>{{ report.title }}</h1>
+      <p class="meta">
+        {{ m.type_tag(report.type) }}
+        <span><code>{{ report.id }}</code></span>
+        {% if agent %}
+        <span>agent <code>{{ agent.id }}</code></span>
+        <span>{{ agent.model }} <span class="dim">via {{ agent.harness }}</span></span>
+        {% else %}
+        <span>written by the human</span>
+        {% endif %}
+        <span title="{{ report.created_at | when }}">{{ report.created_at | when }} <span class="dim">({{ report.created_at | age }} ago)</span></span>
+        {% if agent %}
+        <span title="{{ usage.input_tokens }} input, {{ usage.output_tokens }} output, {{ usage.cache_read_tokens }} cache read, {{ usage.cache_write_tokens }} cache write tokens">{{ usage.cost_usd | usd }}</span>
+        <span title="GPU memory held over time">GPU {{ usage.gpu_mb_seconds | gpu_time }}</span>
+        {% endif %}
+      </p>
+      <p class="network">
+        <a href="#cites">Cites <b>{{ report.cites }}</b></a>
+        <a href="#cited-by">Cited by <b>{{ report.cited_by }}</b></a>
+        {{ m.cited_by_chips(report, cited_by_labels) }}
+        <a href="#read">Read <b>{{ report.read }}</b></a>
+        <a href="#read-by">Read by <b>{{ report.read_by }}</b></a>
+      </p>
+    </header>
+    <section class="abstract-box" aria-label="Abstract">
+      <h2>Abstract</h2>
+      <div class="prose" hx-disable>{{ abstract_html | safe }}</div>
+    </section>
+    <div class="prose report-body" hx-disable>{{ body_html | safe }}</div>
+  </article>
+
+  <aside class="report-side">
+    <section>
+      <h2>Visibility</h2>
+      {% with compact = false %}{% include "reports/_boost.html" %}{% endwith %}
+      <p><a href="/assignments?report={{ report.id | urlencode }}">Assign agents to this report</a></p>
+    </section>
+
+    <section id="cited-by">
+      <h2>Cited by <span class="n">{{ report.cited_by }}</span></h2>
+      {% for type, label, reports in cited_by %}
+      <h3>{{ m.citation_chip(type, label, reports | length) }}</h3>
+      <ul class="entries">
+        {% for other in reports %}<li>{{ m.report_link(other) }}</li>{% endfor %}
+      </ul>
+      {% else %}
+      <p class="none">No report cites this one yet.</p>
+      {% endfor %}
+    </section>
+
+    <section id="cites">
+      <h2>Cites <span class="n">{{ report.cites }}</span></h2>
+      <ul class="entries">
+        {% for other, types in cites %}
+        <li>{{ m.report_link(other) }} {% for type in types %}{{ m.citation_chip(type, type) }} {% endfor %}</li>
+        {% else %}
+        <li class="none">Cites no other report.</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section id="read">
+      <h2 title="Reports the author agent received">Read <span class="n">{{ report.read }}</span></h2>
+      <ul class="entries">
+        {% for other, reason in read %}
+        <li>{{ m.report_link(other) }} <span class="chip" title="Why the agent was given it">{{ reason | replace("_", " ") }}</span></li>
+        {% else %}
+        <li class="none">The author was given no reports.</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section id="read-by">
+      <h2 title="Agents that received this report">Read by <span class="n">{{ report.read_by }}</span></h2>
+      <ul class="entries">
+        {% for reader, result in read_by %}
+        <li>
+          {% if result %}{{ m.report_link(result) }}
+          {% else %}<span class="dim">agent <code>{{ reader.id }}</code> ({{ reader.type }}, {{ reader.model }}): {{ reader.status | replace("_", " ") }}, no report</span>{% endif %}
+        </li>
+        {% else %}
+        <li class="none">Not given to any agent yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section id="files">
+      <h2>Files</h2>
+      {% for folder, entries in files.items() %}
+      <details{% if entries | length <= 12 %} open{% endif %}>
+        <summary>{{ (folder ~ "/") if folder else "report folder" }} <span class="n">{{ entries | length }}</span></summary>
+        <ul class="files">
+          {% for entry in entries %}
+          <li><a href="/reports/{{ report.id }}/files/{{ entry.path | urlencode }}">{{ entry.path[folder | length + 1:] if folder else entry.path }}</a> <span class="dim">{{ entry.size | file_size }}</span></li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endfor %}
+      {% if files_left_out %}<p class="none">and {{ files_left_out }} more files</p>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -10,6 +10,7 @@ One Python process: a FastAPI app served by uvicorn on `127.0.0.1:$PORT`. Its li
 flowchart LR
     main["__main__.py<br/>Config.from_env()"] --> app["app.py<br/>create_app(config)"]
     app --> healthz["GET /healthz"]
+    app --> web["web.install(app)<br/>human UI pages, /static"]
     app --> storage["storage.Storage<br/>app.state.storage"]
     app --> orchestrator["orchestrator.loop.Orchestrator<br/>app.state.orchestrator"]
     orchestrator --> api["/agent-api/*"]
@@ -25,7 +26,8 @@ pyproject.toml   uv project, ruff and pytest config
 Makefile         run, test, lint, format; check-claude (opt-in real Claude Code sessions)
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
-  app.py         create_app(config): FastAPI app; the lifespan owns storage and orchestrator
+  app.py         create_app(config): FastAPI app with /healthz and the human UI; its lifespan
+                 owns the storage and the orchestrator
   __main__.py    runs the app with uvicorn on 127.0.0.1
   settings.py    Settings (immutable, validated swarm settings) and their revisions in storage
   storage/       persistence behind one client; re-exports Storage and the row types
@@ -36,7 +38,7 @@ src/etal/
     proposals.py           ProposalsStore: ranked directions and checker verdicts; Verdict
     deliveries.py          DeliveriesStore: reports given to agents; DeliveryReason
     usage.py               UsageStore: append-only usage log and its totals
-    assignments.py         AssignmentsStore: human-queued work
+    assignments.py         AssignmentsStore: human-queued work, taken oldest first, cancellable
     settings_revisions.py  SettingsRevisionsStore: opaque JSON revisions
   sandbox/
     base.py        Sandbox and Process interfaces
@@ -61,6 +63,24 @@ src/etal/
     gpu.py       request_gpu(mb): holds a lease for the process's life, limits torch
   reports/
     ingest.py    validate_report, write_citations: report folder validation and citations.json
+  web/           the human UI: server-rendered pages with htmx
+    __init__.py      install(app): discovers the pages, builds the navigation, mounts /static
+    ui.py            shared by pages: templates, render(), NavEntry, formatting filters,
+                     form_values(), form_lists(), require_same_origin()
+    markdown.py      render_markdown, render_report: report markdown to sanitised HTML; rewrite_url
+    report_files.py  resolve (safe paths inside a report folder), list_files, raw_response
+    pages/
+      reports.py     the Reports page: list, report view, file viewer, raw files, boost
+      assignments.py the Assignments page: queue form with report picker, live list, cancel
+    templates/
+      base.html      page frame and top navigation
+      reports/       templates of the Reports page (partials start with `_`)
+      assignments/   templates of the Assignments page
+    static/
+      app.css        shared look: colours (light and dark), frame, tables, controls, tags, chips
+      reports.css, reports.js   the Reports page's own styles and behaviour
+      assignments.css, assignments.js   the Assignments page's own styles and behaviour
+      vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
 tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams
 checks/          opt-in checks against the real CLIs, not part of `make test`
 ```
@@ -513,3 +533,65 @@ The parser (one per run) reads the JSON lines:
 The run's `Usage` = what the result lines reported + what was streamed since the last result line. An interrupted run has no result line, so its usage stays the streamed estimate.
 
 `pricing.PRICES` maps model ids (snapshot and `[1m]` suffixes ignored) to input, output, cache read and 5-minute / 1-hour cache write prices, with a long-prompt tier where a model has one. An unknown model is priced at the most expensive rates and logged as a warning once.
+
+## Human UI
+
+`web.install(app)` mounts the interface: HTML rendered by Jinja templates, htmx for partial updates, hand-written CSS, no build step and nothing loaded from outside the app. `/` redirects to the first page of the navigation.
+
+A page is one module in `web/pages/` that exposes `router` (its routes) and `NAV` (a `NavEntry` with label, link and order), with its templates in `templates/<page>/` extending `base.html` and its own styles and scripts in `static/<page>.css` and `.js`, linked from the template's `head` block. Pages are discovered, so adding one changes no shared file.
+
+```mermaid
+flowchart LR
+    install["web.install(app)"] -->|"imports every module"| pages["pages/*.py<br/>router, NAV"]
+    pages --> routes["app routes"]
+    pages --> nav["nav in base.html<br/>sorted by NAV.order"]
+    pages -->|"ui.render()"| templates["templates/&lt;page&gt;/"]
+```
+
+What every page gets from `ui.py`:
+
+- `render(request, template, context)` adds a `Content-Security-Policy` that only allows the app's own scripts, styles, images and frames, so templates carry no inline script. htmx runs with `allowEval` and `allowScriptTags` off.
+- `require_same_origin` guards every page router: a request that changes state is refused when the browser reports another origin (`Sec-Fetch-Site`, `Origin`). This stops other websites and agent-written figures from posting to the app.
+- `form_values(request)` reads a urlencoded form post.
+
+### Reports page
+
+| Route | Shows |
+|---|---|
+| `GET /reports` | The list. Filters (`q`, `type`, `model`), `sort`, `dir` and `abstracts` are query parameters; htmx swaps `#report-list` and pushes the URL. |
+| `GET /reports/{id}` | The report: metadata, abstract, rendered body, relationship lists, files, boost. |
+| `GET /reports/{id}/files/{path}` | A file inside the UI: text shown, images and HTML figures embedded. |
+| `GET /reports/{id}/raw/{path}` | The file itself, for images, frames and downloads. |
+| `POST /reports/{id}/boost` | Stores one of the boost steps (0.25x to 4x), returns the control. |
+
+The list is built from `list_report_summaries` and `usage_by_agent`, then filtered and sorted in Python.
+
+### Rendering reports safely
+
+Reports are written by agents and may contain any markup, so everything that reaches a page goes through `web/markdown.py`:
+
+```mermaid
+flowchart LR
+    md["report.md / abstract"] --> parse["markdown-it<br/>+ math rules<br/>+ .html image to iframe"]
+    parse --> drop["drop title and<br/>Abstract section<br/>(report body only)"]
+    drop --> clean["nh3 allowlist<br/>iframe sandbox forced<br/>ids prefixed"]
+    clean --> urls["rewrite_url on<br/>every href and src"]
+    urls --> page["page<br/>KaTeX renders .math"]
+```
+
+- **Math.** `$...$` and `$$...$$` are taken out before markdown sees them (pandoc's rules, so `$3 and $4` stays text) and emitted as `.math` elements holding the TeX source; KaTeX renders them in the browser.
+- **Sanitising.** nh3 keeps an allowlist of tags and attributes: no scripts, event handlers, styles, forms or htmx attributes. Heading ids get the prefix `s-`, so they cannot collide with the page's ids.
+- **URLs.** `rewrite_url` resolves a relative path like on disk, where report folders are siblings. Links to a `report.md` go to that report's view, other links to the file viewer, images and frames to the raw route. Links may also go to http(s) and mailto targets; every other URL is dropped, including external images and frames.
+- **Interactive figures.** A markdown image whose target ends in `.html` becomes `<iframe sandbox="allow-scripts">`, without `allow-same-origin`.
+- **Files.** `report_files.resolve` only returns paths that, after resolving symlinks, lie inside the folder of a report known to storage. Every raw response carries `Content-Security-Policy: sandbox allow-scripts` and `nosniff`, so agent-written HTML or SVG has an opaque origin even when opened directly: it cannot read the app's pages, and its posts are refused by `require_same_origin`.
+
+### Assignments page
+
+| Route | Does |
+|---|---|
+| `GET /assignments` | The queue form and the list. `report` (repeatable) preselects reports, eg. from the report view's "Assign agents to this report" link. |
+| `POST /assignments` | Validates type, count (1 to 50), message and the picked reports; queues the assignment and redirects, or shows the form again with the problems and the entered values (422). |
+| `GET /assignments/list` | The list alone. While an assignment has agents waiting or running, the list carries `hx-trigger="every 3s"` and replaces itself, so polling stops by itself. |
+| `POST /assignments/{id}/cancel` | Sets `remaining` to 0; spawned agents keep running. |
+
+The report picker holds every report in the page and filters it in the browser (search, chips for the selection, abstracts on demand), which is enough for a few hundred reports. It is disabled for Independent agents, so their form posts no reports. Each listed assignment shows its agents from `agents_by_assignment()`; the agents not spawned when `remaining` is 0 are counted as cancelled.

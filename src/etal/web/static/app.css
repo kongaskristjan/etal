@@ -1,0 +1,164 @@
+/* Shared look of the human UI: colours, page frame, tables, form controls, tags and chips.
+   Page-specific rules live in <page>.css, linked from the page's templates. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --sunken: #f0f1ef;
+  --text: #1d1f23;
+  --muted: #646b75;
+  --border: #dfe1e4;
+  --accent: #2a55c4;
+  --hover: #eef1f6;
+  --good: #17663a;
+  --good-bg: #dcf2e4;
+  --bad: #a8231c;
+  --bad-bg: #fce3e0;
+  --info: #23509f;
+  --info-bg: #e2eafa;
+  --warn: #8a5a00;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171a;
+    --surface: #1c1f23;
+    --sunken: #23272c;
+    --text: #e3e5e8;
+    --muted: #979ea8;
+    --border: #31363d;
+    --accent: #86a8f5;
+    --hover: #23282f;
+    --good: #7fdba6;
+    --good-bg: #173a27;
+    --bad: #ff9f96;
+    --bad-bg: #4a1e1b;
+    --info: #a3bff7;
+    --info-bg: #1d2c4c;
+    --warn: #e0b45c;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { font-size: 14px; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code, pre, kbd, samp { font-family: var(--mono); font-size: 0.93em; }
+
+[hidden] { display: none !important; }
+
+.dim, .zero, .none { color: var(--muted); }
+.none { font-style: italic; }
+
+/* Page frame */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  height: 2.75rem;
+  padding: 0 1.25rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand { font-weight: 700; color: var(--text); letter-spacing: 0.01em; }
+.brand:hover { text-decoration: none; }
+
+.topbar nav { display: flex; align-self: stretch; gap: 0.25rem; }
+
+.topbar nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 0.6rem;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+
+.topbar nav a:hover { color: var(--text); text-decoration: none; }
+.topbar nav a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
+
+main { max-width: 100rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
+
+/* Form controls */
+
+input, select, button, textarea { font: inherit; color: inherit; }
+
+input[type="search"], input[type="text"], input[type="number"], select, textarea {
+  height: 2rem;
+  padding: 0 0.55rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+textarea { height: auto; padding: 0.4rem 0.55rem; }
+
+button, .button {
+  height: 2rem;
+  padding: 0 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+button:hover, .button:hover { background: var(--hover); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Data tables */
+
+.table-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+
+table.data { width: 100%; border-collapse: collapse; }
+
+table.data th, table.data td { padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+
+table.data thead th {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+table.data tbody tr + tr > td { border-top: 1px solid var(--border); }
+table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Tags name a kind; chips carry a relationship or a state, optionally with a count. */
+
+.tag, .chip {
+  display: inline-block;
+  padding: 0 0.4rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+
+.tag { color: var(--muted); border: 1px solid var(--border); }
+.tag::before { content: ""; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.35em; border-radius: 50%; background: var(--muted); }
+.tag-independent::before { background: #2a9d8f; }
+.tag-compound::before { background: #6a72d9; }
+.tag-criticize::before { background: #d9902f; }
+
+.chip { color: var(--muted); background: var(--sunken); }
+.chip b { font-weight: 600; color: var(--text); }
+.chip-reproduces { color: var(--good); background: var(--good-bg); font-weight: 600; }
+.chip-contradicts { color: var(--bad); background: var(--bad-bg); font-weight: 600; }
+.chip-builds-upon { color: var(--info); background: var(--info-bg); }
+.chip-reproduces b, .chip-contradicts b, .chip-builds-upon b { color: inherit; }
