@@ -26,15 +26,9 @@ from urllib.parse import unquote, urlsplit
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
-CITATION_TYPES = (
-    "builds upon",
-    "reproduces",
-    "contradicts",
-    "explains",
-    "reuses",
-    "relates",
-    "other",
-)
+from etal.storage.reports import CitationType
+
+CITATION_TYPES = tuple(t.value for t in CitationType)
 CITATIONS_FILE = "citations.json"
 
 _TYPES_HINT = ", ".join(f"`({t})`" for t in CITATION_TYPES)
