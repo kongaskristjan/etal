@@ -36,7 +36,7 @@ The goal is to maximize the research efficiency, diversity and scalability. In o
 
 ## 2. Agent model
 
-Every agent is given a clean container with the ability to write and run any scripts. The sandbox itself is tightly limited (eg. network access). Regular agents also get their slice of GPU. Most regular agents also receive other agents' reports, with reproducing code and artifacts.
+Every agent is given a clean container with the ability to write and run any scripts. The sandbox itself is tightly limited: network access is restricted to the agent's LLM provider and an allowlist of package sources, datasets and paper sites. Regular agents also get their slice of GPU. Most regular agents also receive other agents' reports, with reproducing code and artifacts.
 
 Every regular agent's goal is to produce a single report with a well-supported finding. Negative results are just as valid as positive ones. The agent is allowed to launch sub-agents to pursue in the proposed direction.
 
@@ -50,6 +50,8 @@ A regular agent will go through the following "life stages":
 - The agent writes a report and finishes
 
 Criticize agents are exempt from the duplicate check when they see a need to reproduce a result. Each agent has a token and time budget, and writes up what it has when the budget runs out.
+
+An agent runs as one continuous harness session, where proposing directions is a blocking call that returns the accepted one. Agents interrupted by an orchestrator restart are marked failed, not resumed.
 
 At any point in the lifecycle, the agent can request any cited or citing report. Here's a high level diagram how a regular agent interacts with the orchestrator and checker agent.
 
@@ -131,7 +133,7 @@ So a typical reference could be like this: "This document is in full agreement w
 
 ## 3. Human controls
 
-The human should have a good overview of the reports generated and have the ability to steer the swarm. The frontend should include the following pages:
+The human should have a good overview of the reports generated and have the ability to steer the swarm. The interface is single-user without login and only served on localhost. The frontend should include the following pages:
 
 - **Reports.** Show a filterable list with Title, Author model, Cites, Cited by, Read and Read by. *Read* counts the reports its author agent received, *Read by* the later agents that received this report. *Cited by* is broken down by citation type, so reproduced and contradicted reports stand out. Open the rendered report from its title and linked lists from relationship counts. Let the human boost or downgrade visibility.
 - **Assignments.** Queue N researchers of a chosen type with a specific message. For types with prior access, optionally select reports to include.
@@ -166,6 +168,10 @@ storage<-->results
 
 The agent reaches the orchestrator through a small API it can call from inside its container, eg. to request reports or GPU memory, propose directions and submit its report.
 
+One running instance manages a single swarm. A second swarm is a second instance with its own data directory.
+
+The sandbox is a pluggable backend: Docker with GPU access for real runs, and a plain subprocess with a fake GPU for development and tests.
+
 All swarm settings and prompts should be changeable during a single swarm run. All such changes should be versioned and stored.
 
 ### 4.1. GPU resolution
@@ -174,6 +180,8 @@ Each agent can request a shard of GPU VRAM on training startup, through a predef
 
 ### 4.2. Implementation principles
 
-Implementation and frameworks should strive to be simple.
+Implementation and frameworks should strive to be simple. The main process is a single Python process with SQLite, and the user interface is server-rendered HTML with htmx.
+
+Automated tests use a scripted fake agent and a tiny CPU-only training task. Real harness sessions are only used for a few trivial end-to-end checks.
 
 Each run's resolved configuration, prompts, model and harness, messages, report deliveries and requests, proposals, hardware performance logs, etc. should be logged. Token and GPU usage are logged per report, with tokens priced at list price so that cost stays comparable between subscription and API key use.
