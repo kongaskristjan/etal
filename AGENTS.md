@@ -1,0 +1,57 @@
+# Instructions for AI agents
+
+## Prompts
+
+- Ask questions before implementation, especially regarding
+  - the core task to be solved
+  - UX decisions
+  - agent performance affecting questions
+- Questions are questions and tasks are tasks. Don't take questions as hints for a task, though you may ask for explicit confirmation
+- Prefer questions through the AskUserQuestion form
+
+## Worktrees and sub-agents
+
+- Main agent: communicating with the human, high level planning, answering questions and basic research for asking them.
+- Sub-agents (only your general agent, not the ones specified in this project): implementation, review and testing.
+- Each sub-agent implements, verifies and commits in its own worktree, then merges the current branch into its own, resolves conflicts and re-runs the tests, so the main agent only has to fast-forward.
+- The main agent assigns each sub-agent its own server port. The sub-agent runs the app with `PORT=<port> DATA_DIR=<main checkout>/data make run` to avoid port clashes and repeated sequence downloads.
+- Each sub-agent sets its own `CARGO_TARGET_DIR` (eg. `<worktree>/target`) for every cargo/make command, so parallel builds don't overwrite each other's binaries.
+- Each sub-agent keeps its logs, screenshots and build output in its own scratchpad subfolder, named by the main agent.
+- Sub-agents stop only the processes they started (by port or PID), never with a broad `pkill`.
+- Consider simple tasks with a less expensive model (eg. Fable (main agent) -> Opus (sub-agent)). Don't go below Opus or gpt sol models.
+
+## Code quality
+
+- Notify the user if you see clearly redundant or suboptimal architecture and ask for refactor
+- Refactor smaller issues yourself (eg. duplicated code, too long function functions)
+- Avoid verbose comments
+- Avoid redundant tests
+- Keep unit tests fast
+- Manually test frontend changes in a browser with the Playwright CLI
+  - Use `playwright-cli`, not Playwright scripts
+  - Each sub-agent uses its own session: `playwright-cli -s=<name> ...`, and closes it when done
+
+## Documentation
+
+- The repository should contain the following .md files
+  - `AGENTS.md` - agent instructions (don't modify unless told so)
+  - `PLAN.md` - high level overview of the final project.
+  - `ARCHITECTURE.md` - high level architecture. Contains directory/file/object structure as well as non-trivial algorithm descriptions. Prefer simple mermaid diagrams to walls of text. No smaller implementation details. (entirely maintained by agents. Keep it up to date but don't bloat it. Fill in the directory/file structure as we implement stuff.)
+  - `README.md` - human readable short description + getting started (only modify together with human interfaces)
+- Code comments
+  - Most files should have a leading docstring explaining what this file does
+  - Large/complex functions can have multi-line docstrings, simpler perhaps a single-line docstring and trivial ones should skip it altogether
+  - A complex statement or bigger block inside a function may warrant comments, depending on the situation
+- All documentation and comments should explain the current state. History is unimportant.
+
+## Commit discipline
+
+- Every user requested change should be accompanied by a commit. Don't ask for permission, just do it as the last step.
+  - If multiple unrelated changes are requested within one prompt, then separate commits should be created.
+- Most commits should include corresponding test additions or changes.
+  - There is no log for fixes, the markdown files and comments are for the current state
+- Never push unless explicitly commanded so.
+
+## Misc
+
+- When waiting task to finish (eg. tests etc), avoid endlessly polling for the finish
