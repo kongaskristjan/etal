@@ -3,11 +3,13 @@
 One `Orchestrator` per process, owned by the app's lifespan. It holds the GPU pool, the
 duplicate checker, the harnesses and the sandbox backend, serves the agent API through
 `router`, and runs one task per active agent next to the task that spawns them. The swarm
-settings are read from storage for every spawning decision.
+settings are read from storage for every spawning decision. When too many agents in a row
+fail, it pauses the swarm itself.
 """
 
 import asyncio
 import contextlib
+import dataclasses
 import logging
 import random
 from collections.abc import Callable, Mapping, Sequence
@@ -26,7 +28,7 @@ from etal.orchestrator.sampling import choose_model, choose_type, sample_reports
 from etal.orchestrator.sessions import RunEnd, harness_failure, run_session
 from etal.sandbox.base import Sandbox
 from etal.sandbox.subprocess import SubprocessSandbox
-from etal.settings import Settings, current_settings
+from etal.settings import Settings, current_settings, save_settings
 from etal.storage import Agent, AgentStatus, DeliveryReason, Storage
 
 logger = logging.getLogger(__name__)
@@ -50,7 +52,8 @@ class Orchestrator:
 
     `base_url` is where the agents reach `router`, which the app has to mount. `tick_s` is
     how often the settings and assignments are looked at when nothing else happens; `wake`
-    makes the next look immediate.
+    makes the next look immediate. `end_after_submit_s` is how long a session may go on after
+    its report was accepted before it is interrupted.
     """
 
     def __init__(
@@ -63,6 +66,7 @@ class Orchestrator:
         sandbox_env: Mapping[str, str] | None = None,
         rng: random.Random | None = None,
         tick_s: float = 1.0,
+        end_after_submit_s: float = 10.0,
     ) -> None:
         self.storage = storage
         self.harnesses: Mapping[str, Harness] = harnesses or {
@@ -78,11 +82,18 @@ class Orchestrator:
         self.checker = SessionChecker(
             storage, self.harnesses, self._new_sandbox, self.settings, self._sandbox_env
         )
-        self.router = agent_api_router(storage, self.pool, self.checker, self.settings)
+        self.router = agent_api_router(
+            storage, self.pool, self.checker, self.settings, self._report_submitted
+        )
         self._base_url = base_url
         self._rng = rng or random.Random()
         self._tick_s = tick_s
+        self._end_after_submit_s = end_after_submit_s
         self._runs: dict[str, asyncio.Task[None]] = {}
+        self._submitted: dict[str, asyncio.Event] = {}
+        self._failures_in_a_row = 0
+        self.pause_reason: str | None = None
+        """Why the orchestrator paused the swarm itself; None once the swarm is started again."""
         self._wake = asyncio.Event()
         self._spawner: asyncio.Task[None] | None = None
         self._unusable_models: object = None
@@ -135,6 +146,8 @@ class Orchestrator:
         """Spawn agents until the swarm is paused, full or at its spend cap."""
         storage = self.storage
         settings, revision_id = current_settings(storage)
+        if settings.running:
+            self.pause_reason = None
         models = [model for model in settings.models if model.harness in self.harnesses]
         if settings.running and not any(model.weight > 0 for model in models):
             if self._unusable_models != settings.models:
@@ -189,11 +202,20 @@ class Orchestrator:
     async def _run(
         self, agent: Agent, settings: Settings, subset: Sequence[tuple[str, DeliveryReason]]
     ) -> None:
-        """An agent's task: play it, then always stop its sandbox and settle its outcome."""
+        """An agent's task: play it, then always stop its sandbox and settle its outcome.
+
+        Cancelling the task is a deliberate stop: the agent fails, but does not count as a
+        failure in a row.
+        """
         sandbox = self._new_sandbox()
+        self._submitted[agent.id] = asyncio.Event()
         failure: str | None = SHUTDOWN_REASON
+        stopped = False
         try:
             failure = await self._play(agent, settings, subset, sandbox)
+        except asyncio.CancelledError:
+            stopped = True
+            raise
         except OSError as error:
             failure = f"The {agent.harness} harness could not be run: {error}"
         except Exception as error:
@@ -203,12 +225,38 @@ class Orchestrator:
             try:
                 await sandbox.stop()
             finally:
-                if not self.storage.get_agent(agent.id).report_id:
+                succeeded = bool(self.storage.get_agent(agent.id).report_id)
+                if not succeeded:
                     self.storage.update_agent(
                         agent.id, status=AgentStatus.FAILED, failure_reason=failure
                     )
                 del self._runs[agent.id]
+                del self._submitted[agent.id]
+                if not stopped:
+                    self._count_outcome(succeeded, failure)
                 self._wake.set()
+
+    def _report_submitted(self, agent_id: str) -> None:
+        if event := self._submitted.get(agent_id):
+            event.set()
+
+    def _count_outcome(self, succeeded: bool, failure: str | None) -> None:
+        """Count the failed agents in a row; pause the swarm once there are
+        `pause_after_failures` of them, naming the last `failure`."""
+        if succeeded:
+            self._failures_in_a_row = 0
+            return
+        self._failures_in_a_row += 1
+        settings = self.settings()
+        if self._failures_in_a_row < settings.pause_after_failures:
+            return
+        self.pause_reason = (
+            f"Paused after {self._failures_in_a_row} failed agents in a row. "
+            f"Last failure: {failure}"
+        )
+        self._failures_in_a_row = 0
+        save_settings(self.storage, dataclasses.replace(settings, running=False))
+        logger.warning("%s", self.pause_reason)
 
     async def _play(
         self,
@@ -254,6 +302,7 @@ class Orchestrator:
                 on_session_id=lambda session_id: storage.update_agent(
                     agent.id, session_id=session_id
                 ),
+                submitted=self._submitted[agent.id], end_after_submit_s=self._end_after_submit_s,
             )  # fmt: skip
 
         command = harness.start_command(prompt, agent.model)

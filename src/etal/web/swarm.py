@@ -19,6 +19,7 @@ class SwarmStatus:
     concurrency: int
     spent_usd: float
     cap_usd: float | None
+    pause_reason: str | None
 
     @property
     def state(self) -> str:
@@ -36,6 +37,7 @@ def swarm_status(request: Request) -> SwarmStatus:
         concurrency=settings.concurrency,
         spent_usd=storage.total_usage().cost_usd,
         cap_usd=settings.spend_cap_usd,
+        pause_reason=request.app.state.orchestrator.pause_reason,
     )
 
 

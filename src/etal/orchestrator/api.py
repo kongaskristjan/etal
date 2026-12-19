@@ -113,12 +113,17 @@ class ProposeRequest(BaseModel):
 
 
 def agent_api_router(
-    storage: Storage, pool: GpuPool, checker: Checker, settings: Callable[[], Any]
+    storage: Storage,
+    pool: GpuPool,
+    checker: Checker,
+    settings: Callable[[], Any],
+    on_submitted: Callable[[str], None] = lambda agent_id: None,
 ) -> APIRouter:
     """The agent API, including the GPU lease endpoint, as one router to mount in the app.
 
     `settings()` returns the current swarm settings; `max_report_mb` and `gpu_limit_mb` are
-    read from it on every request.
+    read from it on every request. `on_submitted(agent_id)` is called once an agent's report
+    is stored.
     """
     checks: dict[str, asyncio.Task[bool]] = {}
 
@@ -409,6 +414,7 @@ def agent_api_router(
         )
         write_citations(reports_root, report_id, result.citations)
         storage.update_agent(agent.id, status=AgentStatus.DONE)
+        on_submitted(agent.id)
         return reply(agent.id, accepted=True, repeated=False, report=report_id, title=result.title)
 
     router = APIRouter()

@@ -261,7 +261,7 @@ Rules (headings and links come from the markdown-it token stream, so code is ign
 
 ## Agent API
 
-`agent_api_router(storage, pool, checker, settings)` builds the router an agent talks to, with its bearer token (`agents.api_token`) on every request. `settings` is a callable returning the current settings; `max_report_mb` and `gpu_limit_mb` are read per request. Replies are JSON: a success carries `budget` (cost left in list-price dollars from the usage log, time left since `started_at`), a refusal is `{"detail": text}` whose text names the `etal` command to run next. All routes run on the event loop.
+`agent_api_router(storage, pool, checker, settings, on_submitted)` builds the router an agent talks to, with its bearer token (`agents.api_token`) on every request. `settings` is a callable returning the current settings; `max_report_mb` and `gpu_limit_mb` are read per request. `on_submitted(agent_id)` is called once a report is stored. Replies are JSON: a success carries `budget` (cost left in list-price dollars from the usage log, time left since `started_at`), a refusal is `{"detail": text}` whose text names the `etal` command to run next. All routes run on the event loop.
 
 | Route under `/agent-api` | Operation |
 |---|---|
@@ -319,12 +319,12 @@ Submitting needs a decided proposal; after success it only reports that the repo
 `harness/fake_agent.py` is a standard-library script that plays an agent's lifecycle by running `etal` as a subprocess and reading its text output, so tests take the same path as LLM agents. It is started in the agent's workspace like a harness CLI:
 
 ```
-fake_agent.py --model ok|slow|crash|bad-report|checker [--resume <session id>] "<prompt or message>"
+fake_agent.py --model ok|slow|crash|bad-report|linger|checker [--resume <session id>] "<prompt or message>"
 ```
 
 It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. `FakeHarness` (`harness/fake.py`) builds the command line and parses these lines.
 
-Its steps: look at the given reports and fetch one related report, propose three directions, run a pure-Python logistic regression that takes a GPU lease, write the report (stating its direction) with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training (`ETAL_FAKE_SLOW_S`), `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it.
+Its steps: look at the given reports and fetch one related report, propose three directions, run a pure-Python logistic regression that takes a GPU lease, write the report (stating its direction) with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training (`ETAL_FAKE_SLOW_S`), `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it, `linger` goes on printing usage lines after submitting.
 
 The directions are questions drawn from a pool by the agent id. An agent that was given reports flocks: its first direction repeats the one stated in its first report, so the checker has something to reject. A Criticize agent with an even id proposes to reproduce that report instead and cites it as `reproduces`.
 
@@ -332,7 +332,7 @@ The directions are questions drawn from a pool by the agent id. An agent that wa
 
 ## Settings
 
-`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, GPU and report size limits, the weighted `models` regular agents are sampled from, and the duplicate checker's model, prompt and time limit. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, the number of failed agents in a row that pauses the swarm, GPU and report size limits, the weighted `models` regular agents are sampled from, and the duplicate checker's model, prompt and time limit. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
 
 Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
 
@@ -352,6 +352,7 @@ classDiagram
         checker: SessionChecker
         harnesses: fake, claude, codex
         active_agent_ids
+        pause_reason
         settings()
         wake()
         start()
@@ -375,6 +376,8 @@ The spawner looks at the current settings on every tick (1 s), when an agent end
 - **Model:** drawn by weight from the `models` whose harness is known.
 - **Reports:** the assignment's selected reports (reason `assignment`), then for Compound and Criticize agents a fill up to `subset_size` (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`), where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A boost of 0 hides a report.
 
+**Failures in a row.** When `pause_after_failures` agents in a row end `failed`, with no agent `done` in between, the orchestrator pauses the swarm itself: it saves a settings revision with `running` off, like the human's pause, and sets `pause_reason` ("Paused after 3 failed agents in a row. Last failure: ..."), which the spawner clears once it sees the swarm `running` again. This stops a swarm whose agents all fail at once (harness not installed or logged in, usage limit reached) from spawning forever. Agents stopped on purpose, by cancelling their task (shutdown), are not counted.
+
 The agent row records the settings revision, the budgets of that moment and the assignment. The prompt (`prompts.py`) is the `agent_instructions` setting followed by the goal, the type's objective, the assignment's message and the budget; it is kept in `logs/prompt.md`.
 
 ### Agent run
@@ -396,7 +399,7 @@ stateDiagram-v2
     failed --> [*]
 ```
 
-`proposing`, `researching` and `done` are set by the agent API, the others by the agent's task. The task runs the harness session in the agent's sandbox (`ETAL_URL`, `ETAL_TOKEN`, the kit) with `run_session` (`sessions.py`), which stores the session id when it appears, turns the harness's running usage totals into usage log increments, and interrupts the run when the agent's logged cost reaches the cost limit or the deadline passes. A session is resumed at most once:
+`proposing`, `researching` and `done` are set by the agent API, the others by the agent's task. The task runs the harness session in the agent's sandbox (`ETAL_URL`, `ETAL_TOKEN`, the kit) with `run_session` (`sessions.py`), which stores the session id when it appears, turns the harness's running usage totals into usage log increments, and interrupts the run when the agent's logged cost reaches the cost limit or the deadline passes. Once the report is accepted (the API's `on_submitted` hook), the run gets `end_after_submit_s` (an `Orchestrator` option, 10 s) to end by itself and is then interrupted, so an agent that keeps talking or leaves a process running does not hold its slot; its usage up to then is logged and it stays `done`. A session is resumed at most once:
 
 | The first run ends | Then |
 |---|---|
@@ -585,7 +588,7 @@ What every page gets from `ui.py`:
 
 ### Swarm control
 
-`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused or stopped by its spend cap, the agents at work (every agent not `done` or `failed`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
+`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused (with the orchestrator's `pause_reason` if it paused the swarm itself) or stopped by its spend cap, the agents at work (every agent not `done` or `failed`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
 
 ```mermaid
 sequenceDiagram

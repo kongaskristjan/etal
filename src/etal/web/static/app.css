@@ -119,6 +119,7 @@ main { max-width: 100rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
 @media (prefers-reduced-motion: reduce) { .swarm-state::before { animation: none !important; } }
 
 .swarm-stat { color: var(--muted); font-variant-numeric: tabular-nums; }
+.swarm-reason { max-width: min(28rem, 100vw - 2.5rem); overflow: hidden; text-overflow: ellipsis; color: var(--bad); }
 .swarm-stat b { font-weight: 600; color: var(--text); }
 
 @media (max-width: 480px) {

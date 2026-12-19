@@ -1,5 +1,6 @@
 """Following one harness run on behalf of an agent: its usage goes to the agent's usage log as
-it accrues, and the run is interrupted when it reaches its cost limit or its deadline."""
+it accrues, and the run is interrupted when it reaches its cost limit or its deadline, or when
+it lingers after the agent's report was accepted."""
 
 import asyncio
 from collections.abc import Callable, Sequence
@@ -35,15 +36,18 @@ async def run_session(
     deadline: float,
     cost_limit: float | None = None,
     on_session_id: Callable[[str], None] | None = None,
+    submitted: asyncio.Event | None = None,
+    end_after_submit_s: float = 0.0,
 ) -> RunEnd:
     """Run one start or resume command to its end and log its usage to `agent_id`.
 
     `deadline` is a time of the event loop's clock. `cost_limit` is compared with the agent's
-    total logged cost, so it also counts what others logged for the agent meanwhile.
+    total logged cost, so it also counts what others logged for the agent meanwhile. Once
+    `submitted` is set, the run has `end_after_submit_s` seconds to end by itself before it is
+    interrupted.
     """
     session = await Session.start(sandbox, harness, command, log_path)
     logged = RunUsage()
-    over_limit = False
 
     def log(usage: RunUsage) -> None:
         nonlocal logged
@@ -52,22 +56,35 @@ async def run_session(
             storage.log_usage(agent_id, increment)
         logged = usage
 
-    try:
-        async with asyncio.timeout_at(deadline):
-            async for event in session.events():
-                if isinstance(event, SessionStarted) and on_session_id:
-                    on_session_id(event.session_id)
-                elif isinstance(event, RunUsage):
-                    log(event)
-                    spent = storage.agent_usage(agent_id).cost_usd
-                    if cost_limit is not None and spent >= cost_limit:
-                        over_limit = True
-                        break
-    except TimeoutError:
-        over_limit = True
-    if over_limit:
+    async def follow() -> bool:
+        """Log the usage as it comes; True if the run reached its cost limit or deadline."""
+        try:
+            async with asyncio.timeout_at(deadline):
+                async for event in session.events():
+                    if isinstance(event, SessionStarted) and on_session_id:
+                        on_session_id(event.session_id)
+                    elif isinstance(event, RunUsage):
+                        log(event)
+                        spent = storage.agent_usage(agent_id).cost_usd
+                        if cost_limit is not None and spent >= cost_limit:
+                            return True
+        except TimeoutError:
+            return True
+        return False
+
+    async def end_after_submit(submitted: asyncio.Event) -> None:
+        await submitted.wait()
+        await asyncio.sleep(end_after_submit_s)
         await session.interrupt()
-    outcome = await session.wait()
+
+    ender = asyncio.create_task(end_after_submit(submitted)) if submitted else None
+    try:
+        if over_limit := await follow():
+            await session.interrupt()
+        outcome = await session.wait()
+    finally:
+        if ender:
+            ender.cancel()
     log(outcome.usage)
     return RunEnd(outcome, over_limit)
 

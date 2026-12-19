@@ -14,6 +14,7 @@ from test_harness_session import ScriptHarness
 
 from etal.app import create_app
 from etal.config import Config
+from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, session_log
 from etal.settings import ModelChoice, current_settings, save_settings
 from etal.storage import TERMINAL_STATUSES, AgentStatus, AgentType, DeliveryReason, Verdict
@@ -21,6 +22,28 @@ from etal.storage import TERMINAL_STATUSES, AgentStatus, AgentType, DeliveryReas
 pytestmark = pytest.mark.anyio
 
 STEP_COST = 0.006
+
+
+class QuickServer(uvicorn.Server):
+    """uvicorn's server without the tenth-of-a-second ticks of its main loop and shutdown,
+    which would add up over these tests. It is told to exit with `exit.set()`."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.exit = asyncio.Event()
+
+    async def main_loop(self):
+        await self.exit.wait()
+
+    async def shutdown(self, sockets=None):
+        for server in self.servers:
+            server.close()
+        for connection in list(self.server_state.connections):
+            connection.shutdown()
+        async with asyncio.timeout(5):
+            for server in self.servers:
+                await server.wait_closed()
+        await self.lifespan.shutdown()
 
 
 @asynccontextmanager
@@ -31,7 +54,7 @@ async def serve(tmp_path, **orchestrator_options):
     config = Config(port=sock.getsockname()[1], data_dir=tmp_path / "data")
     options = {"tick_s": 0.01, "rng": random.Random(1)} | orchestrator_options
     app = create_app(config, **options)
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=1))
+    server = QuickServer(uvicorn.Config(app, log_level="warning"))
     serving = asyncio.create_task(server.serve(sockets=[sock]))
     while not server.started and not serving.done():
         await asyncio.sleep(0.002)
@@ -39,7 +62,7 @@ async def serve(tmp_path, **orchestrator_options):
         yield SimpleNamespace(storage=app.state.storage, orchestrator=app.state.orchestrator)
     finally:
         await app.state.orchestrator.stop()
-        server.should_exit = True
+        server.exit.set()
         await serving
 
 
@@ -215,7 +238,7 @@ async def test_pause_concurrency_and_spend_cap_limit_spawning(swarm):
     assert len(storage.list_agents()) == 3
 
     configure(swarm, running=True, concurrency=2)
-    await until(lambda: len(storage.list_agents()) >= 7)
+    await until(lambda: len(storage.list_agents()) >= 6)
     configure(swarm, running=False)
     await until(idle)
     assert most_at_once(storage.list_agents()[3:]) == 2
@@ -243,15 +266,72 @@ async def test_assignment_comes_first_with_its_message_and_reports(swarm):
     assert agent.status == AgentStatus.DONE
 
 
-async def test_shutdown_fails_running_agents(tmp_path):
+async def test_shutdown_fails_running_agents_without_pausing_the_swarm(tmp_path):
     async with serve(tmp_path, sandbox_env={"ETAL_FAKE_SLOW_S": "60"}) as swarm:
         storage = swarm.storage
-        configure(swarm, running=True, models=fake("slow"))
+        configure(swarm, running=True, models=fake("slow"), pause_after_failures=1)
         await until(lambda: storage.list_agents(AgentStatus.RESEARCHING))
         await swarm.orchestrator.stop()
         for agent in storage.list_agents():
             assert agent.status == AgentStatus.FAILED and "shut down" in agent.failure_reason
         assert swarm.orchestrator.active_agent_ids == []
+        assert swarm.orchestrator.pause_reason is None
+        assert current_settings(storage)[0].running
+
+
+@pytest.fixture
+async def fragile_swarm(tmp_path):
+    """A swarm with a harness whose sessions fail at once, as when its CLI is not logged in.
+    They take a moment, so that `run_agents` pauses the swarm before the next one is spawned."""
+    broken = FixedHarness("sleep 0.05; echo result Not logged in")
+    harnesses = {"fake": FakeHarness(), "broken": broken}
+    async with serve(tmp_path, harnesses=harnesses) as swarm:
+        configure(swarm, pause_after_failures=2)
+        yield swarm
+
+
+BROKEN = (ModelChoice("broken", "any"),)
+
+
+async def test_failures_in_a_row_pause_the_swarm_until_it_is_started_again(fragile_swarm):
+    swarm = fragile_swarm
+    storage, orchestrator = swarm.storage, swarm.orchestrator
+    configure(swarm, running=True, concurrency=1, models=BROKEN)
+    await until(lambda: orchestrator.pause_reason)
+    await until(lambda: not orchestrator.active_agent_ids)
+
+    assert not current_settings(storage)[0].running
+    _, last = storage.list_agents()
+    assert orchestrator.pause_reason == (
+        f"Paused after 2 failed agents in a row. Last failure: {last.failure_reason}"
+    )
+    assert "error: Not logged in" in last.failure_reason
+
+    [agent] = await run_agents(swarm, models=fake("ok"))
+    assert agent.status == AgentStatus.DONE and orchestrator.pause_reason is None
+
+
+async def test_a_success_resets_the_failures_in_a_row(fragile_swarm):
+    swarm = fragile_swarm
+    for models in (BROKEN, fake("ok"), BROKEN):
+        await run_agents(swarm, models=models)
+    assert swarm.orchestrator.pause_reason is None
+
+    await run_agents(swarm, models=BROKEN)
+    assert swarm.orchestrator.pause_reason.startswith("Paused after 2 failed agents in a row.")
+
+
+async def test_session_that_lingers_after_its_report_is_ended(tmp_path):
+    async with serve(tmp_path, end_after_submit_s=0.05) as swarm:
+        storage = swarm.storage
+        [agent] = await run_agents(swarm, models=fake("linger"))
+
+        assert (agent.status, agent.failure_reason) == (AgentStatus.DONE, None)
+        assert storage.get_report(agent.report_id)
+        lines = log_lines(storage, agent)
+        assert "result" not in {line["type"] for line in lines}
+        steps = [line for line in lines if line["type"] == "usage"]
+        assert storage.agent_usage(agent.id).cost_usd == pytest.approx(len(steps) * STEP_COST)
 
 
 async def test_swarm_of_fake_agents_end_to_end(swarm):

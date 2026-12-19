@@ -227,6 +227,13 @@ def test_header_shows_the_swarm_state_and_live_numbers_on_every_page(client):
     assert 'class="swarm swarm-capped"' in control and "Spend cap reached" in control
 
 
+def test_header_shows_why_the_orchestrator_paused_the_swarm(client):
+    reason = "Paused after 3 failed agents in a row. Last failure: Not logged in"
+    client.app.state.orchestrator.pause_reason = reason
+    control = client.get("/settings/swarm").text
+    assert f'<span class="swarm-reason" title="{reason}">{reason}</span>' in control
+
+
 def test_start_and_pause_flip_running_as_revisions(client):
     save(client, goal=GOAL)
     htmx = {"HX-Request": "true"}
