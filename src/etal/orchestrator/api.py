@@ -96,22 +96,20 @@ def remaining_budget(storage: Storage, agent: Agent) -> dict[str, float]:
 
 
 def proposal_state(proposals: list[Proposal]) -> str:
-    """Where an agent's proposal stands: `not_proposed`, `checking`, `accepted` (a direction,
-    or a reproduction) or `compound_fallback` (every direction was a duplicate)."""
+    """Where an agent's proposal stands: `not_proposed`, `checking`, `accepted` or
+    `compound_fallback` (every direction was a duplicate)."""
     verdicts = {proposal.verdict for proposal in proposals}
     if not proposals:
         return "not_proposed"
     if verdicts == {None}:
         return "checking"
-    if verdicts & {Verdict.ACCEPTED, Verdict.REPRODUCTION}:
+    if Verdict.ACCEPTED in verdicts:
         return "accepted"
     return "compound_fallback"
 
 
 class ProposeRequest(BaseModel):
     directions: list[str]
-    reproduce: str | None = None
-    """A report the agent has; makes this a Criticize agent's reproduction proposal."""
 
 
 def agent_api_router(
@@ -261,29 +259,6 @@ def agent_api_router(
         storage.add_proposals(agent.id, directions)
         advance(agent.id, AgentStatus.PROPOSING)
 
-    def accept_reproduction(agent: Agent, report_id: str, directions: list[str]) -> None:
-        if agent.type != AgentType.CRITICIZE:
-            raise HTTPException(
-                403,
-                f"Only Criticize agents may propose a reproduction, and you are a {agent.type} "
-                f"agent. Propose 3 to 5 directions instead: {_PROPOSE_HINT}",
-            )
-        require_report(agent, report_id)
-        if len(directions) != 1 or not directions[0]:
-            raise HTTPException(
-                422,
-                "A reproduction takes exactly one direction: "
-                f'`etal propose --reproduce {report_id} "<which result you reproduce and how>"`',
-            )
-        storage.add_proposals(agent.id, directions)
-        decide(
-            agent.id,
-            {1: Verdict.REPRODUCTION},
-            {1: f"Reproduction of {report_id}, exempt from the duplicate check."},
-            [report_id],
-            f"Reproduce {report_id}: {directions[0]}",
-        )
-
     api = APIRouter(prefix="/agent-api")
 
     @api.get("/status")
@@ -355,11 +330,7 @@ def agent_api_router(
         require_running(agent)
         repeated = bool(storage.list_proposals(agent.id))
         if not repeated:
-            directions = [direction.strip() for direction in body.directions]
-            if body.reproduce is not None:
-                accept_reproduction(agent, body.reproduce, directions)
-            else:
-                store_directions(agent, directions)
+            store_directions(agent, [direction.strip() for direction in body.directions])
         if proposal_state(storage.list_proposals(agent.id)) == "checking":
             task = checks.get(agent.id)
             if task is None:

@@ -14,12 +14,18 @@ The prompt and the message are ignored. Behaviours (`--model`):
                 directions, train a tiny logistic regression with a GPU lease, write a valid
                 report citing every report it has, submit
     slow        like `ok`, but sleeps after training (`ETAL_FAKE_SLOW_S` seconds, default 3600)
-                with a usage line every half second; when resumed it skips the sleep
+                with a usage line every tenth of a second; when resumed it skips the sleep
     crash       exits with code 3 after proposing
     bad-report  like `ok`, but first submits an invalid report, then fixes it and resubmits
+    checker     not a researcher: the scripted duplicate checker, see `check_duplicates`
 
 Every step is skipped or repeated safely when its result exists, so any behaviour can be
-resumed. A Criticize agent with an even id and a report proposes a reproduction instead.
+resumed.
+
+The directions are questions drawn from a small pool by the agent id, so agents collide now
+and then. An agent that was given reports flocks: its first direction repeats the direction
+stated in the first of them, which the checker calls a duplicate. A Criticize agent with an
+even id proposes to reproduce that report instead, and cites it as `reproduces`.
 
 Output: one JSON object per line on stdout.
 
@@ -44,7 +50,8 @@ import sys
 import time
 from pathlib import Path
 
-BEHAVIOURS = ("ok", "slow", "crash", "bad-report")
+BEHAVIOURS = ("ok", "slow", "crash", "bad-report", "checker")
+SLOW_TICK_S = 0.1
 STEP_USAGE = {"input_tokens": 1000, "output_tokens": 200, "cost_usd": 0.006}
 CITATION_TYPES = ("builds upon", "relates", "reuses", "explains", "contradicts", "other")
 TOPICS = (
@@ -57,6 +64,14 @@ TOPICS = (
     "the number of epochs",
     "L2 regularisation",
 )
+ASPECTS = ("the loss curve", "the final accuracy", "the speed of convergence", "the weight norm")
+DATASETS = ("two Gaussian blobs", "two concentric rings", "two interleaved moons", "a noisy XOR")
+REPRODUCE = "Reproduce the loss curve of {report} with a new seed"
+REPRODUCED = re.compile(r"Reproduce the loss curve of (\S+) with a new seed$")
+DIRECTION_HEADING = "## Direction\n\n"
+
+# The duplicate checker's workspace, as `orchestrator/checker.py` lays it out.
+CHECK_PROPOSAL, CHECK_INDEX, CHECK_VERDICT = "proposal.json", "index.json", "verdict.json"
 
 TRAIN_CODE = '''\
 """Logistic regression on two generated Gaussian blobs, full-batch gradient descent."""
@@ -137,20 +152,37 @@ def look_around() -> list[str]:
     return reports
 
 
+def stated_direction(report: str) -> str | None:
+    """The direction a report says it pursued, if it is a question and not a reproduction."""
+    try:
+        body = Path("reports", report, "report.md").read_text()
+    except OSError:
+        return None
+    stated = re.search(re.escape(DIRECTION_HEADING) + r"(.+\?)$", body, flags=re.MULTILINE)
+    return stated and stated.group(1)
+
+
+def directions(agent_id: str, agent_type: str, reports: list[str]) -> list[str]:
+    rng = random.Random(agent_id)
+    pools = (TOPICS, ASPECTS, DATASETS)
+    own = [
+        f"How does {topic} change {aspect} of logistic regression on {dataset}?"
+        for topic, aspect, dataset in zip(*(rng.sample(pool, 3) for pool in pools), strict=True)
+    ]
+    if not reports:
+        return own
+    if agent_type == "criticize" and int(agent_id, 16) % 2 == 0:
+        return [REPRODUCE.format(report=reports[0]), *own[:2]]
+    read = stated_direction(reports[0])
+    return [read, *own[:2]] if read else own
+
+
 def propose(agent_id: str, agent_type: str, reports: list[str]) -> tuple[Path, str | None]:
-    """Propose, or collect the stored outcome: the report folder and the report to reproduce."""
-    if agent_type == "criticize" and reports and int(agent_id, 16) % 2 == 0:
-        args = ["--reproduce", reports[0], "Rerun its training with a new seed"]
-    else:
-        topics = random.Random(agent_id).sample(TOPICS, 3)
-        args = [
-            f"How does {topic} change the loss curve of logistic regression? (agent {agent_id})"
-            for topic in topics
-        ]
-    outcome = etal("propose", *args).stdout
+    """Propose, or collect the stored outcome: the report folder and the accepted direction."""
+    outcome = etal("propose", *directions(agent_id, agent_type, reports)).stdout
     folder = re.search(r"^Report folder: (\S+)$", outcome, flags=re.MULTILINE).group(1)
-    reproduced = re.search(r"^  Reproduce (\S+):", outcome, flags=re.MULTILINE)
-    return Path(folder), reproduced and reproduced.group(1)
+    accepted = re.search(r"^Accepted direction [^\n]*\n  (.+)$", outcome, flags=re.MULTILINE)
+    return Path(folder), accepted and accepted.group(1)
 
 
 def train(folder: Path, agent_id: str) -> dict:
@@ -186,13 +218,14 @@ def loss_svg(losses: list[float]) -> str:
 
 
 def write_report(
-    folder: Path, agent_id: str, result: dict, reports: list[str], reproduced: str | None
+    folder: Path, agent_id: str, result: dict, reports: list[str], direction: str | None
 ) -> None:
     losses = result["losses"]
     (folder / "assets" / "loss.svg").write_text(loss_svg(losses))
     kinds = {r: CITATION_TYPES[i % len(CITATION_TYPES)] for i, r in enumerate(reports)}
-    if reproduced:
-        kinds[reproduced] = "reproduces"
+    reproduced = REPRODUCED.match(direction or "")
+    if reproduced and reproduced.group(1) in kinds:
+        kinds[reproduced.group(1)] = "reproduces"
     related = [f"- [{r} ({kind})](../{r}/report.md)" for r, kind in kinds.items()]
     (folder / "report.md").write_text(
         f"# Logistic regression on two Gaussian blobs (fake agent {agent_id})\n\n"
@@ -200,6 +233,7 @@ def write_report(
         f"Full-batch gradient descent with learning rate {result['learning_rate']} lowers the "
         f"loss from {losses[0]:.3f} to {losses[-1]:.3f} in {len(losses)} epochs and reaches "
         f"{result['accuracy']:.0%} training accuracy. One seed.\n\n"
+        f"{DIRECTION_HEADING}{direction or 'Follow-up on the closest prior reports.'}\n\n"
         "## Claims\n\n"
         f"1. The loss falls monotonically from {losses[0]:.3f} to {losses[-1]:.3f}. Evidence: "
         "the loss curve below and [the raw losses](assets/results.json). Seeds: 1.\n"
@@ -225,7 +259,7 @@ def play(behaviour: str, resumed: bool) -> str:
     status = etal("status").stdout
     agent_id, agent_type = re.search(r"^Agent (\w+), type: (\w+)", status).groups()
     reports = look_around()
-    folder, reproduced = propose(agent_id, agent_type, reports)
+    folder, direction = propose(agent_id, agent_type, reports)
     if behaviour == "crash":
         print("fake agent: scripted crash", file=sys.stderr)
         sys.exit(3)
@@ -233,7 +267,7 @@ def play(behaviour: str, resumed: bool) -> str:
     if behaviour == "slow" and not resumed:
         deadline = time.monotonic() + float(os.environ.get("ETAL_FAKE_SLOW_S", "3600"))
         while time.monotonic() < deadline:
-            time.sleep(0.5)
+            time.sleep(SLOW_TICK_S)
             emit_usage()
     reports = report_ids(etal("reports").stdout)
     refusal = ""
@@ -244,8 +278,49 @@ def play(behaviour: str, resumed: bool) -> str:
             raise StepFailed(f"the bad report was not refused as expected: {refused.stderr}")
         problems = re.findall(r"^  [0-9]+[.] ", refused.stderr, flags=re.MULTILINE)
         refusal = f" (after fixing {len(problems)} problems)"
-    write_report(folder, agent_id, result, reports, reproduced)
+    write_report(folder, agent_id, result, reports, direction)
     return etal("submit").stdout.splitlines()[0] + refusal
+
+
+def check_duplicates() -> str:
+    """Play the duplicate checker in its workspace and write the verdict file.
+
+    The rule: a direction duplicates every report whose `report.md` contains its text (case
+    and white space aside). A Criticize agent's direction that starts with "Reproduce" and
+    names a report of the index is a reproduction, never a duplicate.
+    """
+
+    def squeeze(text: str) -> str:
+        return " ".join(text.lower().split())
+
+    proposal = json.loads(Path(CHECK_PROPOSAL).read_text())
+    bodies = {
+        entry["id"]: squeeze(Path(entry["file"]).read_text())
+        for entry in json.loads(Path(CHECK_INDEX).read_text())
+    }
+    accepted, notes, closest = None, [], []
+    for rank, direction in enumerate(proposal["directions"], start=1):
+        named = [report for report in bodies if report in direction]
+        duplicated = [report for report, body in bodies.items() if squeeze(direction) in body]
+        if proposal["agent_type"] == "criticize" and direction.startswith("Reproduce") and named:
+            closest += named
+            notes.append(f"A deliberate reproduction of {named[0]}.")
+        elif duplicated:
+            closest += duplicated
+            notes.append(f"Asks the same question as {duplicated[0]}.")
+            continue
+        else:
+            notes.append("No report asks this question.")
+        accepted = rank
+        break
+    verdict = {
+        "accepted": accepted,
+        "notes": notes,
+        "closest_reports": list(dict.fromkeys(closest)),
+    }
+    Path(CHECK_VERDICT).write_text(json.dumps(verdict, indent=1))
+    emit_usage()
+    return f"accepted direction: {accepted}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -256,7 +331,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     emit(type="session", session_id=args.resume or f"fake-{secrets.token_hex(4)}")
     try:
-        text = play(args.model, resumed=args.resume is not None)
+        if args.model == "checker":
+            text = check_duplicates()
+        else:
+            text = play(args.model, resumed=args.resume is not None)
     except StepFailed as e:
         emit(type="result", ok=False, text=str(e))
         return 1
