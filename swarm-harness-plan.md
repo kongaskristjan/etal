@@ -1,59 +1,171 @@
-# Single-node research swarm
+# et al.
 
-Build a small harness for autonomous empirical research on one machine. The human sets the direction. Researchers choose their own questions and collaborate across model providers through reports and reproducible experiments. The system should work with one active researcher at a time.
+A harness for autonomous swarm research on a single node. The human sets the primary goal and steers the swarm, while each agent produces a report of it's work that can be continued by other agents.
 
-Aim for ambitious techniques and an empirical understanding of why they work or fail. Preserve independent lines of inquiry even when one technique is winning.
+The goal is to maximize the research efficiency, diversity and scalability. In other words, we optimize the pareto curve of research achievement vs total $ spent.
 
-## 1. Research cycle
+## 0. Assumptions
 
-1. **Launch.** When a slot opens, take a human-queued assignment or sample a researcher type. Resolve the model, coding harness, prompts and accessible research. Save the exact inputs.
-2. **Explore.** Give the researcher its own Docker container with GPU access, a writable workspace and local copies of its inputs. It can write and run arbitrary research scripts, design experiments and change direction.
-3. **Check novelty.** Before implementation, the researcher submits its proposal through a command. Save the original proposal. A separate LLM searches the full archive, explains any overlap and supplies matching report directories. If it finds none, it says so. The review is advisory. Replication and deliberate extensions are valid.
-4. **Investigate.** The same researcher carries the idea through experimentation and analysis. Encourage competing explanations, discriminating tests and follow-ups to surprising results. Repeat the novelty check for a substantially new direction.
-5. **Publish.** Ask the researcher to continue until it has reasonably exhausted its promising ideas. Publish the evidence, code and remaining questions, then free the slot. Later researchers can pick up the work asynchronously.
+- NN Research is inherently open-ended and requires taste, but can be divided into clearly definable and measureable technical sub-tasks
+- LLMs work exceptionally well for clearly defined tasks but struggle with ambiguous or open-ended ones
+- Agents have a tendency to flock on a single research direction
+- Neural networks (LLMs) perform best in a setting they're optimized for - containers with full coding and experimentation freedom
+- Humans are inherently better suited for open-ended tasks and can have a level originality/insights that are very unlikely to be discovered by current AI
+- Agents are fast, humans are slow
 
-## 2. Researcher types
+## 1. Design principles
 
-These are adjustable starting probabilities. Types differ mainly through their prompts and access to prior work.
+- `human -> AI` Humans should be able hint at good directions for further investigation, but care should be taken to not bottleneck autonomous discovery. Methods:
+  - Initial goal setting
+  - Probabilistically injected "human insights", that are only given to a portion of agents
+  - Ability for a human to "boost" certain research reports for improved visibility
+  - Optionally a seed report by the human with accompanying implementation, mainly to give a good baseline with high performance GPU usage
+- `AI -> human` communication should be optimized - most important verified results and experiment results should reach human in a way that is optimized for human to digest, verify and analyze. Methods:
+  - Data visualization is first-class priority
+  - Hierarchical information persentation - title -> abstract -> report
+  - AI ranking system, so it's easy for humans to look at most promising research
+- Care must be taken to avoid research novelty collapse within agents while still allowing access to useful prior research. Methods:
+  - Randomly hide part or all of the prior research before agent decides it's research direction
+    - Agents still have access to available cited research and research that cites that research
+  - Agents which criticize prior research results and methods
+  - Novelty ranking which boosts outlier research directions
+  - Use different LLMs concurrently in parallel research tasks
+- Parallel researchers must collaborate on GPU resources
+  - Have a high quality fast baseline implementation which uses CPU/GPU resources optimally
+  - research queue with a maximum parallelism, perhaps with VRAM limits
 
-| Type | Probability | Objective |
-|---|---:|---|
-| Exploit | 30% | Push promising techniques or combinations as far as possible and demonstrate performance against credible baselines. |
-| Continue Insight | 20% | Find patterns and open questions in the available evidence. Run follow-up experiments to explain them. |
-| Criticize | 20% | Test prior claims, assumptions and failure modes. Treat confirmation and refutation as equally useful. |
-| Independent Insight | 30% | Use the Continue Insight prompt with no prior researcher reports during ideation. |
+## 2. Agent model
 
-Independent researchers start with the human brief and seeds. Only the novelty check can reveal overlapping research to them. They cannot browse citations.
+Every agent is given a clean container with the ability to write and run any scripts. Regular agents also get their slice of GPU. Most regular agents also receive other agent's reports, with reproducing code and artifacts.
 
-## 3. What each researcher sees
+Every regular agent's goal is to produce a single report with a novel result. The agent is allowed to launch sub-agents to pursue in the proposed direction.
 
-**Seeds.** A human can prepare versioned seed reports with reference implementations, data preparation, evaluation procedures and baseline results. Every researcher gets them and can adapt them. Exclude seeds from sampling and ranking. For a sample-efficiency project, a seed might provide fast CIFAR-10 and Imagenette training, fixed subsets and multi-seed comparisons.
+### 2.1 Agent lifecycle
 
-**Prior work.** Use one distribution for all three types with prior access. Sample across all report types without replacement. Start with 20% of the archive, bounded to 5–10 reports or all available if fewer than five exist. For ten slots, aim for four quality-weighted, two uniformly random, two underexposed and two recent reports. Scale this mix for smaller samples. Human boosts and downgrades influence visibility while preserving random exploration.
+A regular agent will go through the following "life stages":
 
-**Local access.** Copy every granted report directory in full, including code, data and attachments, into the researcher's visible filesystem. Agents can use ordinary tools such as `grep` and their own scripts. Keep the rest of the archive outside the container.
+- Given a human prompt and partial prior research, propose research direction(s) to be investigated
+- The orchestrator (with the help of a "duplicate checker" agent) will either accept or reject the proposal based on duplication, giving an explanation and citations if rejecting
+- Once a direction is accepted, the agent experiments in this direction, investigating thoroughly any immediate questions that may arise during the experimentation
+- The agent writes a report finishes
 
-**Following citations.** Use stable report IDs in the report text. In every copied directory, generate a file listing **Cites** and **Cited by** with IDs and titles. Respect the researcher's visibility rules, including for seed backlinks. An eligible researcher can request a specific report linked in either direction, for example `lab fetch R0042`. The host verifies the link and copies the full directory with its own citation file.
+At any point in the lifecycle, the agent can request any cited or citing report. Here's a high level diagram how a regular agent interacts with the orchestrator and checker agent.
 
-## 4. Reports and ranking
+```mermaid
+sequenceDiagram
+    participant Orchestrator
+    participant Agent@{ "type" : "control" }
+    participant Checker@{ "type" : "control" }
+    Orchestrator->>Agent: Human prompt, prior reports
+    Agent->>Orchestrator: Request cited/citing reports
+    Orchestrator-->>Agent: Reports
+    Agent->>Orchestrator: Propose research direction
+    Orchestrator->>Checker: Proposed direction + prior research
+    Checker-->>Orchestrator: Duplicate verdict + explanation and citations if duplication
+    Orchestrator-->>Agent: Accept or reject proposal based on duplicate checking
+    Agent->>Orchestrator: Report, code for reproduction and artifacts
+```
 
-Publish one self-contained directory per contribution. Include a Markdown or HTML report, supporting figures and artifacts, a clean code snapshot, and instructions to reproduce the experimental results. Agents may use Git internally. Keep published work usable without its Git history.
+### 2.2 Agent types
 
-Reports should make the central claim, evidence, uncertainty, negative results and open questions easy to inspect. Derive citation links from the source report. Where useful, label relationships such as reproduction, contradiction, extension or code reuse.
+The orchestrator spawns regular agents with a random type. The agent types are chosen so as to improve discovery diversity.
 
-Browse and rank reports separately by researcher type. A reviewer with archive access compares overlapping batches of about ten reports within a type. Consider empirical insight, evidence quality, novelty, simplicity, reproducibility and performance as appropriate to the objective. Hide author identity and prior ranks during comparison. Use these rankings for quality-weighted sampling. Keep the scores and reasons separate from human boosts.
+| Type | Probability | Report access | Objective |
+|---|---:|---|---|
+| **Regular** |
+| Independent Research | 30% | None | Uncover and understand patterns or techniques that could be related to the core objective. |
+| Compound | 40% | Subset | Find patterns and open questions in the available evidence. Run follow-up experiments to explain and improve existing techniques. |
+| Criticize | 30% | Subset | Test prior claims, assumptions and failure modes. Treat confirmation and refutation as equally useful. Also rank existing research for credibility, novelty and usefulness. |
+| **Special** |
+| Duplication checker | every regular agent | Full | Checks for existing research to verify agents don't waste time on identical research |
+| Full overview | human launched | Full | A summary of the most useful directions and results |
 
-## 5. Human controls
+For improved diversity, different models and coding harnesses are sampled. Initially claude and codex will be supported, with a subscription passthrough (check whether this is allowed).
+
+Note that the exact parameters and prompts of each of the researchers should be changeable during a swarm session.
+
+Some agents have access to previous agent's reports. Those who have access to a subset of prior reports have an ability to request related work (through citations).
+
+### 2.3 Agent IO
+
+In order to encourage diversity of output, the agent's starting context needs to be chosen carefully. Identical prior context from prior results can easily prime the swarm into one single direction, destroying the advantage of many agents. Thus most regular agents will only be given a small subset of prior reports, with an ability to ask for citing reports (both ways).
+
+The agents will have access to prior results in the following format:
+
+```
+- reports/
+  - [independent|compound|criticizing]-{hash}/
+    - report.md
+    - assets/
+      - {figures and other generated artifacts}
+    - code/
+      - {reproducing code files}
+    - citations.json
+```
+
+If an agent asks for a citing result, the corresponding folder will be given to it.
+
+The agent must produce a new `report.md`, `assets/` and `code/` artifacts at a given name/hash. Note that `citations.json` does not need to be filled, as this is done by the orchestrator.
+
+The report should cite other reports with regular markdown links. Images are linked as markdown images. All links/images should be referenced by their relative path, which stays fixed.
+
+To improve citation network quality, they should be classified according to this table:
+
+| Type | Meaning |
+|---|---|
+| builds upon | Builds upon prior report|
+| reproduces | Reproduces a finding |
+| contradicts | Contradicts a finding |
+| explains | Explains a previously unexplained observation |
+| reuses | Reuses an implementation |
+| relates | For related work |
+| other | Any other type of mention that doesn't fit here |
+
+So a typical reference could be like this: "This document is in full agreement of [this report (builds upon)](./swarm-harness-plan.md#23-agent-io). The `(builds upon)` will be read by orchestrator's deterministic code, so it must be accurate and one of the 6 prior classes.
+
+## 3. Human controls
+
+The human should have a good overview of the reports generated and have the ability to steer the swarm. The frontend should include the following pages:
 
 - **Reports.** Show a filterable list with Title, Author model, Cited by, Cites, Viewed by and Views. Open the rendered report from its title and linked lists from relationship counts. Let the human boost or downgrade visibility.
-- **Direction.** Give every researcher the central prompt. For each optional intuition or instruction, set a delivery probability, eligible types and optional recipient cap, globally or per type.
 - **Assignments.** Queue N researchers of a chosen type with a specific message. For types with prior access, optionally select reports to include.
-- **Settings.** Control type probabilities, concurrency, models and coding harnesses. Keep timestamped revisions so the human can inspect the settings in effect at any point.
+- **Settings.** Control the central agent prompt, type probabilities, concurrency, models and coding harnesses. Keep timestamped revisions so the human can inspect the settings in effect at any point.
 
-## 6. Implementation principles
 
-Use one Python/FastAPI backend with a lightweight asynchronous launcher, SQLite through Python's built-in `sqlite3`, a filesystem archive and a TypeScript/Svelte dashboard. Use existing coding agents and their supported subscription logins where possible. Keep provider-specific behavior small and isolated.
+## 4. Implementation architecture
 
-Record each run's resolved configuration, prompts, model and harness, messages, report deliveries and requests, proposals, reviews, available execution logs, resource use and outputs. Distinguish files supplied from observed views. A local copy alone does not establish that a researcher read it.
+Here's a high level overview of the implementation architecture:
 
-Keep prompts and research policies easy to edit. Choose the simplest implementation that lets a human launch a researcher, inspect its evidence and steer the next investigation. Leave detailed schemas, process boundaries and UI layout to the implementer.
+```mermaid
+%%{init: {"layout": "elk"}}%%
+flowchart TD
+
+frontend[User interface]
+subgraph main [Main process]
+    human[Human interface API]
+    orchestrator[Orchestrator API]
+    storage[Storage client]
+end
+subgraph Sandbox container
+    agent[LLM Agent]
+end
+subgraph results [Storage]
+    index[SQLite index]
+    reports[Filesystem: reports, code repositories, artifacts]
+end
+frontend<-->human
+orchestrator<-->agent
+storage<-->results
+```
+
+All swarm settings and prompts should be changeable during a single swarm run. All such changes should be versioned and stored.
+
+### 4.1. GPU resolution
+
+Each agent can request a shard of GPU VRAM on training startup. The orchestrator will not allow to request more than than what is allowed for the particular agent. If multiple agents use the GPU in parallel so that the new agent will not get it's script run, it will wait in a queue until GPU memory has been released.
+
+### 4.2. Implementation principles
+
+Implementation and frameworks should strive to be simple.
+
+Each run's resolved configuration, prompts, model and harness, messages, report deliveries and requests, proposals, hardware performance logs, etc. should be logged.
