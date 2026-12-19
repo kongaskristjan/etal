@@ -47,7 +47,7 @@ Steer the swarm directly: queue a number of agents of one type (independent, com
 
 ### Settings
 
-- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; budgets per agent; the models and harnesses agents are drawn from; GPU and report limits. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
+- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; budgets per agent; the models and harnesses agents are drawn from; GPU and report limits; the instructions for the agents and for the duplicate checker. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
 - **Apply.** A save takes effect for the agents spawned after it, without a restart. Agents at work keep the settings they started with.
 - **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and how many agents were spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
 - **Restore.** *Load into the form* on an old revision fills the form with its values; saving puts them in effect as a new revision.

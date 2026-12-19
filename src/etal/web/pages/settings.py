@@ -12,7 +12,7 @@ from etal.harness.pricing import PRICES
 from etal.settings import REGULAR_TYPES, Settings, SettingsError, current_settings
 from etal.storage import SettingsRevision, Storage
 from etal.web.settings_diff import Change, changes, grouped_leaves, line_diff
-from etal.web.settings_form import GROUPS, HARNESSES, assign_problems, from_form, to_form
+from etal.web.settings_form import GROUPS, assign_problems, from_form, to_form
 from etal.web.swarm import save_checked, set_running, swarm_status
 from etal.web.ui import NavEntry, form_values, get_storage, render
 
@@ -20,7 +20,7 @@ NAV = NavEntry("Settings", "/settings", order=40)
 router = APIRouter(prefix="/settings")
 
 RECENT_REVISIONS = 6
-WIDGET_OPTIONS = {"types": REGULAR_TYPES, "harnesses": HARNESSES, "model_names": sorted(PRICES)}
+MODEL_NAMES = sorted(PRICES)
 
 
 @dataclass(frozen=True)
@@ -84,7 +84,11 @@ def _form_page(
         "current": history[-1] if history else None,
         "recent": history[: -RECENT_REVISIONS - 1 : -1],
         "revision_count": len(history),
-        "options": WIDGET_OPTIONS,
+        "options": {
+            "types": REGULAR_TYPES,
+            "harnesses": tuple(request.app.state.orchestrator.harnesses),
+            "model_names": MODEL_NAMES,
+        },
     }
     response = render(request, "settings/form.html", context)
     response.status_code = 422 if problems else 200

@@ -14,8 +14,6 @@ from typing import Any, ClassVar
 from etal.settings import LABELS, REGULAR_TYPES, ModelChoice, ModelRef, Settings
 from etal.web.ui import duration, usd
 
-HARNESSES = ("fake", "claude")
-
 _UNIT = re.compile(r"(.*) \((USD|s|MB)\)")
 
 Form = Mapping[str, str]
@@ -273,6 +271,11 @@ GROUPS = (
                 ),
             ),
             Model("checker_model", "Checks every agent's proposed directions for duplicates."),
+            Field(
+                "checker_time_s",
+                "A check that takes longer is given up, and the agent's first direction "
+                "is accepted unchecked.",
+            ),
         ),
     ),
     Group(
@@ -281,7 +284,8 @@ GROUPS = (
             Field("gpu_limit_mb", "The most GPU memory one agent may hold at a time."),
             Field(
                 "fake_gpu_mb",
-                "Size of the simulated GPU that agents share when the node has no real one.",
+                "Size of the simulated GPU that agents share when the node has no real one. "
+                "Read when the server starts.",
             ),
         ),
     ),
@@ -291,6 +295,22 @@ GROUPS = (
             Field(
                 "max_report_mb",
                 "A submitted report folder (text, assets and code) above this size is refused.",
+            ),
+        ),
+    ),
+    Group(
+        "Prompts",
+        (
+            Text(
+                "agent_instructions",
+                "The start of every agent's prompt. The research goal, the objective of the "
+                "agent's type, your message of an assignment and the budget follow it.",
+                rows=16,
+            ),
+            Text(
+                "checker_prompt",
+                "The instructions of the duplicate checker. The proposed directions follow it.",
+                rows=16,
             ),
         ),
     ),

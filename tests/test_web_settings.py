@@ -19,7 +19,9 @@ GOAL = "Make small transformers train faster."
 
 @pytest.fixture
 def client(tmp_path):
-    with TestClient(create_app(Config(data_dir=tmp_path)), follow_redirects=False) as client:
+    """A client on an empty data directory; the orchestrator never gets to spawn agents."""
+    app = create_app(Config(data_dir=tmp_path), tick_s=3600)
+    with TestClient(app, follow_redirects=False) as client:
         client.storage = client.app.state.storage
         yield client
 
@@ -49,6 +51,8 @@ def test_form_covers_every_setting_and_shows_the_values_in_effect(client):
     assert '<option value="fake" selected>fake</option>' in page
     assert 'name="models.0.model" value="ok"' in page
     assert "Cost budget per agent</label>" in page
+    assert '<option value="claude">claude</option>' in page
+    assert "You are the duplicate checker of a research swarm." in page
 
     save_settings(client.storage, dataclasses.replace(Settings(), goal=GOAL, concurrency=7))
     page = client.get("/settings").text
@@ -209,7 +213,7 @@ def test_header_shows_the_swarm_state_and_live_numbers_on_every_page(client):
             time_budget_s=60.0,
             status=status,
         )
-        for status in (AgentStatus.RESEARCHING, AgentStatus.DONE, AgentStatus.QUEUED)
+        for status in (AgentStatus.RESEARCHING, AgentStatus.DONE, AgentStatus.FAILED)
     ]
     client.storage.log_usage(agents[0].id, Usage(cost_usd=1.25))
     client.storage.log_usage(agents[1].id, Usage(cost_usd=3.0))

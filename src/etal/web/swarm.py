@@ -9,7 +9,7 @@ from etal.settings import LABELS, Settings, SettingsError, current_settings, sav
 from etal.storage import TERMINAL_STATUSES, AgentStatus, Storage
 from etal.web.ui import get_storage
 
-ACTIVE_STATUSES = tuple(sorted(set(AgentStatus) - TERMINAL_STATUSES - {AgentStatus.QUEUED}))
+ACTIVE_STATUSES = tuple(sorted(set(AgentStatus) - TERMINAL_STATUSES))
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ def swarm_status(request: Request) -> SwarmStatus:
         running=settings.running,
         active=len(storage.list_agents(*ACTIVE_STATUSES)),
         concurrency=settings.concurrency,
-        spent_usd=sum(usage.cost_usd for usage in storage.usage_by_agent().values()),
+        spent_usd=storage.total_usage().cost_usd,
         cap_usd=settings.spend_cap_usd,
     )
 

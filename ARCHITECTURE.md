@@ -565,7 +565,7 @@ What every page gets from `ui.py`:
 
 ### Swarm control
 
-`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused or stopped by its spend cap, the agents at work (every status between `starting` and `wrapping_up`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
+`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused or stopped by its spend cap, the agents at work (every agent not `done` or `failed`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
 
 ```mermaid
 sequenceDiagram
@@ -595,7 +595,7 @@ The button's form carries `hx-preserve` and an id that names the state, so a pol
 | `GET /settings/revisions/{id}` | One revision: its changes against the one before (the defaults for the first), and all its values. |
 | `GET`, `POST /settings/swarm` | The swarm control, see above. |
 
-The form is drawn from `settings_form.GROUPS`: groups of `Field`s, one per attribute of `Settings` except `running`. A field knows its widget (a macro in `settings/_widgets.html`), its label and unit (from `settings.LABELS`), its hint, and three translations:
+The form is drawn from `settings_form.GROUPS`: groups of `Field`s, one per attribute of `Settings` except `running`. A field knows its widget (a macro in `settings/_widgets.html`), its label and unit (from `settings.LABELS`), its hint, and three translations; the harness choices are the orchestrator's `harnesses`:
 
 ```mermaid
 flowchart LR
