@@ -1,0 +1,27 @@
+{# How the changes of a revision are shown: as chips in lists, in full in the revision view. #}
+
+{% macro chips(changes, limit=none) -%}
+{% for change in (changes[:limit] if limit else changes) %}
+{% if change.kind == "state" %}<span class="chip {{ 'chip-good' if change.new == 'running' else 'chip-warn' }}">{{ "Started" if change.new == "running" else "Paused" }}</span>
+{% elif change.kind == "value" %}<span class="chip">{{ change.label }} <b>{{ change.old }} → {{ change.new }}</b></span>
+{% else %}<span class="chip" title="Edited">{{ change.label }}</span>
+{% endif %}
+{% else %}<span class="none">no changes</span>
+{% endfor %}
+{% if limit and changes | length > limit %}<span class="dim">+{{ changes | length - limit }} more</span>{% endif %}
+{%- endmacro %}
+
+{% macro detail(change, line_diff) %}
+<div class="change">
+  <h3>{{ change.label }}</h3>
+  {% if change.kind == "text" %}
+  <div class="diff">
+    {% for line in line_diff(change.old, change.new) %}
+    <div class="line {{ line.kind }}">{% for text, marked in line.parts %}{% if marked %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif %}{% endfor %}</div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="swap"><span class="old">{{ change.old }}</span> <span class="arrow">→</span> <span class="new">{{ change.new }}</span></p>
+  {% endif %}
+</div>
+{% endmacro %}

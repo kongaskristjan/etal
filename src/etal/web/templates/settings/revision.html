@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "settings/_changes.html" as c %}
+{% set id = row.revision.id %}
+{% block title %}Settings revision {{ id }}{% endblock %}
+{% block head %}{% include "settings/_head.html" %}{% endblock %}
+{% block content %}
+<div class="revision">
+  <header class="page-header">
+    <p class="crumbs"><a href="/settings">Settings</a> / <a href="/settings/revisions">Revisions</a> /</p>
+    <h1>Revision {{ id }}{% if not row.replaced_at %} <span class="chip chip-good">in effect</span>{% endif %}</h1>
+    <p class="meta">
+      <span>saved {{ row.revision.created_at | when }} <span class="dim">({{ row.revision.created_at | ago }})</span></span>
+      {% if row.replaced_at %}<span>in effect for {{ row.seconds_in_effect | duration }}, until {{ row.replaced_at | when }}</span>{% endif %}
+      <span>{{ row.agents }} agent{{ "" if row.agents == 1 else "s" }} spawned under it</span>
+    </p>
+    <p class="actions">
+      {% if row.replaced_at %}<a class="button" href="/settings?revision={{ id }}" title="Fill the settings form with these values, to save them as a new revision">Load into the form</a>{% endif %}
+      {% if older %}<a href="/settings/revisions/{{ older.revision.id }}">← Revision {{ older.revision.id }}</a>{% endif %}
+      {% if newer %}<a href="/settings/revisions/{{ newer.revision.id }}">Revision {{ newer.revision.id }} →</a>{% endif %}
+    </p>
+  </header>
+
+  <section class="group">
+    <h2>Changed against {% if older %}<a href="/settings/revisions/{{ older.revision.id }}">revision {{ older.revision.id }}</a>{% else %}the defaults{% endif %}</h2>
+    {% for change in row.changes %}
+    {{ c.detail(change, line_diff) }}
+    {% else %}
+    <p class="none">Nothing: this revision equals {{ "the one before" if older else "the defaults" }}.</p>
+    {% endfor %}
+  </section>
+
+  <section class="group">
+    <h2>All settings of this revision</h2>
+    {% for title, leaves in groups %}
+    <h3>{{ title }}</h3>
+    <dl class="values">
+      {% for leaf in leaves %}
+      <dt>{{ leaf.label }}</dt>
+      <dd{% if leaf.long %} class="text"{% endif %}>{% if leaf.text %}{{ leaf.text }}{% else %}<span class="none">empty</span>{% endif %}</dd>
+      {% endfor %}
+    </dl>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

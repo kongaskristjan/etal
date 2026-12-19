@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% import "settings/_widgets.html" as widgets %}
+{% import "settings/_changes.html" as c %}
+{% block title %}Settings{% endblock %}
+{% block head %}{% include "settings/_head.html" %}{% endblock %}
+{% block content %}
+<div class="settings-layout">
+  <form class="settings" method="post" action="/settings" novalidate autocomplete="off"{% if loaded or problems %} data-dirty{% endif %}>
+    <input type="hidden" name="base" value="{{ base_id if base_id is not none }}">
+    <header class="page-header">
+      <h1>Settings</h1>
+      <p class="meta">
+        {% if current %}
+        <span><a href="/settings/revisions/{{ current.revision.id }}">Revision {{ current.revision.id }}</a> is in effect, saved {{ current.revision.created_at | when }} <span class="dim">({{ current.revision.created_at | ago }})</span></span>
+        {% else %}
+        <span>The defaults are in effect; nothing has been saved yet.</span>
+        {% endif %}
+      </p>
+    </header>
+
+    {% if problems %}
+    <div class="notice notice-bad" role="alert">
+      <strong>Not saved.</strong> {{ "This needs" if problems | length == 1 else "These need" }} fixing:
+      <ul>
+        {% for problem, field in problems %}
+        <li>{% if field %}<a href="#{{ field.name }}">{{ problem }}</a>{% else %}{{ problem }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% elif loaded %}
+    <div class="notice notice-info">
+      These are the values of <a href="/settings/revisions/{{ loaded.id }}">revision {{ loaded.id }}</a> from {{ loaded.created_at | when }}, not the ones in effect.
+      Save to put them in effect as a new revision, or <a href="/settings">go back to the current settings</a>.
+    </div>
+    {% elif saved %}
+    <div class="notice" role="status">
+      Saved as <a href="/settings/revisions/{{ saved }}">revision {{ saved }}</a>, now in effect. Agents spawned from now on use it; agents already at work keep theirs.
+    </div>
+    {% elif unchanged and current %}
+    <div class="notice notice-info" role="status">Nothing was changed, so revision {{ current.revision.id }} stays in effect.</div>
+    {% elif needs_goal %}
+    <div class="notice notice-info">To start a swarm, enter a <a href="#goal">research goal</a>, save, and press <b>Start</b> in the top bar.</div>
+    {% endif %}
+
+    {% for group in groups %}
+    <section class="group" id="{{ group.anchor }}">
+      <h2>{{ group.title }}</h2>
+      {% for field in group.fields %}
+      <div class="field{{ ' invalid' if field.name in field_problems }}" id="{{ field.name }}">
+        <label class="label" for="input-{{ field.name }}">{{ field.label }}</label>
+        <div class="control">
+          {{ widgets[field.widget](field, values, options) }}
+          {% for problem in field_problems[field.name] %}<p class="field-problem">{{ problem }}</p>{% endfor %}
+          {% if field.hint %}<p class="hint" id="hint-{{ field.name }}">{{ field.hint }}</p>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+
+    <div class="savebar">
+      <button class="primary">Save</button>
+      <span class="when-dirty">{% if loaded %}Values of revision {{ loaded.id }}, not saved yet{% else %}Unsaved changes{% endif %}</span>
+      <span class="when-clean dim">Saving makes a new revision. It applies to agents spawned afterwards.</span>
+      {% if loaded %}<a href="/settings">Back to the current settings</a>{% endif %}
+    </div>
+  </form>
+
+  <aside class="side settings-side">
+    <section class="sections">
+      <h2>Sections</h2>
+      <ul class="entries">
+        {% for group in groups %}<li><a href="#{{ group.anchor }}">{{ group.title }}</a></li>{% endfor %}
+      </ul>
+    </section>
+    <section>
+      <h2>Revisions <span class="n">{{ revision_count }}</span></h2>
+      <ul class="entries">
+        {% for row in recent %}
+        <li>
+          <a href="/settings/revisions/{{ row.revision.id }}">Revision {{ row.revision.id }}</a>
+          <span class="entry-meta" title="{{ row.revision.created_at | when }}">{{ row.revision.created_at | ago }}{% if loop.first %} · in effect{% endif %}</span>
+          <div class="chips">{{ c.chips(row.changes, 3) }}</div>
+        </li>
+        {% else %}
+        <li class="none">Every save is kept as a revision, so you can see what was in effect at any time.</li>
+        {% endfor %}
+      </ul>
+      {% if recent %}<p><a href="/settings/revisions">All revisions</a></p>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

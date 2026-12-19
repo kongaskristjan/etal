@@ -17,9 +17,17 @@ Environment variables:
 - `PORT` - server port (default `8000`); the server only listens on localhost.
 - `DATA_DIR` - where the swarm's database, reports and agent workspaces live (default `./data`). One data directory per swarm.
 
+## Starting a swarm
+
+1. Open `http://127.0.0.1:8000/settings`, enter the **research goal** and save.
+2. Check the models agents are drawn from, the budget per agent and the number of concurrent agents. The defaults run the scripted `fake` agent, which needs no LLM.
+3. Press **Start** in the top bar. **Pause** stops spawning; agents at work finish their report.
+
 ## The interface
 
 Open `http://127.0.0.1:8000` in a browser. It is single-user, has no login and works offline.
+
+The top bar of every page shows whether the swarm is running, how many agents are at work, and what the swarm has spent so far (at list price, against the spend cap if you set one), next to the Start/Pause button.
 
 ### Reports
 
@@ -36,3 +44,10 @@ Steer the swarm directly: queue a number of agents of one type (independent, com
 - **Pick reports.** Compound and Criticize agents can be given reports you pick from a searchable list. Every agent of the assignment gets them; the rest of its usual prior reports is sampled as for any agent. In a report, *Assign agents to this report* opens the form with that report selected.
 - **Follow.** The list shows each assignment with its reports, how many agents are spawned and still waiting, and every spawned agent with its status and resulting report. It refreshes itself while agents wait or run.
 - **Cancel.** Stop spawning the waiting agents of an assignment; those already running carry on.
+
+### Settings
+
+- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; budgets per agent; the models and harnesses agents are drawn from; GPU and report limits; the instructions for the agents and for the duplicate checker. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
+- **Apply.** A save takes effect for the agents spawned after it, without a restart. Agents at work keep the settings they started with.
+- **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and how many agents were spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
+- **Restore.** *Load into the form* on an old revision fills the form with its values; saving puts them in effect as a new revision.

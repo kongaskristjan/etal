@@ -67,19 +67,27 @@ src/etal/
     __init__.py      install(app): discovers the pages, builds the navigation, mounts /static
     ui.py            shared by pages: templates, render(), NavEntry, formatting filters,
                      form_values(), form_lists(), require_same_origin()
+    swarm.py         SwarmStatus for the header control; save_checked(), set_running()
+    settings_form.py the Settings form as data: Field types, GROUPS, to_form(), from_form()
+    settings_diff.py a revision's displayed values, changes between two revisions, line_diff()
     markdown.py      render_markdown, render_report: report markdown to sanitised HTML; rewrite_url
     report_files.py  resolve (safe paths inside a report folder), list_files, raw_response
     pages/
       reports.py     the Reports page: list, report view, file viewer, raw files, boost
       assignments.py the Assignments page: queue form with report picker, live list, cancel
+      settings.py    the Settings page: form, revisions, and the swarm start/pause routes
     templates/
-      base.html      page frame and top navigation
+      base.html      page frame, top navigation and the swarm control
+      _swarm.html    the swarm control: state, live numbers, start/pause button
       reports/       templates of the Reports page (partials start with `_`)
       assignments/   templates of the Assignments page
+      settings/      templates of the Settings page; `_widgets.html` has a macro per field type
     static/
-      app.css        shared look: colours (light and dark), frame, tables, controls, tags, chips
+      app.css        shared look: colours (light and dark), frame with the swarm control,
+                     tables, controls, notices, side columns, tags, chips
       reports.css, reports.js   the Reports page's own styles and behaviour
       assignments.css, assignments.js   the Assignments page's own styles and behaviour
+      settings.css, settings.js the Settings page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
 tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams
 checks/          opt-in checks against the real CLIs, not part of `make test`
@@ -556,6 +564,54 @@ What every page gets from `ui.py`:
 - `render(request, template, context)` adds a `Content-Security-Policy` that only allows the app's own scripts, styles, images and frames, so templates carry no inline script. htmx runs with `allowEval` and `allowScriptTags` off.
 - `require_same_origin` guards every page router: a request that changes state is refused when the browser reports another origin (`Sec-Fetch-Site`, `Origin`). This stops other websites and agent-written figures from posting to the app.
 - `form_values(request)` reads a urlencoded form post.
+- htmx also swaps in replies with status 422, so a refused action can answer with its message.
+
+### Swarm control
+
+`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused or stopped by its spend cap, the agents at work (every agent not `done` or `failed`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
+
+```mermaid
+sequenceDiagram
+    participant B as browser (#swarm)
+    participant S as pages/settings.py
+    loop every 5 s
+        B->>S: GET /settings/swarm
+        S-->>B: the control, swapped in
+    end
+    B->>S: POST /settings/swarm running=1
+    alt goal is set
+        S-->>B: the control, now running (a new settings revision)
+    else no goal
+        S-->>B: 422: the control, plus a message linking to /settings#goal
+    end
+```
+
+The button's form carries `hx-preserve` and an id that names the state, so a poll keeps the very element while the state is unchanged and a click is never lost to a refresh. The refusal message is swapped out of band into an element outside the polled one. `save_checked` is the one rule both ways of changing settings go through: a running swarm needs a goal.
+
+### Settings page
+
+| Route | Does |
+|---|---|
+| `GET /settings` | The form with the settings in effect; `?revision=N` fills it with an old revision. |
+| `POST /settings` | Validates through `Settings`; problems re-render the form (422) with the entered values, a save redirects to `?saved=N`, a save without changes to `?unchanged=1`. |
+| `GET /settings/revisions` | Every revision: when, how long in effect, what changed, agents spawned under it. |
+| `GET /settings/revisions/{id}` | One revision: its changes against the one before (the defaults for the first), and all its values. |
+| `GET`, `POST /settings/swarm` | The swarm control, see above. |
+
+The form is drawn from `settings_form.GROUPS`: groups of `Field`s, one per attribute of `Settings` except `running`. A field knows its widget (a macro in `settings/_widgets.html`), its label and unit (from `settings.LABELS`), its hint, and three translations; the harness choices are the orchestrator's `harnesses`:
+
+```mermaid
+flowchart LR
+    settings["Settings"] -->|"to_form"| form["flat form fields<br/>goal, models.0.weight, ..."]
+    form -->|"from_form(form, base)"| document["settings document"]
+    document -->|"Settings.from_dict"| settings
+    settings -->|"leaves"| leaves["displayed values<br/>label, text, long?"]
+    leaves --> diff["settings_diff.changes<br/>line_diff for long texts"]
+```
+
+- **Exact round trip.** The form shows numbers rounded (probabilities as percentages), and carries the revision it was filled from as `base`. `from_form` takes a field's value from the post only if it differs from what `base` renders to; otherwise the stored value is kept. So saving an untouched form changes nothing, and rounding never reaches storage. `running` always comes from the settings in effect.
+- **Problems.** `SettingsError.problems` are plain sentences; each is attached to the field whose label or `mentions` phrases it contains, and shown both in the summary and at the field.
+- **Revisions.** `leaves` turn a field's value into displayed values. Two revisions are compared leaf by leaf; short values show as old → new, long texts as a line diff with little context, where a replaced line marks its changed words.
 
 ### Reports page
 

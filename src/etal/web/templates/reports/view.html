@@ -16,7 +16,7 @@
         {% else %}
         <span>written by the human</span>
         {% endif %}
-        <span title="{{ report.created_at | when }}">{{ report.created_at | when }} <span class="dim">({{ report.created_at | age }} ago)</span></span>
+        <span title="{{ report.created_at | when }}">{{ report.created_at | when }} <span class="dim">({{ report.created_at | ago }})</span></span>
         {% if agent %}
         <span title="{{ usage.input_tokens }} input, {{ usage.output_tokens }} output, {{ usage.cache_read_tokens }} cache read, {{ usage.cache_write_tokens }} cache write tokens">{{ usage.cost_usd | usd }}</span>
         <span title="GPU memory held over time">GPU {{ usage.gpu_mb_seconds | gpu_time }}</span>
@@ -37,7 +37,7 @@
     <div class="prose report-body" hx-disable>{{ body_html | safe }}</div>
   </article>
 
-  <aside class="report-side">
+  <aside class="side report-side">
     <section>
       <h2>Visibility</h2>
       {% with compact = false %}{% include "reports/_boost.html" %}{% endwith %}

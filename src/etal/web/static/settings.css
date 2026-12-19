@@ -1,0 +1,116 @@
+/* The Settings page: the form with its widgets and save bar, the revision list and view. */
+
+.page-header { margin-bottom: 1rem; }
+.page-header h1 { margin: 0 0 0.3rem; font-size: 1.5rem; line-height: 1.25; }
+.page-header h1 .chip { margin-left: 0.4rem; vertical-align: middle; font-size: 0.85rem; }
+
+/* Form */
+
+.settings-layout { display: grid; grid-template-columns: minmax(0, 60rem) 17rem; gap: 2rem; align-items: start; justify-content: center; }
+.settings-side { position: sticky; top: 1rem; }
+.settings-side .chips { margin-top: 0.15rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.25rem 0.3rem; align-items: center; }
+.chips .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+.group { margin-bottom: 1rem; padding: 0.2rem 1.25rem 0.4rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; scroll-margin-top: 1rem; }
+.group > h2 { margin: 0.7rem 0; font-size: 1.1rem; }
+.group > h3 { margin: 1.1rem 0 0.4rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+.field { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 0.3rem 1.5rem; padding: 0.75rem 0; border-top: 1px solid var(--border); scroll-margin-top: 1rem; }
+.field > .label { padding-top: 0.3rem; font-weight: 600; }
+.field:target > .label { color: var(--accent); }
+.control > :first-child { margin-top: 0; }
+
+.hint { max-width: 44rem; margin: 0.35rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.field-problem { margin: 0.35rem 0 0; color: var(--bad); font-weight: 600; }
+.field.invalid input, .field.invalid textarea { border-color: var(--bad); }
+
+.settings textarea { display: block; width: 100%; min-height: 4.4rem; padding: 0.45rem 0.65rem; line-height: 1.5; resize: vertical; field-sizing: content; }
+.settings input[type="number"] { width: 7.5rem; }
+
+.quantity, .model-ref { display: inline-flex; align-items: center; gap: 0.4rem; }
+.unit, .readout { color: var(--muted); }
+.readout:not(:empty)::before { content: "= "; }
+
+.weight { display: grid; grid-template-columns: 7.2rem 5.4rem 3.2rem minmax(0, 14rem); gap: 0.5rem; align-items: center; }
+.weight + .weight { margin-top: 0.4rem; }
+.weight .tag { justify-self: start; }
+.weight input[type="number"], .models input[type="number"] { width: 5.4rem; }
+.share { font-weight: 600; font-variant-numeric: tabular-nums; }
+.share-bar { height: 0.5rem; overflow: hidden; background: var(--sunken); border-radius: 999px; }
+.seg { display: block; width: 0; height: 100%; border-radius: 999px; transition: width 0.15s; }
+.seg-independent { background: var(--independent); }
+.seg-compound { background: var(--compound); }
+.seg-criticize { background: var(--criticize); }
+
+.type-text { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 0.5rem; margin-top: 0.5rem; }
+.type-text label { padding-top: 0.35rem; }
+
+.models { margin-bottom: 0.2rem; border-collapse: collapse; }
+.models th { padding: 0 0.5rem 0.25rem 0; text-align: left; font-size: 0.86rem; font-weight: 600; color: var(--muted); }
+.models td { padding: 0 0.5rem 0.4rem 0; }
+.models .num { text-align: right; }
+.models input[type="text"], .model-ref input[type="text"] { width: 19rem; max-width: 100%; }
+.icon { width: 2rem; padding: 0; font-size: 1.15rem; line-height: 1; color: var(--muted); background: none; border-color: transparent; }
+.icon:hover { color: var(--bad); }
+
+.savebar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; padding: 0.6rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px 6px 0 0; box-shadow: 0 -4px 14px rgb(0 0 0 / 0.07); }
+.when-dirty { font-weight: 600; color: var(--warn); }
+.settings:not([data-dirty]) .when-dirty, .settings[data-dirty] .when-clean { display: none; }
+
+/* Revisions */
+
+table.revisions td { white-space: nowrap; }
+table.revisions td.chips { display: table-cell; white-space: normal; }
+table.revisions td.chips .chip { margin: 0.1rem 0; vertical-align: top; white-space: normal; }
+
+.revision { max-width: 60rem; margin: 0 auto; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.2rem; margin: 0.7rem 0 0; }
+
+.change { padding: 0.7rem 0; border-top: 1px solid var(--border); }
+.change h3 { margin: 0 0 0.3rem; font-size: 1rem; }
+.swap { margin: 0; }
+.swap .old { color: var(--muted); text-decoration: line-through; }
+.swap .new { font-weight: 600; }
+.swap .arrow { margin: 0 0.3rem; color: var(--muted); }
+
+.diff { overflow: hidden; border: 1px solid var(--border); border-radius: 6px; }
+.diff .line { min-height: 1.45em; padding: 0.1rem 0.7rem 0.1rem 2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .line::before { float: left; width: 1.3rem; margin-left: -1.3rem; font-weight: 700; }
+.diff .add { color: var(--good); background: var(--good-bg); }
+.diff .add::before { content: "+"; }
+.diff .del { color: var(--bad); background: var(--bad-bg); }
+.diff .del::before { content: "−"; }
+.diff .skip { padding-left: 0.7rem; color: var(--muted); font-size: 0.88rem; text-align: center; background: var(--sunken); }
+.diff mark { color: inherit; font-weight: 700; border-radius: 3px; }
+.diff .add mark { background: color-mix(in srgb, var(--good) 26%, transparent); }
+.diff .del mark { background: color-mix(in srgb, var(--bad) 24%, transparent); }
+
+.values { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 0.4rem 1.5rem; margin: 0 0 0.8rem; }
+.values dt { color: var(--muted); }
+.values dd { margin: 0; }
+.values dd.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Narrow windows: the side column moves below the form, labels above their controls. */
+
+@media (max-width: 1000px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .settings-side { position: static; }
+  .sections { display: none; }
+  .side .sections + section { padding-top: 0; border-top: 0; }
+}
+
+@media (max-width: 700px) {
+  main { padding: 0.75rem 0.6rem 3rem; }
+  .group { padding: 0.2rem 0.8rem 0.4rem; }
+  .field, .values { grid-template-columns: minmax(0, 1fr); }
+  .field > .label { padding-top: 0; }
+  .values dd { margin-bottom: 0.4rem; }
+  .type-text { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+  .models input[type="text"] { width: 100%; min-width: 7rem; }
+  .models input[type="number"] { width: 3.5rem; }
+  .models td:nth-child(2) { width: 100%; }
+  .models select { padding: 0 0.2rem; }
+  .savebar { padding: 0.5rem 0.8rem; }
+  .when-clean { display: none; }
+}
