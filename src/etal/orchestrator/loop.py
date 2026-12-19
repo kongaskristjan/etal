@@ -39,6 +39,7 @@ RESUME_FILE = "resume.md"
 SANDBOX_MARGIN_S = 120.0
 """How much later than the agent's own deadlines the sandbox's safety time limit is."""
 SHUTDOWN_REASON = "The orchestrator was shut down while the agent was running."
+STOPPED_REASON = "stopped by the human"
 
 
 def session_log(storage: Storage, agent_id: str) -> Path:
@@ -95,6 +96,7 @@ class Orchestrator:
         self._wake = asyncio.Event()
         self._spawner: asyncio.Task[None] | None = None
         self._unusable_models: object = None
+        self._stopped: set[str] = set()
 
     def settings(self) -> Settings:
         return current_settings(self.storage)[0]
@@ -107,6 +109,19 @@ class Orchestrator:
     def wake(self) -> None:
         """Look at the settings and assignments now instead of at the next tick."""
         self._wake.set()
+
+    async def stop_agent(self, agent_id: str) -> bool:
+        """Stop an active agent's session and sandbox; without a report it fails as stopped by
+        the human. False if the agent is not active."""
+        task = self._runs.get(agent_id)
+        if task is None:
+            return False
+        if agent_id not in self._stopped:
+            self._stopped.add(agent_id)
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        self._stopped.discard(agent_id)
+        return True
 
     async def start(self) -> None:
         self._spawner = asyncio.create_task(self._spawn_forever(), name="orchestrator")
@@ -202,8 +217,8 @@ class Orchestrator:
     ) -> None:
         """An agent's task: play it, then always stop its sandbox and settle its outcome.
 
-        Cancelling the task is a deliberate stop: the agent fails, but does not count as a
-        failure in a row.
+        Cancelling the task is a deliberate stop, by a shutdown or by `stop_agent`: the agent
+        fails, but does not count as a failure in a row.
         """
         sandbox = self._new_sandbox()
         self._submitted[agent.id] = asyncio.Event()
@@ -223,6 +238,8 @@ class Orchestrator:
             try:
                 await sandbox.stop()
             finally:
+                if agent.id in self._stopped:
+                    stopped, failure = True, STOPPED_REASON
                 succeeded = bool(self.storage.get_agent(agent.id).report_id)
                 if not succeeded:
                     self.storage.update_agent(
