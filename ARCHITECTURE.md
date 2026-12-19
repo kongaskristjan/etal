@@ -20,7 +20,7 @@ flowchart LR
 
 ```
 pyproject.toml   uv project, ruff and pytest config
-Makefile         run, test, lint, format
+Makefile         run, test, lint, format; check-claude (opt-in real Claude Code sessions)
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
   app.py         create_app(config): FastAPI app with lifespan hook, /healthz and the human UI
@@ -42,9 +42,15 @@ src/etal/
   harness/
     base.py        Harness interface, the events SessionStarted/Usage/Result, Parser
     session.py     Session (runs one harness command, logs and parses its output), SessionOutcome
+    claude.py      ClaudeHarness: the Claude Code CLI (`claude -p`, stream-json) and its parser
+    pricing.py     list prices per model, request_cost(); a fallback price for unknown models
+    fake_agent.py  scripted agent without an LLM, driving the real `etal` command
   orchestrator/
+    api.py       agent_api_router: the agent-facing HTTP API; deliver_report, gpu_usage_logger
+    checker.py   Checker protocol and CheckResult awaited by propose; AcceptFirstChecker
     gpu.py       GpuPool (VRAM leases, FIFO queue) and gpu_router (the lease endpoint)
-  agentkit/      stdlib-only files shipped into the sandbox
+  agentkit/      stdlib-only files shipped into the sandbox; install_kit(directory)
+    cli.py       the `etal` command: the agent's only way to the agent API
     gpu.py       request_gpu(mb): holds a lease for the process's life, limits torch
   reports/
     ingest.py    validate_report, write_citations: report folder validation and citations.json
@@ -63,7 +69,8 @@ src/etal/
       app.css        shared look: colours (light and dark), frame, tables, controls, tags, chips
       reports.css, reports.js   the Reports page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
-tests/           pytest suite
+tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams
+checks/          opt-in checks against the real CLIs, not part of `make test`
 ```
 
 ## Storage
@@ -204,7 +211,7 @@ DATA_DIR/
 
 ## Report ingestion
 
-`reports/ingest.py` is pure filesystem code. `validate_report(folder, reports_root, max_bytes)` checks a submitted `<type>-<id>/` folder (its name is the report id) and returns title, abstract, typed citations and a list of problems, each phrased so the submitting agent can fix it. The caller copies an accepted folder into storage and then calls `write_citations`.
+`reports/ingest.py` is pure filesystem code; the citation types are storage's `CitationType`. `validate_report(folder, reports_root, max_bytes)` checks a submitted `<type>-<id>/` folder (its name is the report id) and returns title, abstract, typed citations and a list of problems, each phrased so the submitting agent can fix it. The caller copies an accepted folder into storage and then calls `write_citations`.
 
 ```mermaid
 flowchart LR
@@ -227,6 +234,73 @@ Rules (headings and links come from the markdown-it token stream, so code is ign
  "cited_by": [{"report": "criticize-4d5e6f", "type": "reproduces"}]}
 ```
 
+## Agent API
+
+`agent_api_router(storage, pool, checker, settings)` builds the router an agent talks to, with its bearer token (`agents.api_token`) on every request. `settings` is a callable returning the current settings; `max_report_mb` and `gpu_limit_mb` are read per request. Replies are JSON: a success carries `budget` (cost left in list-price dollars from the usage log, time left since `started_at`), a refusal is `{"detail": text}` whose text names the `etal` command to run next. All routes run on the event loop.
+
+| Route under `/agent-api` | Operation |
+|---|---|
+| `GET /status` | type, proposal state (`not_proposed`, `checking`, `accepted`, `compound_fallback`), direction, report folder, GPU limit |
+| `GET /reports` | the reports delivered to the agent: id, type, title, abstract |
+| `GET /reports/{id}/citations` | live from the database: what a delivered report cites and what cites it, each with type, title and whether the agent has it |
+| `POST /reports/{id}/fetch` | deliver a report that cites, or is cited by, a delivered one (reason `citation`) |
+| `POST /propose` | `{"directions": [3 to 5], "reproduce": report id or null}`; stays open until the outcome is stored |
+| `POST /submit` | validate the agent's report folder; problems go back to the agent, a valid report is stored |
+| `POST /gpu/lease` | see GPU leases |
+
+Reports never travel over HTTP. `deliver_report(storage, agent_id, report_id, reason)` copies `DATA_DIR/reports/<id>/` into the agent's `workspace/reports/<id>/` (a host directory mounted into the sandbox) and records the delivery. The agent writes its own report into `workspace/reports/<type>-<agent id>/` next to them, so relative links between reports resolve the same way as in storage.
+
+### Propose
+
+```mermaid
+flowchart TD
+    call["POST /propose"] --> stored{"proposals stored?"}
+    stored -->|no, reproduce| repro["Criticize agent, report delivered:<br/>verdict reproduction, no check"]
+    stored -->|no| add["store proposals<br/>status proposing"]
+    stored -->|yes| pending
+    add --> pending{"verdicts stored?"}
+    pending -->|no| check["await the agent's check task<br/>(started if not running)"]
+    check -->|checker raised| retry["503: propose again"]
+    check --> outcome
+    repro --> outcome
+    pending -->|yes| outcome["reply with the stored outcome"]
+```
+
+A proposal is made once: later calls ignore their directions and wait for, or return, the stored outcome, so a cut-off `etal propose` is simply repeated. The check runs as its own task per agent, shielded from the request that started it. Its outcome is applied in this order, the verdicts last because their presence marks the outcome as stored:
+
+- **A rank is accepted:** `accepted_direction` set; ranks before it get verdict `duplicate`, ranks after it stay unchecked.
+- **None is accepted:** the agent's type becomes `compound`, and the closest reports named by the checker are delivered (reason `compound_fallback`); `accepted_direction` stays empty.
+- Then the report folder `workspace/reports/<type>-<agent id>/{assets,code}/` is created, as the type is final only now, and the status becomes `researching`.
+
+The API only moves an agent's status forward along the lifecycle (`proposing`, `researching`, `done`), so a status set meanwhile by the orchestrator (`wrapping_up`, `failed`) is kept.
+
+### Submit
+
+```mermaid
+flowchart LR
+    submit["POST /submit"] --> validate["validate_report<br/>+ every cited report was delivered"]
+    validate -->|problems| agent["accepted: false, problems"]
+    validate -->|ok| store["store_report (copy)<br/>write_citations<br/>status done"]
+```
+
+Submitting needs a decided proposal; after success it only reports that the report is already stored.
+
+## Agent kit
+
+`etal` (`agentkit/cli.py`) is a single standard-library file with no imports from the package. It reads `ETAL_URL` and `ETAL_TOKEN`, offers one subcommand per API operation (`status`, `reports`, `citations`, `fetch`, `propose`, `submit`) and renders the JSON replies as short plain text ending in the budget line. Its `--help` texts are the agent's manual: the lifecycle, the GPU helper import, the report format. `propose` has no timeout. Exit codes: 0 done, 1 refused (reason and next step on stderr), 2 usage, 3 orchestrator unreachable.
+
+`install_kit(directory)` copies the kit into a directory as the executable `etal` and the module `etal_gpu.py`. A sandbox puts that directory on `PATH` and `PYTHONPATH`.
+
+## Fake agent
+
+`harness/fake_agent.py` is a standard-library script that plays an agent's lifecycle by running `etal` as a subprocess and reading its text output, so tests take the same path as LLM agents. It is started in the agent's workspace like a harness CLI:
+
+```
+fake_agent.py --model ok|slow|crash|bad-report [--resume <session id>] "<prompt or message>"
+```
+
+It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. Its steps: look at the given reports and fetch one related report, propose three directions derived from its agent id (a Criticize agent with an even id proposes a reproduction), run a pure-Python logistic regression that takes a GPU lease, write the report with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training, `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it.
+
 ## Settings
 
 `Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, GPU and report size limits, the weighted `models` regular agents are sampled from and the `checker_model`. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
@@ -239,7 +313,7 @@ Each saved change is a new row in `settings_revisions`, holding `Settings.to_dic
 
 ## GPU leases
 
-`GpuPool` holds the VRAM of the node's devices (a fake GPU is one device of a configured size). An agent asks for MB up to its per-agent limit, counting what it already holds or waits for; requests that can never be granted fail at once. Others are granted first-fit over the devices from one strict FIFO queue: the head is never overtaken, so large requests cannot starve. Every ended lease reports its MB-seconds through the `on_release` hook.
+`GpuPool` holds the VRAM of the node's devices (a fake GPU is one device of a configured size). An agent asks for MB up to its per-agent limit, counting what it already holds or waits for; requests that can never be granted fail at once. Others are granted first-fit over the devices from one strict FIFO queue: the head is never overtaken, so large requests cannot starve. Every ended lease reports its MB-seconds through the `on_release` hook; `gpu_usage_logger(storage)` is the hook that appends them to the usage log.
 
 A lease lives exactly as long as the HTTP connection of `POST /agent-api/gpu/lease`. The training process calls `request_gpu(mb)`, which keeps the socket open until the process exits; the kernel closes it on exit, crash or container death, and the server releases the lease when it sees the disconnect. Keep-alive newlines make a dead peer surface as a send error too.
 
@@ -332,6 +406,20 @@ sequenceDiagram
 - Every command leads its own session and process group. `interrupt` signals the group: `SIGTERM`, then `SIGKILL` after a grace period.
 - `stop` kills the group of every command that was run, then repeatedly scans `/proc/*/environ` for the marker and kills what carries it, until nothing does. The scan finds processes that left their group (`setsid`, daemons); it needs Linux.
 - A command's output ends when the command exits, even if a background process it left behind keeps the pipe open: the pipe is drained once more after the exit and then closed.
+
+### Claude Code adapter
+
+`ClaudeHarness` runs `claude -p --model <model> --output-format stream-json --verbose --dangerously-skip-permissions -- <prompt>`, and `--resume <session id>` for a resume. Sessions live under the CLI's `$HOME/.claude/projects/<cwd>/`, so a resume needs the same home and workspace; the subprocess sandbox passes `HOME`, so the CLI uses the machine's login (or `ANTHROPIC_API_KEY` if given in the sandbox env).
+
+The parser (one per run) reads the JSON lines:
+
+- `session_id` from the first line (`system`/`init`, before any model call).
+- `assistant` lines, the main session's and the sub-agents' (`parent_tool_use_id` set): one line per content block, repeating the usage of the API response, so usage is kept per message id. Input and cache counts are final, output counts are not (the line is written before the response ends). Each response is priced with `request_cost` (1-hour cache writes at their own rate).
+- `result` lines, one per finished turn (more than one when a background sub-agent wakes the session again). `model_usage_since_last_result` holds the exact tokens and cost of the turn; `modelUsage` and `total_cost_usd` add up the whole session across resumes, so they are not used. `is_error` gives the `Result` error text.
+
+The run's `Usage` = what the result lines reported + what was streamed since the last result line. An interrupted run has no result line, so its usage stays the streamed estimate.
+
+`pricing.PRICES` maps model ids (snapshot and `[1m]` suffixes ignored) to input, output, cache read and 5-minute / 1-hour cache write prices, with a long-prompt tier where a model has one. An unknown model is priced at the most expensive rates and logged as a warning once.
 
 ## Human UI
 
