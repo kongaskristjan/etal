@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% import "reports/_macros.html" as m %}
+{% block title %}Assignments{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="/static/assignments.css">
+<script src="/static/vendor/katex/katex.min.js" defer></script>
+<script src="/static/assignments.js" defer></script>
+{% endblock %}
+{% block content %}
+{% if queued %}
+<p class="notice" role="status">
+  Queued {{ queued.count }} {{ queued.agent_type }} agent{{ "" if queued.count == 1 else "s" }}.
+  {% if running %}They are spawned before random agents as slots free up.
+  {% else %}The swarm is stopped; they are spawned first once it runs.{% endif %}
+</p>
+{% endif %}
+
+<form id="assign-form" class="assign-form" method="post" action="/assignments" data-subset="{{ subset_size }}" novalidate>
+  <h1>Queue agents</h1>
+  {% if problems %}
+  <div class="problems" role="alert">
+    <p>Nothing was queued. Please fix:</p>
+    <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <div class="assign-grid">
+    <div class="assign-main">
+      <fieldset class="field">
+        <legend>Type</legend>
+        <div class="segments type-choice">
+          {% for type in types %}
+          <label><input type="radio" name="type" value="{{ type }}"{% if draft.type == type %} checked{% endif %}><span>{{ m.type_tag(type) }}</span></label>
+          {% endfor %}
+        </div>
+        {% for type in types %}
+        <p class="hint type-hint" data-type="{{ type }}"{% if draft.type != type %} hidden{% endif %}>{{ objectives[type] }}</p>
+        {% endfor %}
+      </fieldset>
+
+      <div class="field">
+        <label for="count">Number of agents</label>
+        <input id="count" type="number" name="count" min="1" max="{{ max_count }}" value="{{ draft.count }}" required>
+      </div>
+
+      <div class="field">
+        <label for="message">Message</label>
+        <textarea id="message" name="message" rows="6" required placeholder="What should they look into? eg. Check whether the effect survives a different optimiser.">{{ draft.message }}</textarea>
+        <p class="hint">Given to every agent of this assignment, along with the research goal.</p>
+      </div>
+    </div>
+
+    <div class="submit-row">
+      <button type="submit" class="primary" id="queue-button">Queue agents</button>
+      <span class="hint">Queued agents are spawned before random ones.</span>
+    </div>
+
+    <fieldset class="picker" id="picker"{% if draft.type not in report_types %} disabled{% endif %}>
+      <legend>Reports to include <span class="optional">optional</span></legend>
+      <p class="picker-off">Independent agents start without prior reports.<br>Choose compound or criticize to give them reports.</p>
+      <div class="picker-on">
+        <p class="hint">
+          Every agent of this assignment gets the selected reports. The rest of its usual
+          {{ subset_size }} prior report{{ "" if subset_size == 1 else "s" }} is sampled as for any agent.
+        </p>
+        <p class="pick-summary" id="pick-summary" aria-live="polite"></p>
+        <div class="picked" id="picked"></div>
+        {% if picks %}
+        <input type="search" id="pick-search" placeholder="Search titles, abstracts, models" aria-label="Search reports" aria-controls="pick-list">
+        <ul class="pick-list" id="pick-list">
+          {% for report, abstract_html in picks %}
+          <li class="pick" data-search="{{ (report.title ~ ' ' ~ report.id ~ ' ' ~ report.type ~ ' ' ~ (report.author_model or 'human') ~ ' ' ~ report.abstract) | lower }}">
+            <div class="pick-row">
+              <label>
+                <input type="checkbox" name="report" value="{{ report.id }}"{% if report.id in draft.report_ids %} checked{% endif %}>
+                <span class="pick-title">{{ report.title }}</span>
+              </label>
+              <span class="pick-meta">{{ m.type_tag(report.type) }} {{ report.author_model or "human" }} · {{ report.created_at | age }}</span>
+              <button type="button" class="abstract-toggle" aria-expanded="false" aria-controls="pick-abstract-{{ report.id }}" title="Show or hide the abstract"></button>
+            </div>
+            <div class="pick-abstract" id="pick-abstract-{{ report.id }}" hidden>
+              <div class="abstract-text" hx-disable>{{ abstract_html | safe }}</div>
+              <a href="/reports/{{ report.id }}" target="_blank" rel="noopener">Open the report</a>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        <p class="pick-none hint" id="pick-none" hidden>No report matches the search.</p>
+        {% else %}
+        <p class="none">No reports yet.</p>
+        {% endif %}
+      </div>
+    </fieldset>
+  </div>
+</form>
+
+{% include "assignments/_list.html" %}
+{% endblock %}

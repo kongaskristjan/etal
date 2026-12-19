@@ -43,10 +43,14 @@ def get_storage(request: Request) -> Storage:
     return request.app.state.storage
 
 
+async def form_lists(request: Request) -> dict[str, list[str]]:
+    """The fields of a urlencoded form post, each with all its values."""
+    return parse_qs((await request.body()).decode(), keep_blank_values=True)
+
+
 async def form_values(request: Request) -> dict[str, str]:
     """The fields of a urlencoded form post; the last value of a repeated field wins."""
-    fields = parse_qs((await request.body()).decode(), keep_blank_values=True)
-    return {name: values[-1] for name, values in fields.items()}
+    return {name: values[-1] for name, values in (await form_lists(request)).items()}
 
 
 def require_same_origin(request: Request) -> None:

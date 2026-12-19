@@ -1,0 +1,67 @@
+{% import "reports/_macros.html" as m %}
+<section id="assignment-list" class="assignment-list"{% if active %} hx-get="/assignments/list" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <h2>Assignments <span class="n">{{ entries | length }}</span>{% if active %} <span class="live" title="Refreshes every few seconds while agents wait or run">live</span>{% endif %}</h2>
+  {% if entries %}
+  <div class="table-scroll">
+  <table class="data assignments">
+    <thead>
+      <tr>
+        <th class="col-queued num">Queued</th>
+        <th class="col-type">Type</th>
+        <th class="col-message">Message and reports</th>
+        <th class="col-agents">Agents</th>
+        <th class="col-action"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in entries %}
+      {% set a = entry.assignment %}
+      <tr id="assignment-{{ a.id }}"{% if queued and queued.id == a.id %} class="just-queued"{% endif %}>
+        <td class="col-queued num" title="{{ a.created_at | when }}">{{ a.created_at | age }}</td>
+        <td class="col-type">{{ m.type_tag(a.agent_type) }}</td>
+        <td class="col-message">
+          <p class="message">{{ a.message }}</p>
+          {% if a.report_ids %}
+          <ul class="with-reports">
+            {% for report in entry.reports %}<li><a href="/reports/{{ report.id }}">{{ report.title }}</a></li>{% endfor %}
+            {% if entry.reports | length < a.report_ids | length %}<li class="dim">{{ a.report_ids | length - entry.reports | length }} report(s) no longer exist</li>{% endif %}
+          </ul>
+          {% endif %}
+        </td>
+        <td class="col-agents">
+          <p class="progress">
+            <b>{{ entry.agents | length }}</b> of {{ a.count }} spawned{% if a.remaining %} · <span class="waiting"><b>{{ a.remaining }}</b> waiting</span>{% endif %}{% if entry.cancelled %} · <span class="dim">{{ entry.cancelled }} cancelled</span>{% endif %}
+          </p>
+          {% if entry.agents %}
+          <ul class="agent-list">
+            {% for agent in entry.agents %}
+            {% set result = reports_by_id.get(agent.report_id) if agent.report_id else none %}
+            <li>
+              <code>{{ agent.id }}</code>
+              <span class="chip status status-{{ agent.status }}"{% if agent.failure_reason %} title="{{ agent.failure_reason }}"{% endif %}>{{ agent.status | replace("_", " ") }}</span>
+              <span class="dim">{{ agent.model }}</span>
+              {% if agent.type != agent.spawned_type %}<span class="dim">became</span> {{ m.type_tag(agent.type) }}{% endif %}
+              {% if result %}<a class="result" href="/reports/{{ result.id }}">{{ result.title }}</a>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </td>
+        <td class="col-action">
+          {%- if a.remaining %}
+          <form method="post" action="/assignments/{{ a.id }}/cancel"
+                hx-post="/assignments/{{ a.id }}/cancel" hx-target="#assignment-list" hx-swap="outerHTML"
+                hx-confirm="Cancel the {{ a.remaining }} waiting agent{{ '' if a.remaining == 1 else 's' }}? Agents already spawned keep running.">
+            <button type="submit" title="Spawn no more agents for this assignment">Cancel {{ a.remaining }} waiting</button>
+          </form>
+          {%- endif -%}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No assignments yet. Queued agents are spawned before random ones, as slots free up.</p>
+  {% endif %}
+</section>

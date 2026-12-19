@@ -34,7 +34,7 @@ src/etal/
     proposals.py           ProposalsStore: ranked directions and checker verdicts; Verdict
     deliveries.py          DeliveriesStore: reports given to agents; DeliveryReason
     usage.py               UsageStore: append-only usage log and its totals
-    assignments.py         AssignmentsStore: human-queued work
+    assignments.py         AssignmentsStore: human-queued work, taken oldest first, cancellable
     settings_revisions.py  SettingsRevisionsStore: opaque JSON revisions
   sandbox/
     base.py        Sandbox and Process interfaces
@@ -57,7 +57,7 @@ src/etal/
   web/           the human UI: server-rendered pages with htmx
     __init__.py      install(app): discovers the pages, builds the navigation, mounts /static
     ui.py            shared by pages: templates, render(), NavEntry, formatting filters,
-                     form_values(), require_same_origin()
+                     form_values(), form_lists(), require_same_origin()
     swarm.py         SwarmStatus for the header control; save_checked(), set_running()
     settings_form.py the Settings form as data: Field types, GROUPS, to_form(), from_form()
     settings_diff.py a revision's displayed values, changes between two revisions, line_diff()
@@ -65,16 +65,19 @@ src/etal/
     report_files.py  resolve (safe paths inside a report folder), list_files, raw_response
     pages/
       reports.py     the Reports page: list, report view, file viewer, raw files, boost
+      assignments.py the Assignments page: queue form with report picker, live list, cancel
       settings.py    the Settings page: form, revisions, and the swarm start/pause routes
     templates/
       base.html      page frame, top navigation and the swarm control
       _swarm.html    the swarm control: state, live numbers, start/pause button
       reports/       templates of the Reports page (partials start with `_`)
+      assignments/   templates of the Assignments page
       settings/      templates of the Settings page; `_widgets.html` has a macro per field type
     static/
       app.css        shared look: colours (light and dark), frame with the swarm control,
                      tables, controls, notices, side columns, tags, chips
       reports.css, reports.js   the Reports page's own styles and behaviour
+      assignments.css, assignments.js   the Assignments page's own styles and behaviour
       settings.css, settings.js the Settings page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
 tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams
@@ -527,3 +530,14 @@ flowchart LR
 - **URLs.** `rewrite_url` resolves a relative path like on disk, where report folders are siblings. Links to a `report.md` go to that report's view, other links to the file viewer, images and frames to the raw route. Links may also go to http(s) and mailto targets; every other URL is dropped, including external images and frames.
 - **Interactive figures.** A markdown image whose target ends in `.html` becomes `<iframe sandbox="allow-scripts">`, without `allow-same-origin`.
 - **Files.** `report_files.resolve` only returns paths that, after resolving symlinks, lie inside the folder of a report known to storage. Every raw response carries `Content-Security-Policy: sandbox allow-scripts` and `nosniff`, so agent-written HTML or SVG has an opaque origin even when opened directly: it cannot read the app's pages, and its posts are refused by `require_same_origin`.
+
+### Assignments page
+
+| Route | Does |
+|---|---|
+| `GET /assignments` | The queue form and the list. `report` (repeatable) preselects reports, eg. from the report view's "Assign agents to this report" link. |
+| `POST /assignments` | Validates type, count (1 to 50), message and the picked reports; queues the assignment and redirects, or shows the form again with the problems and the entered values (422). |
+| `GET /assignments/list` | The list alone. While an assignment has agents waiting or running, the list carries `hx-trigger="every 3s"` and replaces itself, so polling stops by itself. |
+| `POST /assignments/{id}/cancel` | Sets `remaining` to 0; spawned agents keep running. |
+
+The report picker holds every report in the page and filters it in the browser (search, chips for the selection, abstracts on demand), which is enough for a few hundred reports. It is disabled for Independent agents, so their form posts no reports. Each listed assignment shows its agents from `agents_by_assignment()`; the agents not spawned when `remaining` is 0 are counted as cancelled.

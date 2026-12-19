@@ -49,7 +49,7 @@ A regular agent will go through the following "life stages":
 - Once a direction is accepted, the agent experiments in this direction, investigating thoroughly any immediate questions that may arise during the experimentation
 - The agent writes a report and finishes
 
-Criticize agents are exempt from the duplicate check when they see a need to reproduce a result. Each agent has a token and time budget, and sees what remains of it. The token budget is counted in list-price dollars, so that it is comparable between models. When the budget runs out, the orchestrator interrupts the session and resumes it once with a short grace budget to write up what it has, then stops it.
+A Criticize agent that sees a need to reproduce a result says so in its proposal, and the checker does not count that as a duplicate. Its report then cites the result as `reproduces`. Each agent has a token and time budget, and sees what remains of it. The token budget is counted in list-price dollars, so that it is comparable between models. When the budget runs out, the orchestrator interrupts the session and resumes it once with a short grace budget to write up what it has, then stops it.
 
 An agent runs as one continuous harness session, where proposing directions is a blocking call that returns the accepted one. Agents interrupted by an orchestrator restart are marked failed, not resumed.
 
@@ -201,7 +201,7 @@ Steps are parallelized on the fly where their dependencies allow.
 6. **Harness interface + scripted fake agent.** The fake agent plays a full lifecycle on the tiny CPU-only training task.
 7. **Orchestrator API + agent CLI.** Get reports, request cited or citing reports, propose directions (blocking), request GPU memory, submit report.
 8. **Orchestrator loop.** Spawn up to the concurrency limit, pick the agent type, sample the report subset, enforce budgets with the wrap-up grace, mark interrupted agents failed on restart.
-9. **Duplicate checker.** Picks the first non-duplicate of the ranked proposals, falls back to Compound on the closest reports, exempts Criticize reproductions.
+9. **Duplicate checker.** Picks the first non-duplicate of the ranked proposals, falls back to Compound on the closest reports, lets through reproductions proposed by Criticize agents.
 10. **GPU leases.** VRAM queue in the orchestrator with a fake GPU, plus the Python helper that requests a slot and makes torch enforce it.
 
 Check: a test starts a swarm of about 10 fake agents and ends with reports, typed citations and a usage log on disk.

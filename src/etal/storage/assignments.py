@@ -63,6 +63,14 @@ class AssignmentsStore(StoreBase):
         rows = self.db.execute("SELECT * FROM assignments ORDER BY id")
         return [_assignment(row) for row in rows]
 
+    def cancel_assignment(self, assignment_id: int) -> Assignment | None:
+        """Spawn no more agents for an assignment; those already spawned keep running."""
+        with self.db:
+            row = self.db.execute(
+                "UPDATE assignments SET remaining = 0 WHERE id = ? RETURNING *", (assignment_id,)
+            ).fetchone()
+        return _assignment(row) if row else None
+
     def take_assignment_slot(self) -> Assignment | None:
         """Claim one agent of the oldest assignment that has any left to spawn.
 

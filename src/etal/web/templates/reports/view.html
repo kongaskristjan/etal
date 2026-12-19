@@ -41,6 +41,7 @@
     <section>
       <h2>Visibility</h2>
       {% with compact = false %}{% include "reports/_boost.html" %}{% endwith %}
+      <p><a href="/assignments?report={{ report.id | urlencode }}">Assign agents to this report</a></p>
     </section>
 
     <section id="cited-by">
