@@ -203,6 +203,7 @@ def test_usage_totals_per_agent_and_report(storage, tmp_path):
     assert storage.report_usage(report.id) == total
     assert storage.agent_usage(idle.id) == storage.report_usage(seed.id) == Usage()
     assert storage.usage_by_agent() == {busy.id: total, other.id: Usage(output_tokens=7)}
+    assert storage.total_usage() == Usage(110, 32, 300, 40, 0.75, 8.0)
 
 
 def test_proposals_and_checker_verdicts(storage, tmp_path):
