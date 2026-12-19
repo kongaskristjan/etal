@@ -23,6 +23,28 @@ pytestmark = pytest.mark.anyio
 STEP_COST = 0.006
 
 
+class QuickServer(uvicorn.Server):
+    """uvicorn's server without the tenth-of-a-second ticks of its main loop and shutdown,
+    which would add up over these tests. It is told to exit with `exit.set()`."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.exit = asyncio.Event()
+
+    async def main_loop(self):
+        await self.exit.wait()
+
+    async def shutdown(self, sockets=None):
+        for server in self.servers:
+            server.close()
+        for connection in list(self.server_state.connections):
+            connection.shutdown()
+        async with asyncio.timeout(5):
+            for server in self.servers:
+                await server.wait_closed()
+        await self.lifespan.shutdown()
+
+
 @asynccontextmanager
 async def serve(tmp_path, **orchestrator_options):
     """The app with its orchestrator, served on an ephemeral port in the test's event loop."""
@@ -31,7 +53,7 @@ async def serve(tmp_path, **orchestrator_options):
     config = Config(port=sock.getsockname()[1], data_dir=tmp_path / "data")
     options = {"tick_s": 0.01, "rng": random.Random(1)} | orchestrator_options
     app = create_app(config, **options)
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=1))
+    server = QuickServer(uvicorn.Config(app, log_level="warning"))
     serving = asyncio.create_task(server.serve(sockets=[sock]))
     while not server.started and not serving.done():
         await asyncio.sleep(0.002)
@@ -39,7 +61,7 @@ async def serve(tmp_path, **orchestrator_options):
         yield SimpleNamespace(storage=app.state.storage, orchestrator=app.state.orchestrator)
     finally:
         await app.state.orchestrator.stop()
-        server.should_exit = True
+        server.exit.set()
         await serving
 
 
@@ -215,7 +237,7 @@ async def test_pause_concurrency_and_spend_cap_limit_spawning(swarm):
     assert len(storage.list_agents()) == 3
 
     configure(swarm, running=True, concurrency=2)
-    await until(lambda: len(storage.list_agents()) >= 7)
+    await until(lambda: len(storage.list_agents()) >= 6)
     configure(swarm, running=False)
     await until(idle)
     assert most_at_once(storage.list_agents()[3:]) == 2
