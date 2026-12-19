@@ -49,7 +49,7 @@ A regular agent will go through the following "life stages":
 - Once a direction is accepted, the agent experiments in this direction, investigating thoroughly any immediate questions that may arise during the experimentation
 - The agent writes a report and finishes
 
-Criticize agents are exempt from the duplicate check when they see a need to reproduce a result. Each agent has a token and time budget, and writes up what it has when the budget runs out.
+Criticize agents are exempt from the duplicate check when they see a need to reproduce a result. Each agent has a token and time budget, and sees what remains of it. When the budget runs out, the orchestrator interrupts the session and resumes it once with a short grace budget to write up what it has, then stops it.
 
 An agent runs as one continuous harness session, where proposing directions is a blocking call that returns the accepted one. Agents interrupted by an orchestrator restart are marked failed, not resumed.
 
@@ -115,7 +115,7 @@ The agent must produce a new `report.md`, `assets/` and `code/` artifacts at a g
 
 The report should list its claims, each with its evidence and the number of seeds behind it.
 
-The report should cite other reports with regular markdown links. Images are linked as markdown images. All links/images should be referenced by their relative path, which stays fixed.
+The report should cite other reports with regular markdown links. Images are linked as markdown images. Interactive figures are standalone HTML files in `assets/`, linked the same way and shown in a sandboxed frame. All links/images should be referenced by their relative path, which stays fixed.
 
 To improve citation network quality, they should be classified according to this table:
 
@@ -136,6 +136,7 @@ So a typical reference could be like this: "This document is in full agreement w
 The human should have a good overview of the reports generated and have the ability to steer the swarm. The interface is single-user without login and only served on localhost. The frontend should include the following pages:
 
 - **Reports.** Show a filterable list with Title, Author model, Cites, Cited by, Read and Read by. *Read* counts the reports its author agent received, *Read by* the later agents that received this report. *Cited by* is broken down by citation type, so reproduced and contradicted reports stand out. Open the rendered report from its title and linked lists from relationship counts. Let the human boost or downgrade visibility.
+- **Agents.** Show running, queued, finished and failed agents with their type, model, accepted direction, used budget and GPU slot. Open an agent to see its proposals, the checker's verdict and a live tail of its session log.
 - **Assignments.** Queue N researchers of a chosen type with a specific message. For types with prior access, optionally select reports to include.
 - **Settings.** Control the central agent prompt, type probabilities, concurrency, budgets, models and coding harnesses. Keep timestamped revisions so the human can inspect the settings in effect at any point.
 
@@ -199,7 +200,7 @@ Steps are parallelized on the fly where their dependencies allow.
 5. **Sandbox interface + subprocess backend.** Workspace folder per agent, start, stop, time budget.
 6. **Harness interface + scripted fake agent.** The fake agent plays a full lifecycle on the tiny CPU-only training task.
 7. **Orchestrator API + agent CLI.** Get reports, request cited or citing reports, propose directions (blocking), request GPU memory, submit report.
-8. **Orchestrator loop.** Spawn up to the concurrency limit, pick the agent type, sample the report subset, enforce budgets, mark interrupted agents failed on restart.
+8. **Orchestrator loop.** Spawn up to the concurrency limit, pick the agent type, sample the report subset, enforce budgets with the wrap-up grace, mark interrupted agents failed on restart.
 9. **Duplicate checker.** Picks the first non-duplicate of the ranked proposals, falls back to Compound on the closest reports, exempts Criticize reproductions.
 10. **GPU leases.** VRAM queue in the orchestrator with a fake GPU, plus the Python helper that requests a slot and makes torch enforce it.
 
@@ -207,19 +208,20 @@ Check: a test starts a swarm of about 10 fake agents and ends with reports, type
 
 ### 5.2. Milestone 2: the human can see and steer it
 
-11. **Reports page.** Filterable list, sanitised rendered report, relationship lists, boost and downgrade.
-12. **Assignments page.** Queue N researchers of a type with a message and optionally selected reports.
-13. **Settings page.** Edit everything from step 4 and browse past revisions.
-14. **Full overview agent and seed report.** Human-launched summary agent, and importing a human-written seed report with its code.
+11. **Reports page.** Filterable list, sanitised rendered report with math and interactive figures, relationship lists, boost and downgrade.
+12. **Agents page.** Live list of agents, and per agent its proposals, checker verdict and session log tail.
+13. **Assignments page.** Queue N researchers of a type with a message and optionally selected reports.
+14. **Settings page.** Edit everything from step 4 and browse past revisions.
+15. **Full overview agent and seed report.** Human-launched summary agent, and importing a human-written seed report with its code.
 
-Check: a browser pass over the three pages against the fake swarm.
+Check: a browser pass over the four pages against the fake swarm.
 
 ### 5.3. Milestone 3: real agents
 
-15. **Claude Code adapter.** `claude -p` with streamed JSON to a log, token usage and list-price cost recorded. Checked with a few trivial real runs.
-16. **Codex adapter.** Written against recorded output and verified by the human outside the development machine.
-17. **Docker backend.** Base image (torch, both CLIs, agent CLI, GPU helper), mounts, network allowlist proxy, real GPU. Verified by the human on the GPU node.
-18. **Credentials.** How logins or API keys reach the sandbox.
+16. **Claude Code adapter.** `claude -p` with streamed JSON to a log, token usage and list-price cost recorded. Checked with a few trivial real runs.
+17. **Codex adapter.** Written against recorded output and verified by the human outside the development machine.
+18. **Docker backend.** Base image (torch, both CLIs, agent CLI, GPU helper), mounts, network allowlist proxy, real GPU. Verified by the human on the GPU node.
+19. **Credentials.** How logins or API keys reach the sandbox.
 
 Check: one real Claude Code agent completes a full lifecycle on the smoke task with the subprocess backend.
 
