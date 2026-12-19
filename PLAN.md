@@ -184,6 +184,8 @@ Implementation and frameworks should strive to be simple. The main process is a 
 
 Automated tests use a scripted fake agent and a tiny CPU-only training task. Real harness sessions are only used for a few trivial end-to-end checks.
 
+Each run's resolved configuration, prompts, model and harness, messages, report deliveries and requests, proposals, hardware performance logs, etc. should be logged. Token and GPU usage are logged per report, with tokens priced at list price so that cost stays comparable between subscription and API key use.
+
 ## 5. Implementation steps
 
 Steps are parallelized on the fly where their dependencies allow.
@@ -225,5 +227,3 @@ Check: one real Claude Code agent completes a full lifecycle on the smoke task w
 
 - Automatic ranking and novelty boosts
 - Probabilistically injected human insights
-
-Each run's resolved configuration, prompts, model and harness, messages, report deliveries and requests, proposals, hardware performance logs, etc. should be logged. Token and GPU usage are logged per report, with tokens priced at list price so that cost stays comparable between subscription and API key use.
