@@ -149,7 +149,7 @@ async def test_fake_swarm_runs_in_docker_sandboxes(tmp_path, fake_docker, monkey
         [agent] = storage.list_agents()
         assert (agent.status, agent.failure_reason) == (AgentStatus.DONE, None)
         api = app.state.orchestrator._new_sandbox(Billing.API)
-        assert all(".credentials.json" not in volume for volume in api._volumes)
+        assert all(":/home/agent" not in volume for volume in api._volumes)
 
         run = next(call for call in fake_docker.calls() if call[0] == "run")
         env = dict(

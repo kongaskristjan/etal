@@ -4,7 +4,7 @@
 # The orchestrator mounts into every container (see src/etal/backend.py):
 #   /opt/etal/kit   the agent kit (`etal`, `etal_gpu.py`), read-only; on PATH here, the
 #                   orchestrator adds it to PYTHONPATH
-#   /home/agent     the home directory shared by all agents: the CLIs' logins and sessions, caches
+#   /home/agent     with subscription billing, the shared CLI logins, sessions and caches
 # and runs the container as the user who runs the orchestrator, which `make image` makes the
 # `agent` user of the image (AGENT_UID, AGENT_GID).
 
