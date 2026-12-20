@@ -3,7 +3,12 @@ adding a seed report and asking for an overview."""
 
 import dataclasses
 import re
+import subprocess
+import sys
+from html import unescape
+from io import BytesIO
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pytest
 from fastapi import HTTPException
@@ -416,6 +421,38 @@ def test_seed_server_path_cannot_copy_swarm_data(swarm, tmp_path):
     response = swarm.post("/reports/seed", data={"path": str(folder)})
     assert response.status_code == 422 and "contains .etal" in response.text
     assert len(storage.list_reports()) == 2
+
+
+def test_seed_example_download_matches_preview_and_imports(swarm, tmp_path):
+    preview = swarm.get("/reports/seed").text
+    response = swarm.get("/reports/seed/example.zip")
+    assert response.status_code == 200 and response.headers["content-type"] == "application/zip"
+    assert 'filename="seed-baseline.zip"' in response.headers["content-disposition"]
+    with ZipFile(BytesIO(response.content)) as archive:
+        assert set(archive.namelist()) == {
+            "seed-baseline/report.md",
+            "seed-baseline/code/search.py",
+            "seed-baseline/assets/comparisons.svg",
+        }
+        archive.extractall(tmp_path)
+    folder = tmp_path / "seed-baseline"
+    source = (folder / "report.md").read_text()
+    displayed = re.search(r'<pre id="seed-markdown"[^>]*>(.*?)</pre>', preview, re.S)[1]
+    assert unescape(displayed) == source
+    figure = folder / "assets/comparisons.svg"
+    original = figure.read_text()
+    run = subprocess.run(
+        [sys.executable, "code/search.py"], cwd=folder, check=True, capture_output=True, text=True
+    )
+    assert "40 items: 40 comparisons" in run.stdout and figure.read_text() == original
+
+    added = swarm.post("/reports/seed", data={"path": str(folder)})
+    assert added.status_code == 303
+    seed = swarm.app.state.storage.list_reports()[-1]
+    assert seed.title == "Linear search baseline" and not seed.give_to_all
+    view = swarm.get(added.headers["location"]).text
+    assert f"/reports/{seed.id}/raw/assets/comparisons.svg" in view
+    assert f"/reports/{seed.id}/files/code/search.py" in view
 
 
 def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):

@@ -38,6 +38,8 @@ make run    # serves on http://127.0.0.1:8000
 2. Press **Start** in the top bar, review the saved goal, billing, models, concurrency and spend cap, then confirm. API billing can incur substantial costs.
 3. Read the reports as they arrive. Every field in the interface has a question mark with an explanation.
 
+Use **Reports → Add seed report** to import your own findings or baseline implementation. The page has a downloadable example folder and a copyable preview of its `report.md`, with optional `code/` and `assets/` subfolders. The entire folder is copied into the report library.
+
 Under **Settings → Models**, each researcher model, the duplicate checker and the overview writer have their own effort level and optional sub-agent model and effort. **Default** lets the CLI decide. A sub-agent uses its parent’s CLI and may override the suggested defaults.
 
 In **Settings → Prompts**, **Encourage delegation** asks each new researcher to use one sub-agent for implementation and experiments or source discovery and review. Edit **Delegation prompt** to change the division of work. Turning the switch off omits this guidance and still allows delegation.

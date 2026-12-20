@@ -5,12 +5,14 @@ import math
 import mimetypes
 from collections.abc import Callable
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from etal.orchestrator.loop import LaunchError
 from etal.reports.seed import import_seed
@@ -27,12 +29,21 @@ from etal.storage import (
 from etal.web import report_files
 from etal.web.markdown import IFRAME_SANDBOX, render_markdown, render_report
 from etal.web.seed_upload import MAX_UPLOAD_FILES, receive_seed
-from etal.web.ui import NavEntry, form_values, get_storage, multiplier, render, type_choices
+from etal.web.ui import (
+    WEB_DIR,
+    NavEntry,
+    form_values,
+    get_storage,
+    multiplier,
+    render,
+    type_choices,
+)
 
 NAV = NavEntry("Reports", "/reports", order=10)
 router = APIRouter(prefix="/reports")
 
 MAX_TEXT_BYTES = 512_000
+SEED_EXAMPLE = WEB_DIR / "examples" / "seed-baseline"
 
 # Cited-by counts in display order, named from the cited report's point of view.
 CITED_BY_LABELS = {
@@ -227,10 +238,25 @@ def _seed_page(
             "problems": problems or [],
             "max_bytes": max_bytes,
             "max_files": MAX_UPLOAD_FILES,
+            "example_markdown": (SEED_EXAMPLE / "report.md").read_text(encoding="utf-8"),
         },
     )
     response.status_code = 422 if problems else 200
     return response
+
+
+@router.get("/seed/example.zip")
+async def seed_example() -> Response:
+    """Download a complete example report folder, including its code and figure."""
+    data = BytesIO()
+    with ZipFile(data, "w", compression=ZIP_DEFLATED) as archive:
+        for path in ("report.md", "code/search.py", "assets/comparisons.svg"):
+            archive.write(SEED_EXAMPLE / path, f"{SEED_EXAMPLE.name}/{path}")
+    return Response(
+        data.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="seed-baseline.zip"'},
+    )
 
 
 @router.post("/seed")
