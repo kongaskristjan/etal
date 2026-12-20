@@ -510,6 +510,13 @@ class Settings:
         return settings
 
 
+DOCUMENT_KEYS = tuple(
+    f"{kind.__name__}.{f.name}" for kind in (Settings, AgentType, ModelChoice) for f in fields(kind)
+)
+"""The keys of a stored settings document and of its records: part of the data directory's
+`schema_version`."""
+
+
 def current_settings(storage: Storage) -> tuple[Settings, int | None]:
     """The settings in effect and their revision id; the defaults and None before any save."""
     revision = storage.latest_settings_revision()
