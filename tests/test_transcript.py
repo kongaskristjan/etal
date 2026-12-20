@@ -59,6 +59,31 @@ def test_claude_sub_agent_activity_is_marked_and_usage_reported():
     assert shown[-2] == (Kind.USAGE, "Turn finished", turn)
 
 
+def test_claude_bash_tasks_are_not_sub_agents():
+    started = {
+        "type": "system", "subtype": "task_started", "task_id": "bawpn99e8",
+        "description": "Install numpy", "is_backgrounded": False, "task_type": "local_bash",
+    }  # fmt: skip
+    ended = {
+        "type": "system", "subtype": "task_notification", "task_id": "bawpn99e8",
+        "status": "completed", "output_file": "", "summary": "Install numpy",
+    }  # fmt: skip
+    in_background = {**started, "is_backgrounded": True}
+    ended_in_background = {**ended, "output_file": "/tmp/tasks/bawpn99e8.output"}
+
+    def shown(data):
+        entries = ClaudeHarness().transcribe(json.dumps(data))
+        return [(e.kind, e.label, e.text, e.sub_agent) for e in entries]
+
+    assert shown(started) == shown(ended) == []
+    assert shown(in_background) == [
+        (Kind.EVENT, "Background command started", "Install numpy", None)
+    ]
+    assert shown(ended_in_background) == [
+        (Kind.EVENT, "Background command completed", "Install numpy", None)
+    ]
+
+
 def test_claude_errors():
     shown, _ = claude("not_logged_in")
     text = "Not logged in · Please run /login"

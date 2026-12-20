@@ -2,8 +2,10 @@
 
 Shown: what the agent wrote and thought, each tool call with its main argument, an excerpt of
 each tool result, sub-agent activity (lines with `parent_tool_use_id`, and the `task_*` system
-lines), errors, and the usage every `result` line reports for its turn. Bookkeeping lines are
-left out; lines of an unknown kind are shown raw.
+lines), errors, and the usage every `result` line reports for its turn. The `task_*` lines of
+Bash commands (`local_bash`; their notifications carry no usage) are not a sub-agent's: they are
+shown for background commands only. Bookkeeping lines are left out; lines of an unknown kind are
+shown raw.
 """
 
 import dataclasses
@@ -152,6 +154,11 @@ def _system(data: dict, line: str) -> list[Entry]:
         case "init":
             parts = (data.get("model"), _version(data), data.get("cwd"))
             return [Entry(Kind.EVENT, " · ".join(filter(None, parts)), "Session started")]
+        case "task_started" if data.get("task_type") == "local_bash":
+            if not data.get("is_backgrounded"):
+                return []  # a slow Bash call, shown by its tool call and result
+            name = str(data.get("description") or "")
+            return [Entry(Kind.EVENT, name, "Background command started")]
         case "task_started":
             name = str(data.get("description") or "")
             prompt = shorten(str(data.get("prompt") or ""), ARGUMENT_LIMIT)
@@ -159,6 +166,13 @@ def _system(data: dict, line: str) -> list[Entry]:
         case "task_progress":
             text = " · ".join(filter(None, (str(data.get("description") or ""), task)))
             return [Entry(Kind.EVENT, text, sub_agent="")]
+        case "task_notification" if "usage" not in data:  # a command's: sub-agents report usage
+            if not data.get("output_file"):
+                return []  # a slow Bash call in the foreground
+            summary = shorten(str(data.get("summary") or ""), SAID_LIMIT)
+            return [
+                Entry(Kind.EVENT, summary, f"Background command {data.get('status') or 'ended'}")
+            ]
         case "task_notification":
             label = f"Sub-agent {data.get('status') or 'ended'}"
             summary = shorten(str(data.get("summary") or ""), SAID_LIMIT)
