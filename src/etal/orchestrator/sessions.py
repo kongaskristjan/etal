@@ -9,7 +9,7 @@ from pathlib import Path
 
 from etal.harness.base import Harness, SessionStarted
 from etal.harness.base import Usage as RunUsage
-from etal.harness.pricing import request_cost
+from etal.harness.pricing import summed_cost
 from etal.harness.session import Session, SessionOutcome
 from etal.sandbox.base import Sandbox
 from etal.storage import Storage, Usage
@@ -99,14 +99,15 @@ def harness_failure(outcome: SessionOutcome) -> str | None:
 
 
 def _increment(model: str, before: RunUsage, now: RunUsage) -> Usage:
-    """What a run used between two of its running totals, as a usage log entry."""
+    """What a run used between two of its running totals, as a usage log entry. A harness that
+    reports no cost has its totals priced by the table."""
 
     def cost(usage: RunUsage) -> float:
         if usage.cost_usd is not None:
             return usage.cost_usd
         if usage == RunUsage():
             return 0.0
-        return request_cost(
+        return summed_cost(
             model,
             usage.input_tokens,
             usage.output_tokens,

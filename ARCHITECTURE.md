@@ -23,7 +23,7 @@ flowchart LR
 
 ```
 pyproject.toml   uv project, ruff and pytest config
-Makefile         run, test, lint, format; check-claude (opt-in real Claude Code sessions)
+Makefile         run, test, lint, format; check-claude, check-codex (opt-in real CLI sessions)
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
   app.py         create_app(config): FastAPI app with /healthz and the human UI; its lifespan
@@ -47,7 +47,9 @@ src/etal/
     base.py        Harness interface, the events SessionStarted/Usage/Result, Parser
     session.py     Session (runs one harness command, logs and parses its output), SessionOutcome
     claude.py      ClaudeHarness: the Claude Code CLI (`claude -p`, stream-json) and its parser
-    pricing.py     list prices per model, request_cost(); a fallback price for unknown models
+    codex.py       CodexHarness: the Codex CLI (`codex exec --json`) and its parser
+    pricing.py     list prices per model, request_cost(), summed_cost(); a fallback price for
+                   unknown models
     fake.py        FakeHarness: runs fake_agent.py; the model name is its behaviour
     fake_agent.py  scripted agent and scripted duplicate checker without an LLM
   orchestrator/
@@ -89,7 +91,8 @@ src/etal/
       assignments.css, assignments.js   the Assignments page's own styles and behaviour
       settings.css, settings.js the Settings page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
-tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams
+tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams,
+                 fixtures/codex/constructed/ Codex streams written by hand from its documentation
 checks/          opt-in checks against the real CLIs, not part of `make test`
 ```
 
@@ -347,7 +350,7 @@ classDiagram
         router: the agent API
         pool: GpuPool
         checker: SessionChecker
-        harnesses: fake, claude
+        harnesses: fake, claude, codex
         active_agent_ids
         pause_reason
         settings()
@@ -543,7 +546,24 @@ The parser (one per run) reads the JSON lines:
 
 The run's `Usage` = what the result lines reported + what was streamed since the last result line. An interrupted run has no result line, so its usage stays the streamed estimate.
 
-`pricing.PRICES` maps model ids (snapshot and `[1m]` suffixes ignored) to input, output, cache read and 5-minute / 1-hour cache write prices, with a long-prompt tier where a model has one. An unknown model is priced at the most expensive rates and logged as a warning once.
+### Codex adapter
+
+`CodexHarness` runs `codex exec --model <model> --json --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -- <prompt>`, and `codex exec ... resume <thread id> -- <message>` for a resume. Threads live under `$CODEX_HOME/sessions` (default `$HOME/.codex`) next to the login's `auth.json`; `CODEX_API_KEY` in the sandbox env takes precedence. Written from the CLI's source and docs, unverified until `make check-codex` has run (see the module docstring).
+
+- `thread.started` carries the thread id, on a resume too.
+- `turn.completed` is the only line with usage, so a run's usage (and cost limit) is known only when it ends; the deadline still interrupts it. Its `input_tokens` include cached input and cache writes.
+- `turn.failed` gives the `Result` error. An interrupted run writes neither line.
+- A resumed thread's first `turn.completed` also counts the thread's earlier usage. The harness remembers per thread what it has reported and subtracts it, so the usage of an interrupted run is logged with its resume.
+
+```mermaid
+flowchart LR
+    start["start run<br/>reports A"] -->|"resume"| resumed["resume run<br/>CLI reports A + B<br/>logged: B"]
+    interrupted["start run, interrupted<br/>reports nothing"] -->|"resume"| resumed2["resume run<br/>CLI reports A + B<br/>logged: A + B"]
+```
+
+The stream has no model name and no cost, so the orchestrator prices the totals by the agent's model with `summed_cost` (normal rates, since a total spans many requests and the long-prompt tier is per request).
+
+`pricing.PRICES` maps model ids (snapshot and `[1m]` suffixes ignored) to input, output, cache read and short / long-lived cache write prices, with a long-prompt tier where a model has one. An unknown model is priced at the most expensive rates and logged as a warning once.
 
 ## Human UI
 
