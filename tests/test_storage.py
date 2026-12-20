@@ -10,7 +10,6 @@ from etal.storage import (
     Citation,
     CitationType,
     DeliveryReason,
-    OutdatedDataDir,
     SpecialType,
     Storage,
     Usage,
@@ -309,22 +308,3 @@ def test_reopening_keeps_the_data(tmp_path):
         assert reopened.report_dir(report.id).is_dir()
         with pytest.raises(sqlite3.IntegrityError):
             reopened.record_delivery("nosuch", report.id, DeliveryReason.INITIAL)
-
-
-def test_a_data_directory_of_another_version_is_refused(tmp_path):
-    data_dir = tmp_path / "data"
-    Storage(data_dir).close()
-    Storage(data_dir).close()  # the stamp of this version
-    with Storage(data_dir) as storage:
-        storage.db.execute("PRAGMA user_version = 1")
-    with pytest.raises(OutdatedDataDir, match="new DATA_DIR"):
-        Storage(data_dir)
-
-
-def test_an_unstamped_database_with_tables_is_refused(tmp_path):
-    data_dir = tmp_path / "data"
-    data_dir.mkdir()
-    with sqlite3.connect(data_dir / "etal.db") as db:
-        db.execute("CREATE TABLE agents (id TEXT PRIMARY KEY, assignment_id INTEGER)")
-    with pytest.raises(OutdatedDataDir, match=str(data_dir)):
-        Storage(data_dir)

@@ -35,12 +35,13 @@ src/etal/
                  owns the storage, the sandbox backend and the orchestrator
   backend.py     sandbox_backend(config, storage): what the orchestrator needs for the chosen
                  backend; for Docker also the containers' agent API listener and the proxy
-  __main__.py    detects the GPUs, refuses an outdated data directory, runs the app with uvicorn
-                 on 127.0.0.1
+  __main__.py    detects the GPUs, upgrades the data directory (or refuses it), runs the app with
+                 uvicorn on 127.0.0.1
   settings.py    Settings (immutable, validated swarm settings) and their revisions in storage
   storage/       persistence behind one client; re-exports Storage and the row types
-    client.py              Storage: opens the connection, checks the schema stamp, creates the
-                           schema, composes the areas; schema_version(), OutdatedDataDir
+    client.py              Storage: opens the connection, checks the version, creates the
+                           schema, composes the areas
+    migrations.py          VERSION, STEPS, upgrade(), Upgrade (what a step gets), DataDirError
     base.py                StoreBase (connection + data dir shared by the areas), utc_now()
     agents.py              AgentsStore: agents table, agent folders; SpecialType, AgentStatus
     reports.py             ReportsStore: reports + citations tables, reports/ folders;
@@ -132,7 +133,9 @@ src/etal/
 tests/           pytest suite; conftest.py has the fake swarm fixtures and QuickServer;
                  fixtures/claude/ holds recorded (scrubbed) Claude Code streams,
                  fixtures/codex/constructed/ Codex streams written by hand from its documentation;
-                 fake_docker.py stands in for the docker CLI
+                 fake_docker.py stands in for the docker CLI;
+                 schemas/v<N>.json records each data directory version (tables, settings fields,
+                 sample rows), written by schema_record.py (`make schema`)
 checks/          opt-in checks against the real CLIs, not part of `make test`
 ```
 
@@ -140,9 +143,7 @@ checks/          opt-in checks against the real CLIs, not part of `make test`
 
 `Storage(data_dir)` is the only way to the persisted state. It holds one SQLite connection (WAL, foreign keys on, plain SQL) and the folder tree below. Its calls are short, synchronous and commit before returning; they are made from the event loop thread.
 
-Each area module owns its `SCHEMA` (`CREATE TABLE IF NOT EXISTS`, run on every open), its row dataclasses and a mixin class with its queries. `Storage` inherits all the mixins, so the client has one flat method namespace and a new query is added in its area's module only.
-
-There are no migrations. The database's `user_version` holds `schema_version()`, a hash of every area's `SCHEMA` (whitespace normalised) and of the settings documents' keys (`settings.DOCUMENT_KEYS`), so any change to them changes the stamp without a manual bump. Opening a database with tables and another stamp raises `OutdatedDataDir`, whose message names the directory and says to start with a new `DATA_DIR` or move it away; `__main__` opens the data directory once before serving, so the server exits with that message alone.
+Each area module owns its `SCHEMA` (`CREATE TABLE` statements, run when a new database is created), its row dataclasses and a mixin class with its queries. `Storage` inherits all the mixins, so the client has one flat method namespace and a new query is added in its area's module only.
 
 ```mermaid
 classDiagram
@@ -167,6 +168,27 @@ classDiagram
 ```
 
 Rows are returned as frozen dataclasses; timestamps are ISO 8601 UTC text; closed value sets (`AgentStatus`, `SpecialType`, `CitationType`, `DeliveryReason`, `Verdict`) are `StrEnum`s stored as their text. Agent and report types are plain text.
+
+### Versions and migrations
+
+`PRAGMA application_id` marks the database as et al.'s, and `PRAGMA user_version` holds its version. `migrations.VERSION` is one more than the number of `STEPS`; `STEPS[i]` turns version i + 1 into i + 2, as SQL or as a function given an `Upgrade` (the transaction, `rewrite_settings()` for the stored settings documents, `move()`/`write()`/`remove()` for files, undone on failure). `__main__` calls `upgrade(data_dir, check=settings.document_problems)` before anything else opens the data directory; `Storage` then opens only a database of `VERSION` (or creates a new one at it) and raises `DataDirError` otherwise.
+
+```mermaid
+flowchart TD
+    start["upgrade(data_dir)"] --> kind{"database"}
+    kind -->|none or empty| fresh["Storage creates it at VERSION"]
+    kind -->|no et al. mark| predates["refused: predates versions"]
+    kind -->|version > VERSION| newer["refused: newer et al."]
+    kind -->|version = VERSION| check{"every settings document reads?"}
+    check -->|no| refused["refused: needs a step"]
+    kind -->|version < VERSION| backup["copy the database to etal-v&lt;version&gt;-&lt;time&gt;.db<br/>(SQLite backup API, WAL included)"]
+    backup --> steps["BEGIN IMMEDIATE; the steps after the version, in order"]
+    steps --> final["foreign_key_check; every settings document reads; user_version = VERSION; COMMIT"]
+    steps -->|a step raises| undo["ROLLBACK, undo file changes, delete the copy;<br/>refused, naming the directory, versions and step"]
+    final -->|fails| undo
+```
+
+`tests/schemas/v<N>.json` records each version's tables, the settings fields with their types and sample rows made by that version's client. `test_migrations.py` fails when the current tables or settings fields differ from the record of `VERSION`, and upgrades the sample of every recorded version, comparing the result with a new database (columns, keys, indexes) and reading it through `Storage` and `Settings.from_dict`. Stored settings documents read tolerantly (a missing key gets its default, an unknown one is ignored), so a setting added with a default needs no step.
 
 ### Types
 

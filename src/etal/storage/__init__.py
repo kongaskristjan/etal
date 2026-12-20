@@ -8,8 +8,9 @@ from etal.storage.agents import (
 )
 from etal.storage.assignments import Assignment
 from etal.storage.base import utc_now
-from etal.storage.client import OutdatedDataDir, Storage, schema_version
+from etal.storage.client import Storage
 from etal.storage.deliveries import Delivery, DeliveryReason
+from etal.storage.migrations import DataDirError, upgrade
 from etal.storage.proposals import Proposal, Verdict
 from etal.storage.reports import (
     Citation,
@@ -27,9 +28,9 @@ __all__ = [
     "Assignment",
     "Citation",
     "CitationType",
+    "DataDirError",
     "Delivery",
     "DeliveryReason",
-    "OutdatedDataDir",
     "Proposal",
     "Report",
     "ReportSummary",
@@ -38,6 +39,6 @@ __all__ = [
     "Storage",
     "Usage",
     "Verdict",
-    "schema_version",
+    "upgrade",
     "utc_now",
 ]

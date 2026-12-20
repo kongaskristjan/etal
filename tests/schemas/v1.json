@@ -1,0 +1,169 @@
+{
+ "version": 1,
+ "tables": [
+  [
+   "CREATE TABLE agents (",
+   "    id TEXT PRIMARY KEY,",
+   "    type TEXT NOT NULL,",
+   "    spawned_type TEXT NOT NULL,",
+   "    status TEXT NOT NULL,",
+   "    harness TEXT NOT NULL,",
+   "    model TEXT NOT NULL,",
+   "    settings_revision_id INTEGER REFERENCES settings_revisions(id),",
+   "    human_message TEXT,",
+   "    accepted_direction TEXT,",
+   "    session_id TEXT,",
+   "    api_token TEXT NOT NULL UNIQUE,",
+   "    cost_budget_usd REAL,",
+   "    time_budget_s REAL,",
+   "    created_at TEXT NOT NULL,",
+   "    started_at TEXT,",
+   "    finished_at TEXT,",
+   "    failure_reason TEXT,",
+   "    report_id TEXT REFERENCES reports(id)",
+   ")"
+  ],
+  [
+   "CREATE TABLE assignments (",
+   "    id INTEGER PRIMARY KEY,",
+   "    instruction TEXT NOT NULL,",
+   "    probability REAL NOT NULL,",
+   "    max_agents INTEGER,",
+   "    agent_type TEXT,",
+   "    report_ids TEXT NOT NULL DEFAULT '[]',",
+   "    created_at TEXT NOT NULL,",
+   "    stopped_at TEXT",
+   ")"
+  ],
+  [
+   "CREATE TABLE citations (",
+   "    source_id TEXT NOT NULL REFERENCES reports(id),",
+   "    target_id TEXT NOT NULL REFERENCES reports(id),",
+   "    type TEXT NOT NULL,",
+   "    PRIMARY KEY (source_id, target_id, type)",
+   ")"
+  ],
+  [
+   "CREATE TABLE deliveries (",
+   "    agent_id TEXT NOT NULL REFERENCES agents(id),",
+   "    report_id TEXT NOT NULL REFERENCES reports(id),",
+   "    reason TEXT NOT NULL,",
+   "    delivered_at TEXT NOT NULL,",
+   "    PRIMARY KEY (agent_id, report_id)",
+   ")"
+  ],
+  [
+   "CREATE TABLE proposals (",
+   "    agent_id TEXT NOT NULL REFERENCES agents(id),",
+   "    rank INTEGER NOT NULL,",
+   "    direction TEXT NOT NULL,",
+   "    verdict TEXT,",
+   "    checker_note TEXT,",
+   "    closest_report_ids TEXT NOT NULL DEFAULT '[]',",
+   "    created_at TEXT NOT NULL,",
+   "    PRIMARY KEY (agent_id, rank)",
+   ")"
+  ],
+  [
+   "CREATE TABLE received_assignments (",
+   "    agent_id TEXT NOT NULL REFERENCES agents(id),",
+   "    assignment_id INTEGER NOT NULL REFERENCES assignments(id),",
+   "    PRIMARY KEY (agent_id, assignment_id)",
+   ")"
+  ],
+  [
+   "CREATE TABLE reports (",
+   "    id TEXT PRIMARY KEY,",
+   "    agent_id TEXT REFERENCES agents(id),",
+   "    type TEXT NOT NULL,",
+   "    title TEXT NOT NULL,",
+   "    abstract TEXT NOT NULL,",
+   "    created_at TEXT NOT NULL,",
+   "    boost REAL NOT NULL DEFAULT 1.0,",
+   "    give_to_all INTEGER NOT NULL DEFAULT 0",
+   ")"
+  ],
+  [
+   "CREATE TABLE settings_revisions (",
+   "    id INTEGER PRIMARY KEY,",
+   "    created_at TEXT NOT NULL,",
+   "    document TEXT NOT NULL",
+   ")"
+  ],
+  [
+   "CREATE TABLE usage_log (",
+   "    id INTEGER PRIMARY KEY,",
+   "    agent_id TEXT NOT NULL REFERENCES agents(id),",
+   "    created_at TEXT NOT NULL,",
+   "    input_tokens INTEGER NOT NULL,",
+   "    output_tokens INTEGER NOT NULL,",
+   "    cache_read_tokens INTEGER NOT NULL,",
+   "    cache_write_tokens INTEGER NOT NULL,",
+   "    cost_usd REAL NOT NULL,",
+   "    gpu_mb_seconds REAL NOT NULL",
+   ")"
+  ],
+  [
+   "CREATE INDEX citations_target ON citations(target_id)"
+  ],
+  [
+   "CREATE INDEX deliveries_report ON deliveries(report_id)"
+  ],
+  [
+   "CREATE INDEX usage_log_agent ON usage_log(agent_id)"
+  ]
+ ],
+ "settings": {
+  "Settings.running": "bool",
+  "Settings.goal": "str",
+  "Settings.agent_instructions": "str",
+  "Settings.agent_types": "tuple[AgentType, ...]",
+  "Settings.fallback_type": "str",
+  "Settings.concurrency": "int",
+  "Settings.new_report_boost": "float",
+  "Settings.new_report_count": "int",
+  "Settings.cost_budget_usd": "float | None",
+  "Settings.time_budget_s": "float | None",
+  "Settings.grace_cost_usd": "float",
+  "Settings.grace_time_s": "float",
+  "Settings.spend_cap_usd": "float | None",
+  "Settings.pause_after_failures": "int",
+  "Settings.several_assignments": "bool",
+  "Settings.gpu_limit_mb": "int",
+  "Settings.fake_gpu_mb": "int",
+  "Settings.max_report_mb": "int",
+  "Settings.delete_workspaces": "bool",
+  "Settings.network_allowlist": "tuple[str, ...]",
+  "Settings.models": "tuple[ModelChoice, ...]",
+  "Settings.billing": "Billing",
+  "Settings.checker_model": "ModelRef",
+  "Settings.checker_prompt": "str",
+  "Settings.checker_time_s": "float",
+  "Settings.overview_model": "ModelRef",
+  "Settings.overview_prompt": "str",
+  "AgentType.name": "str",
+  "AgentType.instruction": "str",
+  "AgentType.weight": "float",
+  "AgentType.reports": "int",
+  "AgentType.min_reports": "int",
+  "ModelRef.harness": "str",
+  "ModelRef.model": "str",
+  "ModelChoice.harness": "str",
+  "ModelChoice.model": "str",
+  "ModelChoice.weight": "float"
+ },
+ "sample": [
+  "INSERT INTO \"agents\" VALUES('1f6918','compound','compound','done','fake','mocked',1,NULL,'tune it',NULL,'aQ0ym4by3m2OnaviOnpdXZpkdxUY7E28RcTq5i_9iVI',1.0,60.0,'2026-12-20T13:35:54.432850+00:00',NULL,'2026-12-20T13:35:54.433620+00:00',NULL,'compound-1f6918');",
+  "INSERT INTO \"agents\" VALUES('8eb68f','criticize','criticize','queued','fake','mocked',NULL,'check it',NULL,NULL,'k03lsOokYlBnxLd4hKpx14n9-HoJr0tUtikWkObYsFw',1.0,60.0,'2026-12-20T13:35:54.433025+00:00',NULL,NULL,NULL,'criticize-8eb68f');",
+  "INSERT INTO \"assignments\" VALUES(1,'Check the baseline',0.5,3,NULL,'[\"compound-1f6918\"]','2026-12-20T13:35:54.433749+00:00',NULL);",
+  "INSERT INTO \"citations\" VALUES('criticize-8eb68f','compound-1f6918','reproduces');",
+  "INSERT INTO \"deliveries\" VALUES('8eb68f','compound-1f6918','initial','2026-12-20T13:35:54.433712+00:00');",
+  "INSERT INTO \"proposals\" VALUES('8eb68f',1,'repeat it','duplicate','done','[\"compound-1f6918\"]','2026-12-20T13:35:54.433647+00:00');",
+  "INSERT INTO \"proposals\" VALUES('8eb68f',2,'break it','accepted',NULL,'[]','2026-12-20T13:35:54.433647+00:00');",
+  "INSERT INTO \"received_assignments\" VALUES('8eb68f',1);",
+  "INSERT INTO \"reports\" VALUES('compound-1f6918','1f6918','compound','Report of 1f6918','What it found.','2026-12-20T13:35:54.433239+00:00',2.0,0);",
+  "INSERT INTO \"reports\" VALUES('criticize-8eb68f','8eb68f','criticize','Report of 8eb68f','What it found.','2026-12-20T13:35:54.433506+00:00',1.0,0);",
+  "INSERT INTO \"settings_revisions\" VALUES(1,'2026-12-20T13:35:54.432735+00:00','{\"running\": false, \"goal\": \"Find a better optimiser\", \"agent_instructions\": \"Research.\", \"agent_types\": [{\"name\": \"independent\", \"instruction\": \"Uncover and understand patterns or techniques that could be related to the core objective.\", \"weight\": 30, \"reports\": 0, \"min_reports\": 0}, {\"name\": \"compound\", \"instruction\": \"Find patterns and open questions in the available evidence. Run follow-up experiments to explain and improve existing techniques.\", \"weight\": 40, \"reports\": 4, \"min_reports\": 3}, {\"name\": \"criticize\", \"instruction\": \"Test prior claims, assumptions and failure modes. Treat confirmation and refutation as equally useful. May reproduce prior results.\", \"weight\": 30, \"reports\": 4, \"min_reports\": 3}], \"fallback_type\": \"compound\", \"concurrency\": 3, \"new_report_boost\": 2.0, \"new_report_count\": 5, \"cost_budget_usd\": null, \"time_budget_s\": null, \"grace_cost_usd\": 0.5, \"grace_time_s\": 600.0, \"spend_cap_usd\": null, \"pause_after_failures\": 3, \"several_assignments\": false, \"gpu_limit_mb\": 8192, \"fake_gpu_mb\": 16384, \"max_report_mb\": 200, \"delete_workspaces\": true, \"network_allowlist\": [\"anthropic.com\", \"claude.ai\", \"claude.com\", \"openai.com\", \"chatgpt.com\", \"pypi.org\", \"pythonhosted.org\", \"pytorch.org\", \"conda.anaconda.org\", \"repo.anaconda.com\", \"github.com\", \"githubusercontent.com\", \"huggingface.co\", \"hf.co\", \"ossci-datasets.s3.amazonaws.com\", \"www.cs.toronto.edu\", \"zenodo.org\", \"arxiv.org\", \"openreview.net\", \"semanticscholar.org\", \"aclanthology.org\", \"proceedings.mlr.press\", \"proceedings.neurips.cc\", \"papers.nips.cc\", \"jmlr.org\", \"openaccess.thecvf.com\"], \"models\": [{\"harness\": \"fake\", \"model\": \"mocked\", \"weight\": 1.0}], \"billing\": \"subscription\", \"checker_model\": {\"harness\": \"fake\", \"model\": \"checker\"}, \"checker_prompt\": \"Check.\", \"checker_time_s\": 1800.0, \"overview_model\": {\"harness\": \"fake\", \"model\": \"overview\"}, \"overview_prompt\": \"Summarise.\"}');",
+  "INSERT INTO \"usage_log\" VALUES(1,'1f6918','2026-12-20T13:35:54.433729+00:00',100,20,300,40,0.5,8.0);"
+ ]
+}

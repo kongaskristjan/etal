@@ -1,4 +1,4 @@
-.PHONY: run test lint format check-claude check-codex image login-claude login-codex \
+.PHONY: run test lint format schema check-claude check-codex image login-claude login-codex \
 	agent-shell
 
 DATA_DIR ?= data
@@ -26,6 +26,10 @@ lint:
 format:
 	uv run ruff check --fix
 	uv run ruff format
+
+# Record the tables and settings of the current data directory version (src/etal/storage/migrations.py).
+schema:
+	uv run python tests/schema_record.py
 
 # Real Claude Code sessions (costs a few cents); not part of `make test`.
 check-claude:

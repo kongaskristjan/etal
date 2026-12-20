@@ -2,7 +2,8 @@
 
 Every saved change is a new revision in storage. The orchestrator reads `current_settings`
 on each decision, so a change takes effect without a restart. Stored documents are read
-tolerantly: unknown keys are ignored and missing keys get their defaults.
+tolerantly: unknown keys are ignored and missing keys get their defaults. Every stored document
+must read: `document_problems` is checked on all of them at startup.
 """
 
 import math
@@ -489,8 +490,10 @@ class Settings:
     def from_dict(cls, data: Mapping[str, Any]) -> "Settings":
         """Parse a stored or submitted document; numbers may be given as numeric text.
 
-        Unknown keys are ignored and missing ones get their defaults. Raises
-        `SettingsError` with the problems of all fields at once.
+        Missing keys get their defaults, so a setting added with a default needs no migration
+        step. Unknown keys are ignored: the recorded schema test makes sure a removed or renamed
+        setting comes with a step that rewrites the stored documents (`storage.migrations`).
+        Raises `SettingsError` with the problems of all fields at once.
         """
         problems: list[str] = []
         values = {}
@@ -510,11 +513,13 @@ class Settings:
         return settings
 
 
-DOCUMENT_KEYS = tuple(
-    f"{kind.__name__}.{f.name}" for kind in (Settings, AgentType, ModelChoice) for f in fields(kind)
-)
-"""The keys of a stored settings document and of its records: part of the data directory's
-`schema_version`."""
+def document_problems(document: Any) -> list[str]:
+    """Why a stored settings document does not read; none if it does."""
+    try:
+        Settings.from_dict(document)
+    except SettingsError as error:
+        return error.problems
+    return []
 
 
 def current_settings(storage: Storage) -> tuple[Settings, int | None]:
