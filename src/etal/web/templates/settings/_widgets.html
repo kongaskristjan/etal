@@ -16,6 +16,11 @@
 <label class="switch"><input type="checkbox" id="input-{{ field.name }}" name="{{ field.name }}" value="on"{% if values[field.name] == "on" %} checked{% endif %} aria-describedby="hint-{{ field.name }}"></label>
 {% endmacro %}
 
+{% macro api_keys_switch(field, values, options) %}
+{{ switch(field, values, options) }}
+<span class="dim">{% if options.api_keys_set %}Set on the server: {{ options.api_keys_set | join(", ") }}{% else %}No API key is set on the server.{% endif %}</span>
+{% endmacro %}
+
 {% macro text(field, values, options) %}
 <textarea id="input-{{ field.name }}" name="{{ field.name }}" rows="{{ field.rows }}" aria-describedby="hint-{{ field.name }}">{{ values[field.name] }}</textarea>
 {% endmacro %}

@@ -22,9 +22,10 @@ Environment variables:
 - `DATA_DIR` - where the swarm's database, reports and agent workspaces live (default `./data`). One data directory per swarm.
 - `SANDBOX` - where agents run: `subprocess` (default; plain local processes without isolation, for development) or `docker` (see [Running real agents on a GPU node](#running-real-agents-on-a-gpu-node)).
 - `DOCKER_IMAGE` - the image of the Docker sandboxes (default `etal-agent`, built by `make image`).
-- `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_API_KEY` - if set, passed to the agents of that CLI, which then use them instead of a login.
+- `CLAUDE_CODE_OAUTH_TOKEN` - a subscription token of Claude Code (from `claude setup-token`); if set, passed to the Claude agents, which then use it instead of a login.
+- `ANTHROPIC_API_KEY`, `CODEX_API_KEY` - API keys, passed to the agents of that CLI only when **Pass API keys to agents** is on in the settings. Agents with a key are billed per token at API prices instead of using the subscription.
 
-With the subprocess sandbox, real agents use the CLI logins of your own account (or the keys above). Claude Code is started with `--safe-mode`, so your personal `CLAUDE.md`, skills, hooks, plugins and MCP servers do not reach the agents.
+With the subprocess sandbox, real agents use the CLI logins of your own account (or the token or keys above). Claude Code is started with `--safe-mode`, so your personal `CLAUDE.md`, skills, hooks, plugins and MCP servers do not reach the agents.
 
 ## The interface
 
@@ -88,8 +89,8 @@ SANDBOX=docker make run
 ```
 
 - **Logins** are stored in `DATA_DIR/home`, which is the home directory of every container. Nothing of your own home is mounted.
-- **Keys instead of logins:** start with `ANTHROPIC_API_KEY`, `CODEX_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` (a one-year subscription token printed by `claude setup-token`) in the environment. A key wins over a login, so unset it to use the login.
-- **Codex with a login:** OpenAI advises against sharing one login between concurrent jobs, because a token refresh by one can invalidate the others'. It refreshes about every 8 days; log in again before a long run, or use `CODEX_API_KEY`.
+- **Keys instead of logins:** start with `CLAUDE_CODE_OAUTH_TOKEN` (a one-year subscription token printed by `claude setup-token`) in the environment, or with `ANTHROPIC_API_KEY` or `CODEX_API_KEY` and **Pass API keys to agents** turned on in the settings (billed at API prices). A passed key or token wins over a login.
+- **Codex with a login:** OpenAI advises against sharing one login between concurrent jobs, because a token refresh by one can invalidate the others'. It refreshes about every 8 days; log in again before a long run, or use `CODEX_API_KEY` with **Pass API keys to agents** on.
 - The server log shows `Docker sandboxes: agent API on http://<gateway>:<port>, proxy on ...` and, with GPUs, the GPU pool holds their real memory instead of the fake GPU.
 
 ### Checklist, cheapest first

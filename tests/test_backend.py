@@ -44,13 +44,18 @@ async def test_subprocess_backend_uses_localhost_and_no_docker(tmp_path, fake_do
     assert fake_docker.calls() == []
 
 
-def test_credentials_of_a_harness_come_from_the_orchestrators_environment(monkeypatch):
+def test_api_keys_are_passed_only_when_enabled_and_subscription_tokens_always(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant")
     monkeypatch.setenv("CODEX_API_KEY", "sk-codex")
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
-    assert credentials_env("claude") == {"ANTHROPIC_API_KEY": "sk-ant"}
-    assert credentials_env("codex") == {"CODEX_API_KEY": "sk-codex"}
-    assert credentials_env("fake") == {}
+    assert credentials_env("claude", pass_api_keys=False) == {}
+    assert credentials_env("codex", pass_api_keys=False) == {}
+    assert credentials_env("claude", pass_api_keys=True) == {"ANTHROPIC_API_KEY": "sk-ant"}
+    assert credentials_env("codex", pass_api_keys=True) == {"CODEX_API_KEY": "sk-codex"}
+    assert credentials_env("fake", pass_api_keys=True) == {}
+
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-oat")
+    assert credentials_env("claude", pass_api_keys=False) == {"CLAUDE_CODE_OAUTH_TOKEN": "sk-oat"}
 
 
 def test_denied_hosts_are_logged_per_agent(tmp_path):

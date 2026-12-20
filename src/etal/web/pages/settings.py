@@ -8,6 +8,7 @@ from itertools import zip_longest
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from etal.harness.credentials import api_keys_set
 from etal.harness.pricing import PRICES
 from etal.settings import REGULAR_TYPES, Settings, SettingsError, current_settings
 from etal.storage import SettingsRevision, Storage
@@ -88,6 +89,7 @@ def _form_page(
             "types": REGULAR_TYPES,
             "harnesses": tuple(request.app.state.orchestrator.harnesses),
             "model_names": MODEL_NAMES,
+            "api_keys_set": api_keys_set(),
         },
     }
     response = render(request, "settings/form.html", context)

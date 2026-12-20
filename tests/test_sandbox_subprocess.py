@@ -38,7 +38,8 @@ def runs(pid: int) -> bool:
 async def test_commands_get_the_workspace_and_a_small_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", "/home/someone")
     monkeypatch.setenv("LANG", "C.UTF-8")
-    monkeypatch.setenv("ORCHESTRATOR_SECRET", "secret")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant")
+    monkeypatch.setenv("CODEX_API_KEY", "sk-codex")
     workspace, tools = tmp_path / "workspace", tmp_path / "tools"
     tools.mkdir()
     (tools / "where-am-i").write_text("#!/bin/sh\npwd\n")

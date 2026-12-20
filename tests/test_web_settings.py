@@ -106,6 +106,18 @@ def test_a_switch_is_off_when_its_checkbox_is_not_posted(client):
     assert 'name="delete_workspaces" value="on" aria' in client.get("/settings").text
 
 
+def test_api_key_switch_names_the_keys_set_on_the_server(client, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("CODEX_API_KEY", raising=False)
+    page = client.get("/settings").text
+    assert 'name="pass_api_keys" value="on" aria' in page
+    assert "No API key is set on the server." in page
+
+    monkeypatch.setenv("CODEX_API_KEY", "sk-secret")
+    page = client.get("/settings").text
+    assert "Set on the server: CODEX_API_KEY<" in page and "sk-secret" not in page
+
+
 def test_problems_are_shown_with_the_entered_values(client):
     response = save(client, goal=GOAL, concurrency="0", **{"models.0.model": " "})
     assert response.status_code == 422

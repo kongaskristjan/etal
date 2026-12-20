@@ -384,7 +384,7 @@ class Orchestrator:
         log_hint = "the end of its session log shows what happened."
         env = {
             **self._sandbox_env,
-            **credentials_env(agent.harness),
+            **credentials_env(agent.harness, settings.pass_api_keys),
             "ETAL_URL": self._base_url,
             "ETAL_TOKEN": agent.api_token,
             "PYTHONPATH": self._kit_path,

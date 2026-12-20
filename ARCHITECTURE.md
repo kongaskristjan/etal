@@ -64,7 +64,8 @@ src/etal/
     claude_transcript.py, codex_transcript.py   their output lines as transcript entries
     pricing.py     list prices per model, request_cost(), summed_cost(); a fallback price for
                    unknown models
-    credentials.py credentials_env(harness): the key variables passed into its sandboxes
+    credentials.py credentials_env(harness, pass_api_keys): the subscription token and API key
+                   variables passed into its sandboxes; api_keys_set() for the Settings page
     fake.py        FakeHarness: runs fake_agent.py; the model name is its behaviour
     fake_agent.py  scripted agent, duplicate checker and overview agent without an LLM
   orchestrator/
@@ -703,7 +704,7 @@ The LLM provider's server-side tools (eg. web search) do not pass the proxy.
 
 ### Credentials
 
-- **Keys.** `credentials_env(harness)` picks the harness's variables out of the orchestrator's environment (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`; `CODEX_API_KEY`), and they go into the sandboxes of that harness's agents and checks, with either backend. The CLIs prefer them to a login.
+- **Tokens and keys.** `credentials_env(harness, pass_api_keys)` picks the harness's variables out of the orchestrator's environment, and they go into the sandboxes of that harness's agents and checks, with either backend. The CLIs prefer them to a login. A subscription token (`CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token`) is always passed; an API key (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`), billed per token, only while the `pass_api_keys` setting is on.
 - **Logins, subprocess backend.** The sandbox passes `HOME`, so the CLIs use the logins of the user running the orchestrator.
 - **Logins, Docker backend.** `DATA_DIR/home` is the home of every container; `make login-claude` and `make login-codex` run the CLIs' interactive logins in the image on that directory. It holds the logins (`.claude/.credentials.json`, `.codex/auth.json`) and the sessions, so a resume finds its session and a refreshed token reaches every container. Claude Code coordinates token renewal between parallel sessions of one saved login; Codex's documentation advises against sharing one `auth.json` between concurrent jobs, so a key is the safer choice for it.
 - The home is shared and writable, so it also carries the package and dataset caches from one agent to the next.

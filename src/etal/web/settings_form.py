@@ -112,6 +112,12 @@ class Switch(Field):
         return [Leaf(self.label, "on" if value else "off")]
 
 
+class ApiKeysSwitch(Switch):
+    """A switch that also names the API key variables set in the server's environment."""
+
+    widget = "api_keys_switch"
+
+
 class PerType(Field):
     """A value for each regular agent type."""
 
@@ -313,6 +319,13 @@ GROUPS = (
                 "overview_model",
                 "Writes the overview of all reports when you ask for one on the Reports page. "
                 "It has the budgets of any agent.",
+            ),
+            ApiKeysSwitch(
+                "pass_api_keys",
+                "Passes ANTHROPIC_API_KEY and CODEX_API_KEY from the server's environment to "
+                "agents, the duplicate checker and the overview agent. With a key they are billed "
+                "per token at API prices instead of using the subscription login. "
+                "CLAUDE_CODE_OAUTH_TOKEN, a subscription token, is always passed.",
             ),
         ),
     ),

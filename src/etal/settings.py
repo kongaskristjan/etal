@@ -244,6 +244,7 @@ LABELS = {
     "delete_workspaces": "Delete the workspaces of ended agents",
     "network_allowlist": "Network allowlist",
     "models": "Models",
+    "pass_api_keys": "Pass API keys to agents",
     "checker_model": "Duplicate checker model",
     "checker_prompt": "Duplicate checker prompt",
     "checker_time_s": "Duplicate check time limit (s)",
@@ -327,6 +328,7 @@ class Settings:
     delete_workspaces: bool = True
     network_allowlist: tuple[str, ...] = DEFAULT_NETWORK_ALLOWLIST
     models: tuple[ModelChoice, ...] = (ModelChoice("fake", "ok"),)
+    pass_api_keys: bool = False
     checker_model: ModelRef = ModelRef("fake", "checker")
     checker_prompt: str = DEFAULT_CHECKER_PROMPT
     checker_time_s: float = 600.0

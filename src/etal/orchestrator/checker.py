@@ -211,7 +211,7 @@ class SessionChecker:
         command = harness.start_command(prompt, ref.model)
         sandbox = self._new_sandbox()
         try:
-            env = {**self._sandbox_env, **credentials_env(ref.harness)}
+            env = {**self._sandbox_env, **credentials_env(ref.harness, settings.pass_api_keys)}
             await sandbox.start(workspace, env, settings.checker_time_s + SANDBOX_MARGIN_S)
             for last_try in (False, True):
                 end = await run_session(
