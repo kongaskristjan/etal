@@ -250,20 +250,34 @@ def test_report_files_are_served_sandboxed_and_only_from_the_report(swarm, tmp_p
 def test_boost_is_stored_and_guarded(swarm):
     url = f"/reports/{swarm.warmup}/boost"
     storage = swarm.app.state.storage
-    response = swarm.post(url, data={"boost": "4.0", "compact": "1"})
+    response = swarm.post(url, data={"boost": "1000", "compact": "1"})
     assert response.status_code == 200
-    assert storage.get_report(swarm.warmup).boost == 4.0
-    assert '<option value="4.0" selected>4x</option>' in response.text
-    assert '<option value="4.0" selected>4x</option>' in swarm.get("/reports").text
-    assert 'value="0.25" checked' in swarm.post(url, data={"boost": "0.25"}).text
-    assert "Downgraded" in swarm.get(f"/reports/{swarm.warmup}").text
+    assert storage.get_report(swarm.warmup).boost == 1000
+    assert 'class="boost boost-up compact"' in response.text
+    assert 'value="1000"' in response.text and '"step": "0"' in response.text
+    assert 'value="1000"' in swarm.get("/reports").text
 
-    assert swarm.post(url, data={"boost": "100"}).status_code == 422
-    assert swarm.post(url, data={}).status_code == 422
+    cycle = {
+        "0.1": ("down", "0.25"),
+        "0.25": ("down", "1"),
+        "1": ("neutral", "4"),
+        "-0": ("off", "0.25"),
+    }
+    for typed, (state, step) in cycle.items():
+        html = swarm.post(url, data={"boost": typed}).text
+        assert f'class="boost boost-{state}"' in html and f'"step": "{step}"' in html, typed
+    assert "Hidden" in swarm.get(f"/reports/{swarm.warmup}").text
+    swarm.post(url, data={"boost": "7.5", "step": "4"})
+    assert storage.get_report(swarm.warmup).boost == 4.0
+
+    for bad in ("-1", "abc", "", "nan", "inf"):
+        response = swarm.post(url, data={"boost": bad})
+        assert response.status_code == 422 and "Enter 0 or more. Kept 4x." in response.text, bad
+        assert 'value="4" aria-invalid="true"' in response.text
     assert swarm.post("/reports/independent-000000/boost", data={"boost": "2"}).status_code == 404
     for headers in ({"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}):
         assert swarm.post(url, data={"boost": "2"}, headers=headers).status_code == 403
-    assert storage.get_report(swarm.warmup).boost == 0.25
+    assert storage.get_report(swarm.warmup).boost == 4.0
 
 
 def test_seed_is_added_from_a_folder_once_its_problems_are_fixed(swarm, tmp_path):

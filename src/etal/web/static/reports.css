@@ -42,13 +42,26 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 /* Boost control */
 
 .boost { margin: 0; }
-.boost.compact select { width: 5.2rem; height: 1.6rem; padding: 0 0.15rem; border-color: transparent; background: transparent; color: var(--muted); cursor: pointer; }
-.report-row:hover .boost.compact select, .boost.compact select:focus { border-color: var(--border); background: var(--surface); }
-.boost-up.compact select { color: var(--good); font-weight: 600; }
-.boost-down.compact select { color: var(--warn); font-weight: 600; }
+.boost-controls { display: inline-flex; align-items: center; gap: 0.2rem; }
+.boost-icon { display: inline-grid; place-items: center; width: 2rem; padding: 0; }
+.boost-icon svg { width: 1.05rem; height: 1.05rem; }
+.boost input[type="number"] { width: 6rem; font-variant-numeric: tabular-nums; }
+.boost input[aria-invalid="true"] { border-color: var(--bad); }
+.boost .problem { margin: 0.3rem 0 0; color: var(--bad); font-size: 0.88rem; }
 
+.boost-off .boost-icon { color: var(--bad); }
+.boost-down .boost-icon { color: color-mix(in srgb, var(--warn), #e8a800 50%); }
+.boost-neutral .boost-icon { color: var(--muted); }
+.boost-up .boost-icon { color: var(--good); }
+.boost-off .hint { color: var(--bad); }
 .boost-up .hint { color: var(--good); }
 .boost-down .hint { color: var(--warn); }
+
+.boost.compact .boost-icon { width: 1.6rem; height: 1.6rem; border-color: transparent; background: transparent; }
+.boost.compact input[type="number"] { width: 4.6rem; height: 1.6rem; padding: 0 0.3rem; border-color: transparent; background: transparent; }
+.report-row:hover .boost.compact :is(.boost-icon, input), .boost.compact :is(.boost-icon, input):focus { border-color: var(--border); background: var(--surface); }
+.boost.compact input[aria-invalid="true"] { border-color: var(--bad); }
+.boost.compact .problem { max-width: 7rem; font-size: 0.8rem; }
 
 /* Seed switch */
 

@@ -440,7 +440,7 @@ The spawner looks at the current settings on every tick (1 s), when an agent end
 
 - **Type:** the oldest assignment with agents left decides it (and adds its message and selected reports); otherwise it is drawn from `type_probabilities`, leaving out Compound and Criticize until `min_reports_for_prior_types` research reports exist.
 - **Model:** drawn by weight from the `models` whose harness is known.
-- **Reports:** from the research reports. First every seed with `give_to_all` (reason `seed`), for every type; then the assignment's selected reports (reason `assignment`); then for Compound and Criticize agents a fill up to `subset_size`, the selected ones counted (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`) among the other reports, where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A boost of 0 hides a report. A seed without `give_to_all` is sampled like any report.
+- **Reports:** from the research reports. First every seed with `give_to_all` (reason `seed`), for every type; then the assignment's selected reports (reason `assignment`); then for Compound and Criticize agents a fill up to `subset_size`, the selected ones counted (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`) among the other reports, where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A report with `w` = 0 is never sampled, and when fewer reports have `w` > 0 than the fill asks for, the agent gets fewer; seeds, assignments, the checker's closest reports and fetched citations still deliver it. A seed without `give_to_all` is sampled like any report.
 
 **Failures in a row.** When `pause_after_failures` agents in a row end `failed`, with no agent `done` in between, the orchestrator pauses the swarm itself: it saves a settings revision with `running` off, like the human's pause, and sets `pause_reason` ("Paused after 3 failed agents in a row. Last failure: ..."), which the spawner clears once it sees the swarm `running` again. This stops a swarm whose agents all fail at once (harness not installed or logged in, usage limit reached) from spawning forever. Agents stopped on purpose, by cancelling their task (shutdown), are not counted.
 
@@ -823,7 +823,7 @@ flowchart LR
 | `GET /reports/{id}` | The report: metadata, abstract, rendered body, relationship lists, files, boost. |
 | `GET /reports/{id}/files/{path}` | A file inside the UI: text shown, images and HTML figures embedded. |
 | `GET /reports/{id}/raw/{path}` | The file itself, for images, frames and downloads. |
-| `POST /reports/{id}/boost` | Stores one of the boost steps (0.25x to 4x), returns the control. |
+| `POST /reports/{id}/boost` | Stores a boost of 0 or more (`boost` from the number field, `step` from the icon that cycles 0, 0.25, 1, 4), returns the control; anything else returns it with the problem (422). |
 | `POST /reports/{id}/give-to-all` | Switches whether a seed is given to every agent, returns the visibility controls. |
 | `GET`, `POST /reports/seed` | The form with the path of a folder on this machine; `import_seed`, then a redirect to the new report, or the form again (422) with the problems. |
 | `GET`, `POST /reports/overview` | The form with an optional message and the overviews asked for so far; `Orchestrator.launch_overview`, then a redirect, or the form again (422) with the reason. |

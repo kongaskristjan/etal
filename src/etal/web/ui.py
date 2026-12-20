@@ -120,7 +120,7 @@ def file_size(size: int) -> str:
 
 
 def multiplier(value: float) -> str:
-    return f"{value:g}x"
+    return f"{value:.15g}x"
 
 
 templates.env.filters.update(

@@ -56,6 +56,9 @@ def test_subset_is_sampled_without_replacement_by_boost():
     both = sample(CRITICIZE, reports, subset_size=5)
     assert sorted(report_id for report_id, _ in both) == [reports[0].id, reports[1].id]
     assert sample(INDEPENDENT, reports) == []
+    assert sample(COMPOUND, make_reports(0.0, 0.0), new_report_boost=5.0, new_report_count=1) == []
+    extremes = make_reports(1e-300, 1e300)
+    assert len(sample(COMPOUND, extremes, new_report_boost=1e300, new_report_count=1)) == 2
 
 
 def test_newest_reports_are_boosted():

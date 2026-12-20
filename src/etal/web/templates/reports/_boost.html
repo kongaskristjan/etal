@@ -1,24 +1,36 @@
-{% set steps = (boost_steps | list + [report.boost]) | unique | sort %}
-{% set state = "up" if report.boost > 1 else ("down" if report.boost < 1 else "neutral") %}
-<form class="boost boost-{{ state }}{{ ' compact' if compact }}" method="post" action="/reports/{{ report.id }}/boost"
-      hx-post="/reports/{{ report.id }}/boost" hx-trigger="change" hx-swap="outerHTML">
-  {% if compact %}
-  <input type="hidden" name="compact" value="1">
-  <select name="boost" id="boost-{{ report.id }}" aria-label="Visibility boost" title="How often agents are given this report, relative to others">
-    {% for step in steps %}
-    <option value="{{ step }}"{% if step == report.boost %} selected{% endif %}>{{ step | multiplier }}</option>
-    {% endfor %}
-  </select>
-  {% else %}
-  <div class="segments" role="radiogroup" aria-label="Visibility boost">
-    {% for step in steps %}
-    <label><input type="radio" name="boost" id="boost-{{ report.id }}-{{ loop.index }}" value="{{ step }}"{% if step == report.boost %} checked{% endif %}><span>{{ step | multiplier }}</span></label>
-    {% endfor %}
-  </div>
+{# The human boost: a free number from 0 up, and an icon that cycles through the usual steps. #}
+{% set cycle = [0, 0.25, 1, 4] %}
+{% set b = report.boost %}
+{% set state = "off" if b == 0 else ("down" if b < 1 else ("up" if b > 1 else "neutral")) %}
+{% set next = cycle | select(">", b) | first | default(0) %}
+{% set url = "/reports/" ~ report.id ~ "/boost" %}
+<form class="boost boost-{{ state }}{{ ' compact' if compact }}" method="post" action="{{ url }}" novalidate
+      hx-post="{{ url }}" hx-trigger="change, submit" hx-swap="outerHTML" hx-sync="this:replace">
+  {% if compact %}<input type="hidden" name="compact" value="1">{% endif %}
+  <span class="boost-controls">
+    <button type="button" class="boost-icon" hx-post="{{ url }}" hx-vals='{"step": "{{ next }}"}'
+            hx-target="closest form" hx-swap="outerHTML"
+            aria-label="Boost {{ b | multiplier }}, set {{ next | multiplier }}"
+            title="Cycle the boost through 0x, 0.25x, 1x and 4x (next: {{ next | multiplier }})">
+      <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        {%- if state == "off" %}<path d="M4 4l8 8M12 4l-8 8"/>
+        {%- elif state == "down" %}<path d="M8 2.5v11M3.5 9l4.5 4.5 4.5-4.5"/>
+        {%- elif state == "up" %}<path d="M8 13.5v-11M3.5 7l4.5-4.5 4.5 4.5"/>
+        {%- else %}<circle cx="8" cy="8" r="3.2" fill="currentColor" stroke="none"/>{% endif -%}
+      </svg>
+    </button>
+    <input type="number" name="boost" id="boost-{{ report.id }}" min="0" step="any" inputmode="decimal"
+           value="{{ '%.15g' | format(b) }}"{% if problem %} aria-invalid="true"{% endif %}
+           aria-label="Visibility boost"
+           title="Your multiplier on how often agents are given this report: 0 never, 1 normal, any number above">
+  </span>
+  {% if problem %}<p class="problem" role="alert">{{ problem }}</p>{% endif %}
+  {% if not compact %}
   <p class="hint">
-    {% if state == "up" %}Boosted: agents are given this report {{ report.boost | multiplier }} as often.
-    {% elif state == "down" %}Downgraded: agents are given this report {{ report.boost | multiplier }} as often.
-    {% else %}Normal visibility. Raise it to hand this report to more agents, lower it to hide it.{% endif %}
+    {% if state == "up" %}Boosted: agents are given this report {{ b | multiplier }} as often.
+    {% elif state == "down" %}Downgraded: agents are given this report {{ b | multiplier }} as often.
+    {% elif state == "off" %}Hidden: sampling never gives this report to an agent. Assignments still do, and agents may still fetch it through a citation.
+    {% else %}Normal visibility. Raise it to hand this report to more agents, lower it to hand it to fewer, 0 to keep it out of sampling.{% endif %}
   </p>
   {% endif %}
 </form>
