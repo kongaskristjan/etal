@@ -20,6 +20,7 @@ from etal.config import Config
 from etal.harness.credentials import Billing
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, session_log
+from etal.orchestrator.sessions import MODEL_FILE
 from etal.settings import (
     DEFAULT_AGENT_TYPES,
     AgentType,
@@ -219,6 +220,30 @@ SESSIONS_WITHOUT_A_REPORT = {
     "harness error": (FixedHarness("echo result Not logged in; exit 1"), "error: Not logged in"),
     "not installed": (FixedHarness(["/no/such/harness"]), "harness could not be run: [Errno 2]"),
 }
+
+
+async def test_sampled_model_overrides_follow_the_agent_into_a_resume(tmp_path):
+    seen = []
+
+    class Recorder(ScriptHarness):
+        def start_command(self, prompt, ref):
+            seen.append(ref)
+            return ["sh", "-c", "echo session s1; echo result"]
+
+        def resume_command(self, session_id, message, ref):
+            seen.append(ref)
+            return ["sh", "-c", "echo result"]
+
+    selected = ModelChoice(
+        "codex", "gpt-6.2-sol", effort="high", subagent_model="gpt-6-luna", subagent_effort="low"
+    )
+    skipped = dataclasses.replace(selected, effort="low", weight=0)
+    async with serve(tmp_path, harnesses={"codex": Recorder()}) as swarm:
+        [agent] = await run_agents(swarm, models=(skipped, selected), cost_budget_usd=1)
+        assert seen == [selected, selected]
+        logs = swarm.storage.logs_dir(agent.id)
+        assert json.loads((logs / MODEL_FILE).read_text()) == dataclasses.asdict(selected)
+        assert "sub-agent usage is untracked" in (logs / PROMPT_FILE).read_text()
 
 
 async def test_sessions_that_end_without_a_report(tmp_path):

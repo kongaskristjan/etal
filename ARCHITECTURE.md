@@ -310,11 +310,12 @@ DATA_DIR/
   reports/<report id>/        a stored report folder: report.md, assets/, code/, citations.json
   agents/<agent id>/
     workspace/                the agent's working directory; cleared when the agent ends (below)
-    logs/                     prompt.md, session.log, resume.md; checker-prompt.md, checker.log,
-                              verdict.json; denied-hosts.log (hosts the proxy refused the agent)
+    logs/                     model.json, prompt.md, session.log, resume.md
+                              checker-model.json, checker-prompt.md, checker.log, verdict.json
+                              denied-hosts.log (hosts the proxy refused the agent)
     checker/                  the workspace of a running duplicate check, deleted when it ends
   kit/                        the agent kit, on PATH and PYTHONPATH of every sandbox
-  home/                       the home directory of every Docker sandbox: CLI logins, sessions, caches
+  home/                       shared Docker home for subscription logins, sessions and caches
 ```
 
 `store_report` indexes a report and copies or moves its folder into `reports/` as one step: the rows are only committed once the folder is in place. `create_agent` creates the agent's `workspace/` and `logs/`.
@@ -439,7 +440,9 @@ The directions are questions drawn from a pool by the agent id. An agent that wa
 
 `Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, the `agent_types` (each a name, an instruction, a weight, its number of prior `reports` and the `min_reports` that must exist) and the `fallback_type`, which must be one of them, sampling parameters, the optional per-agent cost and time budgets and their wrap-up grace, the optional spend cap (all three empty, that is no limit, by default), the number of failed agents in a row that pauses the swarm, whether an agent can receive several assignments (`several_assignments`), GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the `billing` (subscription or API key), the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, lower-case type names, allowlist entries as lower-case host names).
 
-Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones. Stored revisions always have the current keys: their names are part of the data directory's schema stamp (see Storage).
+Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones.
+
+A `ModelRef` selects a harness and model, with optional `effort`, `subagent_model` and `subagent_effort`. Empty values leave the CLI defaults in effect. The checker and overview each have one reference. A researcher's `ModelChoice` adds a sampling weight, so one model can appear at several effort levels. `harness.models.effort_levels` gives the available levels for each model. Sub-agents use the same CLI as their parent. Their model and effort are defaults that a particular sub-agent launch can override.
 
 - `current_settings(storage)` → `(settings, revision id)`: the latest revision, or the defaults and `None` before the first save. The orchestrator calls it on every decision, so changes apply without a restart; an agent records the revision it was spawned under.
 - `save_settings(storage, settings)` → revision id: a new revision unless the settings equal the current ones.
@@ -482,7 +485,7 @@ It runs one spawner task and one task per active agent; these tasks are the conc
 The spawner looks at the current settings on every tick (1 s), when an agent ends and on `wake()`. It spawns while `running`, while fewer than `concurrency` agents are active, and while the swarm's total logged cost is below `spend_cap_usd`. Per agent (`sampling.py`, all with one random generator):
 
 - **Type:** drawn by `weight` from the `agent_types` with a weight above 0 whose `min_reports` research reports exist. When there is none, nothing is spawned and `idle_reason` says why (shown in the swarm control and logged once); it is cleared at the next spawn.
-- **Model:** drawn by weight from the `models` whose harness is known.
+- **Model.** Drawn by weight from the `models` whose harness is known. The selected row stays with the session through a resume. `logs/model.json` records this selection for researchers and the requested model for overviews. The checker selects its own settings at proposal time and records them in `logs/checker-model.json`.
 - **Assignments** (`roll_assignments`): see below.
 - **Reports:** from the research reports. First every seed with `give_to_all` (reason `seed`), for every type; then the selected reports of its assignments (reason `assignment`), also for every type; then a fill up to the type's `reports` (0 for none), the selected ones counted (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`) among the other reports, where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A report with `w` = 0 is never sampled, and when fewer reports have `w` > 0 than the fill asks for, the agent gets fewer; seeds, assignments, the checker's closest reports and fetched citations still deliver it. A seed without `give_to_all` is sampled like any report.
 
@@ -621,8 +624,9 @@ classDiagram
         interrupt()
     }
     class Harness {
-        start_command(prompt, model) argv
-        resume_command(session_id, message, model) argv
+        model_env(ref) env
+        start_command(prompt, ref) argv
+        resume_command(session_id, message, ref) argv
         parser() Parser
         logs(line) bool
         transcribe(line) entries
@@ -652,7 +656,7 @@ sequenceDiagram
     participant S as Session
     participant X as Sandbox
     L->>X: start(workspace, env, time_limit)
-    L->>S: Session.start(start_command(prompt, model))
+    L->>S: Session.start(start_command(prompt, ref))
     S->>X: run(argv)
     loop while the harness runs
         X-->>S: output line
@@ -663,7 +667,7 @@ sequenceDiagram
     else budget runs out
         L->>S: interrupt()
         S-->>L: wait(): outcome with the session id
-        L->>S: Session.start(resume_command(session id, message, model))
+        L->>S: Session.start(resume_command(session id, message, ref))
         S->>X: run(argv)
         S-->>L: wait(): outcome
     end
@@ -773,6 +777,8 @@ The LLM provider's server-side tools (eg. web search) do not pass the proxy.
 
 ### Claude Code adapter
 
+The adapter passes a selected parent effort as `--effort` on start and resume. Sub-agent defaults use `CLAUDE_CODE_SUBAGENT_MODEL` and `CLAUDE_CODE_SUBAGENT_EFFORT` in the session's sandbox environment.
+
 `ClaudeHarness` runs `claude -p --model <model> --output-format stream-json --verbose --include-partial-messages --dangerously-skip-permissions --safe-mode -- <prompt>`, and `--resume <session id>` for a resume. `--safe-mode` keeps the login but leaves out the customisations of the home and the workspace (CLAUDE.md, skills, plugins, hooks, MCP servers, auto memory): the human's own with the subprocess sandbox, and what other agents wrote into the shared home with Docker. Sessions live under the CLI's `$HOME/.claude/projects/<cwd>/`, so a resume needs the same home and workspace (see Credentials).
 
 The parser (one per run) reads the JSON lines:
@@ -788,6 +794,8 @@ Usage is kept per response (message id) and priced with `request_cost` (1-hour c
 The run's `Usage` = what the result lines reported + what was streamed since the last result line. An interrupted run has no result line, so its usage stays the streamed estimate.
 
 ### Codex adapter
+
+Both start and resume pass any selected overrides as `-c` arguments for `model_reasoning_effort`, `agents.default_subagent_model` and `agents.default_subagent_reasoning_effort`. Codex reports usage at turn completion and omits sub-agent usage from the parent stream, so the budget prompt flags these limitations.
 
 `CodexHarness` runs `codex exec --model <model> --json --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -- <prompt>`, and `codex exec ... resume <thread id> -- <message>` for a resume. Threads live under `$CODEX_HOME/sessions` (default `$HOME/.codex`) next to the login's `auth.json`. `CODEX_API_KEY` in the sandbox env takes precedence. `make check-codex` exercises the adapter with the real CLI.
 

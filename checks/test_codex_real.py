@@ -28,10 +28,11 @@ from etal.harness.base import Result, Usage
 from etal.harness.codex import CodexHarness
 from etal.harness.session import Session, SessionOutcome
 from etal.sandbox.subprocess import SubprocessSandbox
+from etal.settings import ModelRef
 
 pytestmark = pytest.mark.anyio
 
-MODEL = os.environ.get("ETAL_CHECK_MODEL", "gpt-6-luna")
+MODEL = ModelRef("codex", os.environ.get("ETAL_CHECK_MODEL", "gpt-6-luna"))
 API_KEY = {k: v for k, v in os.environ.items() if k == "CODEX_API_KEY"}
 
 

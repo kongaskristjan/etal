@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from etal.harness import transcript
 from etal.harness.transcript import Entry
+from etal.settings import ModelRef
 
 
 @dataclass(frozen=True)
@@ -46,12 +47,16 @@ class Harness(ABC):
     """A coding-agent CLI. Commands are argument lists to run in the agent's sandbox."""
 
     @abstractmethod
-    def start_command(self, prompt: str, model: str) -> list[str]:
+    def start_command(self, prompt: str, ref: ModelRef) -> list[str]:
         """The command that starts a new session with `prompt`."""
 
     @abstractmethod
-    def resume_command(self, session_id: str, message: str, model: str) -> list[str]:
+    def resume_command(self, session_id: str, message: str, ref: ModelRef) -> list[str]:
         """The command that continues the session `session_id` with a new user `message`."""
+
+    def model_env(self, ref: ModelRef) -> dict[str, str]:
+        """Model options applied to every command in this session's sandbox."""
+        return {}
 
     @abstractmethod
     def parser(self) -> Parser:

@@ -99,9 +99,12 @@ def _budget(agent: Agent) -> list[str]:
     """The budget section, if the agent has a cost or a time budget."""
     parts = []
     if agent.cost_budget_usd is not None:
-        parts.append(
-            f"${agent.cost_budget_usd:.2f} of model usage at list price, your sub-agents included"
+        accounting = (
+            "sub-agent usage is untracked and turn costs arrive only at the end"
+            if agent.harness == "codex"
+            else "your sub-agents included"
         )
+        parts.append(f"${agent.cost_budget_usd:.2f} of model usage at list price ({accounting})")
     if agent.time_budget_s is not None:
         parts.append(f"{duration(agent.time_budget_s)} from now")
     if not parts:

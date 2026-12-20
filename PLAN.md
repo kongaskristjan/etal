@@ -88,7 +88,7 @@ A full overview is written for the human only: it is never given to another agen
 
 For improved diversity, different models and coding harnesses are sampled. Initially Claude Code and Codex will be supported, each as the vendor's unmodified CLI, authenticated with either a subscription login or an API key. A setting chooses between the two: with subscription billing no API key reaches the sandboxes, with API billing the API key in the orchestrator's environment is passed into the sandboxes of its harness and no subscription login is used. Subscription logins live in one agent home directory inside the data directory, shared by subscription containers. The human logs in once per CLI there. API-billed containers have private homes. Both modes keep the human's CLI logins outside the containers.
 
-Note that the exact parameters and prompts of each of the researchers should be changeable during a swarm session.
+The human can set effort for each weighted researcher model, the duplicate checker and the overview writer. Each can also specify a default model and effort for sub-agents of the same CLI. These settings and prompts can change during a swarm. Resumed sessions keep their original model choices.
 
 Some agents have access to previous agents' reports. Those who have access to a subset of prior reports have an ability to request related work (through citations).
 
