@@ -52,11 +52,11 @@ def read(
 
     Only complete lines are returned, so a line that is still being written is left for the
     next read. `final` says that the file will not grow, which makes an unterminated last
-    line count. A missing file reads as an empty one.
+    line count. A missing file (or a folder in its place) reads as an empty one.
     """
     try:
         file = path.open("rb")
-    except FileNotFoundError:
+    except (FileNotFoundError, IsADirectoryError):
         return Chunk([], 0, 0, 0)
     with file:
         size = os.fstat(file.fileno()).st_size

@@ -74,6 +74,8 @@ def validate_report(folder: Path, reports_root: Path, max_bytes: int) -> IngestR
     if not report_md.is_file():
         result.problems.append(f"`{folder.name}/report.md` is missing; write the report there.")
         return result
+    if not _readable(report_md):
+        return result
     try:
         source = report_md.read_text(encoding="utf-8")
     except UnicodeDecodeError:
@@ -125,6 +127,8 @@ def _check_files(folder: Path, max_bytes: int) -> list[str]:
             rel = path.relative_to(folder)
             if path.is_symlink():
                 problems.append(f"`{rel}` is a symlink; replace it with a regular file or copy.")
+            elif not _readable(path):
+                problems.append(f"`{rel}` cannot be read; make it readable (`chmod -R u+rwX`).")
             elif path.is_file():
                 sizes.append((path.stat().st_size, rel))
     total = sum(size for size, _ in sizes)
@@ -135,6 +139,11 @@ def _check_files(folder: Path, max_bytes: int) -> list[str]:
             f"Remove or shrink files; the largest are {largest}."
         )
     return problems
+
+
+def _readable(path: Path) -> bool:
+    """Whether the orchestrator can read a file, or list and enter a folder."""
+    return os.access(path, os.R_OK | (os.X_OK if path.is_dir() else 0))
 
 
 def _unshown_figures(folder: Path, linked: set[str]) -> list[str]:

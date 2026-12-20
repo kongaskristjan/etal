@@ -5,6 +5,7 @@ The folder has the format agents write (`report.md`, optionally `assets/` and `c
 goes through the same validation. It is stored as `seed-<id>` without an author agent.
 """
 
+import os
 import secrets
 from pathlib import Path
 
@@ -19,11 +20,16 @@ def import_seed(
 
     Returns the stored report, or None and what the human has to fix in the folder.
     """
-    folder = folder.expanduser()
+    try:
+        folder = folder.expanduser()
+    except RuntimeError:
+        return None, [f"`{folder}` starts with an unknown user's `~`; give the full path."]
     if not folder.is_absolute():
         return None, [f"`{folder}` is not an absolute path; give the full path of the folder."]
     if not folder.is_dir():
         return None, [f"There is no folder `{folder}` on this machine."]
+    if not os.access(folder, os.R_OK | os.X_OK):
+        return None, [f"`{folder}` cannot be read; make it readable (`chmod -R u+rwX`)."]
     if not (folder / "report.md").is_file():
         return None, [f"`{folder}` has no `report.md`; write the report there."]
     report_id = _new_id(storage)
