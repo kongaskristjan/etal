@@ -46,6 +46,7 @@ def test_defaults_when_nothing_is_stored(storage):
     assert settings.fallback_type == "compound"
     assert settings.models == (ModelChoice("fake", "mocked", 1.0),)
     assert settings.checker_model == ModelRef("fake", "checker")
+    assert settings.checker_time_s == 1800
     assert settings.overview_model == ModelRef("fake", "overview")
     assert "index.json" in settings.overview_prompt
     assert (

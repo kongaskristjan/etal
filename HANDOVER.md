@@ -79,4 +79,4 @@ Not built. Each is small; none blocks a first real swarm.
 - A new assignment's probability defaults to 25%.
 - With *API key* billing, an agent whose harness has no key on the server fails before it starts, and counts towards the automatic pause.
 - An agent type of weight 0 is never spawned.
-- The duplicate checker keeps its time limit of 10 minutes, although agents have no limits by default.
+- The duplicate checker keeps its time limit of 30 minutes, although agents have no limits by default.

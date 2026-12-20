@@ -346,7 +346,7 @@ class Settings:
     billing: Billing = Billing.SUBSCRIPTION
     checker_model: ModelRef = ModelRef("fake", "checker")
     checker_prompt: str = DEFAULT_CHECKER_PROMPT
-    checker_time_s: float = 600.0
+    checker_time_s: float = 1800.0
     overview_model: ModelRef = ModelRef("fake", "overview")
     overview_prompt: str = DEFAULT_OVERVIEW_PROMPT
 
