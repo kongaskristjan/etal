@@ -42,8 +42,12 @@ On a GPU node with Docker:
 
 ```sh
 make image
+make login-claude       # for a Claude subscription
+make login-codex        # for a ChatGPT subscription
 SANDBOX=docker make run
 ```
+
+Docker keeps these logins in `DATA_DIR/home`, separate from your host CLI logins. Run only the login commands for the providers you use. For API billing, skip login and choose **API key** in Settings.
 
 `HANDOVER.md` has the prerequisites, the logins and a first-run checklist for the node.
 

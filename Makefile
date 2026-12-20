@@ -3,15 +3,10 @@
 
 DATA_DIR ?= data
 DOCKER_IMAGE ?= etal-agent
-SHARE_HOST_LOGINS ?= 1
-CLAUDE_LOGIN := .claude/.credentials.json
-HOST_CLAUDE_LOGIN := $(abspath $(or $(CLAUDE_CONFIG_DIR),$(HOME)/.claude)/.credentials.json)
-# The host's Claude Code login over the agents' one, as the orchestrator mounts it.
-SHARED_LOGIN = $(if $(filter-out 0 false no off,$(SHARE_HOST_LOGINS)),$(if \
-	$(wildcard $(HOST_CLAUDE_LOGIN)),--volume $(HOST_CLAUDE_LOGIN):/home/agent/$(CLAUDE_LOGIN)))
+
 # A container like the agents', but with open network access and a terminal.
 AGENT_HOME = docker run --rm -it --user $$(id -u):$$(id -g) --env HOME=/home/agent \
-	--volume $(abspath $(DATA_DIR))/home:/home/agent
+	--volume "$$(realpath "$(DATA_DIR)/home"):/home/agent"
 
 run:
 	uv run python -m etal
@@ -49,19 +44,18 @@ image:
 	docker build --build-arg AGENT_UID=$$(id -u) --build-arg AGENT_GID=$$(id -g) \
 		$(if $(BASE),--build-arg BASE=$(BASE)) --tag $(DOCKER_IMAGE) docker
 
-# Subscription logins for the Docker sandboxes, kept in the agents' home, $(DATA_DIR)/home.
-# An empty file there is the mount point of a shared login, not a login.
+# Subscription logins for the Docker sandboxes, kept away from the host's own logins.
+login-claude login-codex agent-shell: | agent-home
+
+.PHONY: agent-home
+agent-home:
+	mkdir -p -m 700 "$(DATA_DIR)/home"
+
 login-claude:
-	mkdir -p $(DATA_DIR)/home/.claude
-	find $(DATA_DIR)/home/.claude -maxdepth 1 -name .credentials.json -empty -delete
 	$(AGENT_HOME) $(DOCKER_IMAGE) claude auth login
 
 login-codex:
-	mkdir -p $(DATA_DIR)/home
 	$(AGENT_HOME) $(DOCKER_IMAGE) codex login --device-auth
 
-# A shell in the image with the agents' home and logins, eg. for `claude auth status`.
 agent-shell:
-	mkdir -p $(DATA_DIR)/home/.claude
-	$(if $(SHARED_LOGIN),touch $(DATA_DIR)/home/$(CLAUDE_LOGIN))
-	$(AGENT_HOME) $(SHARED_LOGIN) $(DOCKER_IMAGE) bash
+	$(AGENT_HOME) $(DOCKER_IMAGE) bash

@@ -5,8 +5,7 @@ to run its agents in it.
 - `docker`: containers on an internal Docker network. On the host's address in that network this
   module serves the two things a container can reach: a second listener with the agent API only
   (never the human's interface), and the allowlisting proxy. Every container gets the agent kit
-  and fake agent. Only subscription containers mount the shared home directory and, unless
-  `share_host_logins` is off, the host user's Claude Code login file.
+  and fake agent. Only subscription containers mount the shared home under the data directory.
 """
 
 import asyncio
@@ -23,13 +22,7 @@ from fastapi import FastAPI
 
 from etal.config import HOST, Config
 from etal.harness import fake_agent
-from etal.harness.credentials import (
-    CLAUDE_LOGIN,
-    CODEX_LOGIN,
-    Billing,
-    host_claude_login,
-    shared_login_volumes,
-)
+from etal.harness.credentials import CLAUDE_LOGIN, CODEX_LOGIN, Billing
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import KIT_DIR, default_harnesses
 from etal.sandbox.docker import DockerSandbox, ensure_network, remove_stale_containers
@@ -109,7 +102,7 @@ async def _docker_backend(config: Config, storage: Storage) -> AsyncIterator[Bac
     gateway = await ensure_network()
     await remove_stale_containers(instance)
     home = data_dir / HOME_DIR
-    home.mkdir(exist_ok=True)
+    home.mkdir(mode=0o700, exist_ok=True)
 
     proxy = AllowlistProxy(
         lambda: current_settings(storage)[0].network_allowlist, denied_host_logger(storage)
@@ -124,9 +117,7 @@ async def _docker_backend(config: Config, storage: Storage) -> AsyncIterator[Bac
         # Makes CUDA number the GPUs like nvidia-smi, which the GPU pool's device indices follow.
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
     }
-    host_login = host_claude_login()
-    shared = config.share_host_logins and host_login.is_file()
-    _log_login("Claude Code", host_login if shared else home / CLAUDE_LOGIN)
+    _log_login("Claude Code", home / CLAUDE_LOGIN)
     _log_login("Codex", home / CODEX_LOGIN)
     volumes = [
         f"{data_dir / KIT_DIR}:{KIT_PATH}:ro",
@@ -138,9 +129,6 @@ async def _docker_backend(config: Config, storage: Storage) -> AsyncIterator[Bac
         mounts = volumes.copy()
         if billing == Billing.SUBSCRIPTION:
             mounts.append(f"{home}:{HOME_PATH}")
-            mounts.extend(
-                shared_login_volumes(config.share_host_logins, host_login, home, HOME_PATH)
-            )
         return DockerSandbox(
             config.docker_image,
             instance,
