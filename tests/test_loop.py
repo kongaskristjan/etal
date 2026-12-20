@@ -193,7 +193,7 @@ async def test_agent_out_of_budget_submits_in_the_wrap_up(tmp_path):
         assert "## Your budget\n\nYou have $0.03 of model usage at list price" in prompt
         assert "from now" not in prompt
         message = (storage.logs_dir(agent.id) / RESUME_FILE).read_text()
-        assert "Your budget is used up." in message and "You have $0.50 for this." in message
+        assert "Your budget is used up." in message and "You have $50.00 for this." in message
         lines = log_lines(storage, agent)
         types = [line.get("type") or line.get("etal") for line in lines]
         assert types.index("resume") == types.index("session", 1) - 1
