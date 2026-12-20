@@ -24,10 +24,14 @@ def roots(tmp_path):
     folder = tmp_path / "workspace" / "reports" / OWN
     (folder / "assets").mkdir(parents=True)
     (folder / "code").mkdir()
-    (folder / "assets" / "loss.png").write_bytes(b"png")
-    (folder / "assets" / "loss.html").write_text("<html></html>")
+    (folder / "assets" / "results.json").write_text("{}")
     (folder / "code" / "train.py").write_text("print()\n")
     return reports_root, folder
+
+
+def add_figures(folder):
+    (folder / "assets" / "loss.png").write_bytes(b"png")
+    (folder / "assets" / "loss.html").write_text("<html></html>")
 
 
 def check(roots, body, header=HEADER):
@@ -37,6 +41,7 @@ def check(roots, body, header=HEADER):
 
 
 def test_valid_report(roots):
+    add_figures(roots[1])
     result = check(
         roots,
         f"Agrees with [the prior (builds upon)](../{PRIOR}/report.md#results) and\n"
@@ -100,6 +105,15 @@ def test_link_problems(roots, body, problem):
 def test_problem_line_numbers(roots):
     result = check(roots, "First line\n![a](assets/a.png) and\n![b](assets/b.png)\n")
     assert [p[:17] for p in result.problems] == ["report.md line 11", "report.md line 12"]
+
+
+def test_figures_must_be_shown(roots):
+    add_figures(roots[1])
+    result = check(roots, f"[the plot](../{OWN}/assets/loss.html)\n")
+    assert result.problems == [
+        "`assets/loss.png` is not shown in report.md. Show it next to the text it supports, "
+        "eg. `![what to see in it](assets/loss.png)`, or delete it."
+    ]
 
 
 def test_missing_report_md(roots):

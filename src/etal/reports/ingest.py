@@ -3,9 +3,10 @@
 A report folder `<type>-<id>/` holds `report.md`, `assets/` and `code/`; the type is one of
 storage's `ReportType`. It sits next to the folders of other reports, so links between
 reports are relative (`../<report id>/report.md`). `validate_report` resolves every link
-against that layout, looking up other reports in the reports root, and returns every problem
-as a message the author can act on. A seed report is validated in the human's folder, whatever
-its name, and gets its id when it is stored (`reports/seed.py`).
+against that layout, looking up other reports in the reports root, requires every figure in
+`assets/` to be shown, and returns every problem as a message the author can act on. A seed
+report is validated in the human's folder, whatever its name, and gets its id when it is stored
+(`reports/seed.py`).
 
 citations.json, written by `write_citations` into every report folder:
 
@@ -32,6 +33,7 @@ from etal.storage.reports import CitationType
 
 CITATION_TYPES = tuple(t.value for t in CitationType)
 CITATIONS_FILE = "citations.json"
+FIGURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".html")
 
 _TYPES_HINT = ", ".join(f"`({t})`" for t in CITATION_TYPES)
 _TRAILING_PARENS = re.compile(r"\(([^()]*)\)\s*$")
@@ -81,6 +83,7 @@ def validate_report(folder: Path, reports_root: Path, max_bytes: int) -> IngestR
     tokens = _md.parse(source)
     _check_structure(tokens, source, result)
     citations: dict[Citation, None] = {}
+    linked: set[str] = set()
     for block in tokens:
         if block.type == "inline":
             for line, target, text, is_image in _links(block):
@@ -89,7 +92,9 @@ def validate_report(folder: Path, reports_root: Path, max_bytes: int) -> IngestR
                     result.problems.append(f"report.md line {line}: {problem}")
                 if citation:
                     citations[citation] = None
+                linked.add(posixpath.normpath(unquote(urlsplit(target).path)))
     result.citations = list(citations)
+    result.problems += _unshown_figures(folder, linked)
     return result
 
 
@@ -129,6 +134,20 @@ def _check_files(folder: Path, max_bytes: int) -> list[str]:
             f"The report folder is {total} bytes, over the limit of {max_bytes} bytes. "
             f"Remove or shrink files; the largest are {largest}."
         )
+    return problems
+
+
+def _unshown_figures(folder: Path, linked: set[str]) -> list[str]:
+    """A problem for each figure in `assets/` that report.md neither shows nor links to."""
+    problems = []
+    for path in sorted((folder / "assets").rglob("*")):
+        rel = path.relative_to(folder).as_posix()
+        own = posixpath.join("..", folder.name, rel)
+        if path.suffix.lower() in FIGURE_SUFFIXES and not linked & {rel, own}:
+            problems.append(
+                f"`{rel}` is not shown in report.md. Show it next to the text it supports, "
+                f"eg. `![what to see in it]({rel})`, or delete it."
+            )
     return problems
 
 
