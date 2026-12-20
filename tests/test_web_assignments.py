@@ -129,8 +129,8 @@ def test_cancel_and_the_spawned_agents(client):
     assert "<html" not in page
     assert "<b>1</b> of 3 spawned" in page
     assert "<b>2</b> waiting" in page
-    assert f"<code>{done.id}</code>" in page
-    assert "status-done" in page
+    assert f'<a class="agent-link" href="/agents/{done.id}"><code>{done.id}</code></a>' in page
+    assert '<span class="chip chip-good">done</span>' in page
     assert "became" in page
     assert f'class="result" href="/reports/{warmup}">Warmup helps</a>' in page
     assert "Cancel 2 waiting" in page

@@ -19,7 +19,8 @@ def choose_type(
     min_reports_for_prior_types: int,
     rng: random.Random,
 ) -> AgentType:
-    """Draw an agent type; the types that need prior reports are left out until enough exist.
+    """Draw a regular agent type; the types that need prior reports are left out until
+    `report_count` research reports exist.
 
     The probability of the left-out types is spread over the others in proportion; if the
     others have no probability at all, they are drawn uniformly.
@@ -48,16 +49,19 @@ def sample_reports(
     new_report_count: int,
     rng: random.Random,
 ) -> list[tuple[str, DeliveryReason]]:
-    """The reports a new agent is given, each with its delivery reason.
+    """The reports a new researcher is given, each with its delivery reason.
 
-    `reports` are all stored reports, oldest first. The reports the human `selected` in an
-    assignment always come first. A Compound or Criticize agent is then filled up to
-    `subset_size` by weighted sampling without replacement, where a report's weight is its
+    `reports` are the research reports (no overviews), oldest first. Every agent gets the
+    seeds that are given to all, then the reports the human `selected` in an assignment. A
+    Compound or Criticize agent is then filled up with `subset_size` reports, less the
+    selected ones, by weighted sampling without replacement, where a report's weight is its
     human boost, times `new_report_boost` if it is among the `new_report_count` newest.
     """
-    known = {report.id for report in reports}
+    seeds = [report.id for report in reports if report.give_to_all]
+    known = {report.id for report in reports} - set(seeds)
     chosen = [report_id for report_id in dict.fromkeys(selected) if report_id in known]
-    subset = [(report_id, DeliveryReason.ASSIGNMENT) for report_id in chosen]
+    subset = [(report_id, DeliveryReason.SEED) for report_id in seeds]
+    subset += [(report_id, DeliveryReason.ASSIGNMENT) for report_id in chosen]
     if agent_type not in PRIOR_TYPES:
         return subset
     newest = {report.id for report in reports[len(reports) - new_report_count :]}
@@ -65,7 +69,8 @@ def sample_reports(
     keys = {
         report.id: rng.random() ** (1 / weight)
         for report in reports
-        if report.id not in chosen
+        if report.id in known
+        and report.id not in chosen
         and (weight := report.boost * (new_report_boost if report.id in newest else 1.0)) > 0
     }
     fill = sorted(keys, key=keys.__getitem__, reverse=True)[: max(0, subset_size - len(chosen))]

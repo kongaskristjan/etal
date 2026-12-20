@@ -25,7 +25,7 @@
     {% set r = row.report %}
     <tr class="report-row">
       <td class="toggle"><button type="button" class="abstract-toggle" aria-expanded="{{ 'true' if filters.abstracts else 'false' }}" aria-controls="abstract-{{ r.id }}" title="Show or hide the abstract"></button></td>
-      <td class="col-title"><a href="/reports/{{ r.id }}">{{ r.title }}</a></td>
+      <td class="col-title"><a href="/reports/{{ r.id }}">{{ r.title }}</a>{% if r.type in ("seed", "overview") %} <span class="narrow-only">{{ m.type_tag(r.type) }}</span>{% endif %}</td>
       <td class="col-type">{{ m.type_tag(r.type) }}</td>
       <td class="col-model">{{ r.author_model or "human" }}</td>
       <td class="col-cites num">{{ m.count_link(r, r.cites, "cites") }}</td>
@@ -34,7 +34,11 @@
       <td class="col-read_by num">{{ m.count_link(r, r.read_by, "read-by") }}</td>
       <td class="col-cost num">{% if row.cost_usd is none %}<span class="zero">–</span>{% else %}{{ row.cost_usd | usd }}{% endif %}</td>
       <td class="col-created num" title="{{ r.created_at | when }}">{{ r.created_at | age }}</td>
-      <td class="col-boost">{% with report = r, compact = true %}{% include "reports/_boost.html" %}{% endwith %}</td>
+      <td class="col-boost">
+        {%- if r.type == "overview" %}<span class="zero" title="An overview is for you: agents are never given it">–</span>
+        {%- elif r.give_to_all %}<span class="chip chip-good" title="A seed report that every new agent is given">every agent</span>
+        {%- else %}{% with report = r, compact = true %}{% include "reports/_boost.html" %}{% endwith %}{% endif -%}
+      </td>
     </tr>
     <tr class="abstract-row" id="abstract-{{ r.id }}"{% if not filters.abstracts %} hidden{% endif %}>
       <td></td>
@@ -45,5 +49,5 @@
 </table>
 </div>
 {% else %}
-<p class="empty">{% if total %}No report matches these filters.{% else %}No reports yet. They appear here as agents finish.{% endif %}</p>
+<p class="empty">{% if total %}No report matches these filters.{% else %}No reports yet. They appear here as agents finish; you can add a seed report of your own.{% endif %}</p>
 {% endif %}

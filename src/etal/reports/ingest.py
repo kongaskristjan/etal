@@ -1,9 +1,11 @@
 """Validate a submitted report folder, parse its typed citations and maintain citations.json.
 
-A report folder `<type>-<id>/` holds `report.md`, `assets/` and `code/`. It sits next to the
-folders of other reports, so links between reports are relative (`../<report id>/report.md`).
-`validate_report` resolves every link against that layout, looking up other reports in the
-reports root, and returns every problem as a message the submitting agent can act on.
+A report folder `<type>-<id>/` holds `report.md`, `assets/` and `code/`; the type is one of
+storage's `ReportType`. It sits next to the folders of other reports, so links between
+reports are relative (`../<report id>/report.md`). `validate_report` resolves every link
+against that layout, looking up other reports in the reports root, and returns every problem
+as a message the author can act on. A seed report is validated in the human's folder, whatever
+its name, and gets its id when it is stored (`reports/seed.py`).
 
 citations.json, written by `write_citations` into every report folder:
 
@@ -91,14 +93,17 @@ def validate_report(folder: Path, reports_root: Path, max_bytes: int) -> IngestR
     return result
 
 
-def write_citations(reports_root: Path, report_id: str, citations: list[Citation]) -> None:
+def write_citations(
+    reports_root: Path, report_id: str, citations: list[Citation], one_way: bool = False
+) -> None:
     """Write citations.json of a newly accepted report and add it to the cited reports' files.
 
     The report's own file is replaced, so a citations.json shipped by the agent is discarded.
+    `one_way` leaves the cited reports' files as they are (an overview's citations).
     """
     own = {"cites": [{"report": c.target, "type": c.type} for c in citations], "cited_by": []}
     _save_citations(reports_root / report_id, own)
-    for target in {c.target for c in citations}:
+    for target in () if one_way else {c.target for c in citations}:
         data = _load_citations(reports_root / target)
         data["cited_by"] += [
             {"report": report_id, "type": c.type} for c in citations if c.target == target

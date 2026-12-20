@@ -6,6 +6,7 @@ from collections.abc import Iterable
 
 from etal.harness import fake_agent
 from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Usage
+from etal.harness.transcript import Entry, Kind, cost, raw, tokens
 
 
 class FakeHarness(Harness):
@@ -24,6 +25,25 @@ class FakeHarness(Harness):
 
     def parser(self) -> Parser:
         return parse_line
+
+    def transcribe(self, line: str) -> list[Entry]:
+        try:
+            data = json.loads(line)
+        except ValueError:
+            return raw(line)
+        match data:
+            case {"type": "session", "session_id": str(session_id)}:
+                return [Entry(Kind.EVENT, session_id, "Session started")]
+            case {"type": "usage", "input_tokens": int(used), "output_tokens": int(written)}:
+                text = f"{tokens(used)} input · {tokens(written)} output"
+                if isinstance(usd := data.get("cost_usd"), int | float):
+                    text = f"{cost(usd)} · {text}"
+                return [Entry(Kind.USAGE, text, "Used so far")]
+            case {"type": "result", "ok": ok, "text": str(text)}:
+                return [
+                    Entry(Kind.EVENT, text, "Finished") if ok else Entry(Kind.ERROR, text, "Failed")
+                ]
+        return raw(line)
 
 
 def parse_line(line: str) -> Iterable[Event]:

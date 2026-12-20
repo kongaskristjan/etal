@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Add seed report{% endblock %}
+{% block head %}{% include "reports/_head.html" %}{% endblock %}
+{% block content %}
+<div class="action-page">
+  <p class="crumbs"><a href="/reports">Reports</a> <span class="dim">/</span></p>
+  <h1>Add seed report</h1>
+  <p class="lead">A seed report is one you wrote yourself: typically a fast baseline implementation, so that agents build on it instead of each writing a slow training loop from scratch.</p>
+  {% if problems %}
+  <div class="notice notice-bad" role="alert">
+    <strong>Nothing was added.</strong> Fix {{ "this" if problems | length == 1 else "these" }} and add the folder again:
+    <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form class="action-form" method="post" action="/reports/seed">
+    <div class="field">
+      <label for="path">Folder on this machine</label>
+      <input type="text" id="path" name="path" value="{{ path }}" placeholder="/home/you/baseline" required autofocus spellcheck="false" autocomplete="off">
+      <p class="hint">
+        It holds <code>report.md</code> (a <code># Title</code>, then a <code>## Abstract</code> section) and optionally <code>assets/</code> for figures and <code>code/</code> for the implementation.<br>
+        It is copied as it is now. Cite existing reports as agents do: <code>[text (builds upon)](../&lt;report id&gt;/report.md)</code>
+      </p>
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" name="give_to_all" value="1"{% if give_to_all %} checked{% endif %}> Give to every agent</label>
+      <p class="hint">Every new agent then starts with this report, Independent agents included. Without it, the seed is sampled like any other report. You can change this later in the report.</p>
+    </div>
+    <p class="submit-row"><button type="submit" class="primary">Add seed report</button> <a href="/reports">Cancel</a></p>
+  </form>
+</div>
+{% endblock %}

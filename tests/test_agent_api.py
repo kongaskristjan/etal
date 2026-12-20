@@ -13,7 +13,15 @@ from etal.orchestrator.api import agent_api_router
 from etal.orchestrator.checker import CheckResult
 from etal.orchestrator.gpu import GpuPool
 from etal.reports.ingest import validate_report, write_citations
-from etal.storage import AgentStatus, AgentType, DeliveryReason, Storage, Usage, Verdict
+from etal.storage import (
+    AgentStatus,
+    AgentType,
+    DeliveryReason,
+    ReportType,
+    Storage,
+    Usage,
+    Verdict,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -358,3 +366,51 @@ async def test_submit_lists_problems_then_stores_the_report(client, storage, tmp
     reply = (await submit()).json()
     assert (reply["accepted"], reply["repeated"]) == (True, True)
     assert (await propose(client, agent)).status_code == 409
+
+
+async def test_overview_agent_has_its_own_rules_and_its_report_is_hidden_from_agents(
+    client, storage, tmp_path
+):
+    first = make_report(storage, tmp_path)
+    second = make_report(storage, tmp_path, cites=[(first.id, "reproduces")])
+    writer = make_agent(storage, type=AgentType.OVERVIEW)
+    report_id = f"overview-{writer.id}"
+
+    async def call(agent, method, path):
+        return await client.request(method, f"/agent-api{path}", headers=auth(agent))
+
+    status = (await call(writer, "GET", "/status")).json()
+    assert (status["type"], status["report_folder"]) == ("overview", f"reports/{report_id}/")
+    assert (await propose(client, writer)).status_code == 409
+    assert "index.json" in (await call(writer, "GET", "/reports")).json()["detail"]
+
+    # Its workspace has every report's text; a fetch adds the rest of any report's folder.
+    text_only = workspace_reports(storage, writer) / first.id
+    text_only.mkdir(parents=True)
+    (text_only / "report.md").write_text("the text")
+    reply = (await call(writer, "POST", f"/reports/{first.id}/fetch")).json()
+    assert reply["already_had"] is False and (text_only / "citations.json").is_file()
+    [delivery] = storage.deliveries_to_agent(writer.id)
+    assert (delivery.report_id, delivery.reason) == (first.id, DeliveryReason.REQUEST)
+    cited_by = (await call(writer, "GET", f"/reports/{second.id}/citations")).json()["cites"]
+    assert [entry["report"] for entry in cited_by] == [first.id]
+
+    # It cites reports it never fetched; its citations do not show on the cited reports.
+    folder = workspace_reports(storage, writer) / report_id
+    write_report(
+        folder, title="Where we stand", cites=[(first.id, "relates"), (second.id, "other")]
+    )
+    reply = (await call(writer, "POST", "/submit")).json()
+    assert (reply["accepted"], reply["report"]) == (True, report_id)
+    assert storage.get_report(report_id).type == ReportType.OVERVIEW
+    assert storage.get_agent(writer.id).status == AgentStatus.DONE
+    assert len(storage.citations_from(report_id)) == 2
+    assert [c.source_id for c in storage.citations_to(first.id)] == [second.id]
+    cited = json.loads((storage.report_dir(first.id) / "citations.json").read_text())
+    assert cited["cited_by"] == [{"report": second.id, "type": "reproduces"}]
+
+    reader = make_agent(storage)
+    give(storage, reader, first)
+    citing = (await call(reader, "GET", f"/reports/{first.id}/citations")).json()["cited_by"]
+    assert [entry["report"] for entry in citing] == [second.id]
+    assert (await call(reader, "POST", f"/reports/{report_id}/fetch")).status_code == 404

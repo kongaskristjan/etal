@@ -11,7 +11,16 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from etal.settings import current_settings
-from etal.storage import TERMINAL_STATUSES, Agent, AgentType, Assignment, ReportSummary, Storage
+from etal.storage import (
+    REGULAR_TYPES,
+    TERMINAL_STATUSES,
+    Agent,
+    AgentType,
+    Assignment,
+    ReportSummary,
+    ReportType,
+    Storage,
+)
 from etal.web.markdown import render_markdown
 from etal.web.ui import NavEntry, form_lists, get_storage, render
 
@@ -112,8 +121,12 @@ async def cancel(request: Request, assignment_id: int) -> Any:
 
 
 def _reports(storage: Storage) -> dict[str, ReportSummary]:
-    """Every report by id, newest first."""
-    return {summary.id: summary for summary in reversed(storage.list_report_summaries())}
+    """Every report agents can be given (no overviews) by id, newest first."""
+    return {
+        summary.id: summary
+        for summary in reversed(storage.list_report_summaries())
+        if summary.type != ReportType.OVERVIEW
+    }
 
 
 def _page(
@@ -129,7 +142,7 @@ def _page(
     context = {
         "draft": draft,
         "problems": problems,
-        "types": list(AgentType),
+        "types": REGULAR_TYPES,
         "report_types": REPORT_TYPES,
         "objectives": settings.type_objectives,
         "subset_size": settings.subset_size,
@@ -167,7 +180,7 @@ def _problems(draft: Draft, reports: dict[str, ReportSummary]) -> list[str]:
     Unknown reports are also dropped from the draft, as the form cannot show them.
     """
     problems = []
-    if draft.type not in AgentType:
+    if draft.type not in REGULAR_TYPES:
         problems.append("Choose the type of the agents: independent, compound or criticize.")
     if not (draft.count.isdigit() and 1 <= int(draft.count) <= MAX_COUNT):
         problems.append(f"The number of agents must be a whole number from 1 to {MAX_COUNT}.")

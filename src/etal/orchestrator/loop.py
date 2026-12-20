@@ -4,7 +4,8 @@ One `Orchestrator` per process, owned by the app's lifespan. It holds the GPU po
 duplicate checker, the harnesses and the sandbox backend, serves the agent API through
 `router`, and runs one task per active agent next to the task that spawns them. The swarm
 settings are read from storage for every spawning decision. When too many agents in a row
-fail, it pauses the swarm itself.
+fail, it pauses the swarm itself. The overview agent is launched by the human and runs next to
+the swarm: outside the concurrency limit, and also while the swarm is paused.
 """
 
 import asyncio
@@ -21,16 +22,30 @@ from etal.harness.claude import ClaudeHarness
 from etal.harness.codex import CodexHarness
 from etal.harness.credentials import credentials_env
 from etal.harness.fake import FakeHarness
-from etal.orchestrator.api import agent_api_router, deliver_report, gpu_usage_logger, proposal_state
+from etal.orchestrator.api import (
+    WORKSPACE_REPORTS,
+    agent_api_router,
+    can_write,
+    create_report_folder,
+    deliver_report,
+    gpu_usage_logger,
+    own_report_id,
+)
 from etal.orchestrator.checker import SessionChecker
 from etal.orchestrator.gpu import GpuPool
-from etal.orchestrator.prompts import NOT_SUBMITTED_MESSAGE, agent_prompt, wrap_up_message
+from etal.orchestrator.library import write_library
+from etal.orchestrator.prompts import (
+    NOT_SUBMITTED_MESSAGE,
+    agent_prompt,
+    overview_prompt,
+    wrap_up_message,
+)
 from etal.orchestrator.sampling import choose_model, choose_type, sample_reports
 from etal.orchestrator.sessions import RunEnd, harness_failure, run_session
 from etal.sandbox.base import Sandbox
 from etal.sandbox.subprocess import SubprocessSandbox
 from etal.settings import Settings, current_settings, save_settings
-from etal.storage import Agent, AgentStatus, DeliveryReason, Storage
+from etal.storage import Agent, AgentStatus, AgentType, DeliveryReason, Storage
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +56,11 @@ RESUME_FILE = "resume.md"
 SANDBOX_MARGIN_S = 120.0
 """How much later than the agent's own deadlines the sandbox's safety time limit is."""
 SHUTDOWN_REASON = "The orchestrator was shut down while the agent was running."
+STOPPED_REASON = "stopped by the human"
+
+
+class LaunchError(Exception):
+    """An agent the human asked for cannot be launched; the message says what to change."""
 
 
 def default_harnesses(fake: FakeHarness | None = None) -> dict[str, Harness]:
@@ -100,6 +120,9 @@ class Orchestrator:
         self._tick_s = tick_s
         self._end_after_submit_s = end_after_submit_s
         self._runs: dict[str, asyncio.Task[None]] = {}
+        self._special: set[str] = set()
+        """The running agents that hold no concurrency slot and do not count as the swarm's
+        successes or failures: the ones launched by the human."""
         self._submitted: dict[str, asyncio.Event] = {}
         self._failures_in_a_row = 0
         self.pause_reason: str | None = None
@@ -107,6 +130,7 @@ class Orchestrator:
         self._wake = asyncio.Event()
         self._spawner: asyncio.Task[None] | None = None
         self._unusable_models: object = None
+        self._stopped: set[str] = set()
 
     def settings(self) -> Settings:
         return current_settings(self.storage)[0]
@@ -114,11 +138,29 @@ class Orchestrator:
     @property
     def active_agent_ids(self) -> list[str]:
         """The agents that hold a concurrency slot, oldest first."""
+        return [agent_id for agent_id in self._runs if agent_id not in self._special]
+
+    @property
+    def running_agent_ids(self) -> list[str]:
+        """Every agent whose task runs, those launched by the human included; oldest first."""
         return list(self._runs)
 
     def wake(self) -> None:
         """Look at the settings and assignments now instead of at the next tick."""
         self._wake.set()
+
+    async def stop_agent(self, agent_id: str) -> bool:
+        """Stop an active agent's session and sandbox; without a report it fails as stopped by
+        the human. False if the agent is not active."""
+        task = self._runs.get(agent_id)
+        if task is None:
+            return False
+        if agent_id not in self._stopped:
+            self._stopped.add(agent_id)
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        self._stopped.discard(agent_id)
+        return True
 
     async def start(self) -> None:
         self._spawner = asyncio.create_task(self._spawn_forever(), name="orchestrator")
@@ -170,14 +212,14 @@ class Orchestrator:
             return
         while (
             settings.running
-            and len(self._runs) < settings.concurrency
+            and len(self.active_agent_ids) < settings.concurrency
             and not (
                 settings.spend_cap_usd is not None
                 and storage.total_usage().cost_usd >= settings.spend_cap_usd
             )
         ):
             assignment = storage.take_assignment_slot()
-            reports = storage.list_reports()
+            reports = storage.list_research_reports()
             model = choose_model(models, self._rng)
             agent = storage.create_agent(
                 type=assignment.agent_type
@@ -209,13 +251,43 @@ class Orchestrator:
                 self._run(agent, settings, subset), name=f"agent-{agent.id}"
             )
 
+    def launch_overview(self, message: str = "") -> Agent:
+        """Start an overview agent at once, with the human's `message` if there is one.
+
+        Raises `LaunchError` when there is nothing to summarise or no harness to run it.
+        """
+        storage = self.storage
+        settings, revision_id = current_settings(storage)
+        ref = settings.overview_model
+        if ref.harness not in self.harnesses:
+            raise LaunchError(
+                f"The overview model uses the harness `{ref.harness}`, which this server does "
+                f"not have. Choose one of {', '.join(self.harnesses)} in the settings."
+            )
+        if not storage.list_research_reports():
+            raise LaunchError("There are no reports to summarise yet.")
+        agent = storage.create_agent(
+            type=AgentType.OVERVIEW,
+            harness=ref.harness,
+            model=ref.model,
+            cost_budget_usd=settings.cost_budget_usd,
+            time_budget_s=settings.time_budget_s,
+            settings_revision_id=revision_id,
+            human_message=message.strip() or None,
+        )
+        self._special.add(agent.id)
+        self._runs[agent.id] = asyncio.create_task(
+            self._run(agent, settings, ()), name=f"agent-{agent.id}"
+        )
+        return agent
+
     async def _run(
         self, agent: Agent, settings: Settings, subset: Sequence[tuple[str, DeliveryReason]]
     ) -> None:
         """An agent's task: play it, then always stop its sandbox and settle its outcome.
 
-        Cancelling the task is a deliberate stop: the agent fails, but does not count as a
-        failure in a row.
+        Cancelling the task is a deliberate stop, by a shutdown or by `stop_agent`: the agent
+        fails, but does not count as a failure in a row.
         """
         sandbox = self._new_sandbox()
         self._submitted[agent.id] = asyncio.Event()
@@ -235,6 +307,8 @@ class Orchestrator:
             try:
                 await sandbox.stop()
             finally:
+                if agent.id in self._stopped:
+                    stopped, failure = True, STOPPED_REASON
                 succeeded = bool(self.storage.get_agent(agent.id).report_id)
                 if not succeeded:
                     self.storage.update_agent(
@@ -242,7 +316,9 @@ class Orchestrator:
                     )
                 del self._runs[agent.id]
                 del self._submitted[agent.id]
-                if not stopped:
+                if agent.id in self._special:
+                    self._special.remove(agent.id)
+                elif not stopped:
                     self._count_outcome(succeeded, failure)
                 self._wake.set()
 
@@ -278,14 +354,26 @@ class Orchestrator:
         """Run the agent's session, with at most one resume. Returns why it has no report, or
         None once its report is submitted.
 
+        A researcher starts with the reports of its `subset`, an overview agent with the
+        library of all research reports and its report folder.
+
         The resume is the wrap-up under the grace budgets if the budget ran out, or a reminder
         to submit if the session ended early; the reminder runs on what is left of the budget
         plus the grace budgets.
         """
         storage = self.storage
-        for report_id, reason in subset:
-            deliver_report(storage, agent.id, report_id, reason)
-        prompt = agent_prompt(settings, agent)
+        overview = agent.type == AgentType.OVERVIEW
+        if overview:
+            reports = storage.list_research_reports()
+            write_library(storage, storage.workspace_dir(agent.id), reports, detailed=True)
+            create_report_folder(storage, agent)
+            folder = f"{WORKSPACE_REPORTS}/{own_report_id(agent)}/"
+            prompt = overview_prompt(settings, agent, len(reports), folder)
+        else:
+            for report_id, reason in subset:
+                deliver_report(storage, agent.id, report_id, reason)
+            seeds = [report_id for report_id, reason in subset if reason == DeliveryReason.SEED]
+            prompt = agent_prompt(settings, agent, seeds)
         logs = storage.logs_dir(agent.id)
         (logs / PROMPT_FILE).write_text(prompt)
         harness = self.harnesses[agent.harness]
@@ -305,6 +393,8 @@ class Orchestrator:
             env,
             agent.time_budget_s + settings.grace_time_s + SANDBOX_MARGIN_S,
         )
+        if overview:
+            storage.update_agent(agent.id, status=AgentStatus.RESEARCHING)
 
         async def session(command: list[str], cost_limit: float, deadline: float) -> RunEnd:
             return await run_session(
@@ -321,7 +411,7 @@ class Orchestrator:
         if storage.get_agent(agent.id).report_id:
             return None
         if first.over_limit:
-            if proposal_state(storage.list_proposals(agent.id)) in ("not_proposed", "checking"):
+            if not can_write(storage, agent):
                 return (
                     "The budget ran out before a research direction was accepted, so there "
                     "was nothing to write up."

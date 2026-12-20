@@ -1,4 +1,4 @@
-/* Reports page behaviour: math rendering, abstract rows, figure zoom, tidy filter URLs. */
+/* Reports page behaviour: math rendering, abstract rows, figure zoom. */
 
 /* Render the TeX source of every .math element with KaTeX, on load and after each htmx swap. */
 htmx.onLoad(function (root) {
@@ -26,17 +26,4 @@ document.addEventListener("click", function (event) {
   if (image && !image.closest("a")) {
     window.open(image.src, "_blank", "noopener");
   }
-});
-
-/* Keep empty filters out of the URL that htmx requests and pushes. */
-document.addEventListener("htmx:configRequest", function (event) {
-  var data = event.detail.formData;
-  if (event.detail.verb !== "get" || !data) {
-    return;
-  }
-  Array.from(data.keys()).forEach(function (name) {
-    if (data.get(name) === "") {
-      data.delete(name);
-    }
-  });
 });

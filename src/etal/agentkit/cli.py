@@ -188,6 +188,13 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(f"The orchestrator has stopped this agent ({reply['failure_reason']}). Stop working.")
     elif reply["submitted_report"]:
         print(f"Your report {reply['submitted_report']} is submitted. You are finished: stop.")
+    elif reply["type"] == "overview":
+        print(
+            "Task: write the overview of the swarm's reports. You propose no direction and run "
+            "no experiments.\nindex.json lists every report and reports/<report id>/report.md "
+            "is its text; `etal fetch <report id>` adds the figures and code of any report."
+        )
+        print("\n".join(report_folder_lines(reply)))
     elif reply["proposal"] == "not_proposed":
         print(f"Direction: none yet. Look around, then run: {PROPOSE_EXAMPLE}")
         if reply["type"] == "criticize":
@@ -211,7 +218,7 @@ def cmd_status(args: argparse.Namespace) -> int:
                 "follow-up experiments that explain or improve their results."
             )
         print("\n".join(report_folder_lines(reply)))
-    if not finished:
+    if not finished and reply["type"] != "overview":
         print(
             f"GPU memory limit: {reply['gpu_limit_mb']} MB. In a training script: "
             "from etal_gpu import request_gpu; device = request_gpu(<MB>)"

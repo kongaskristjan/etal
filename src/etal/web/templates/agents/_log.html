@@ -1,0 +1,18 @@
+{# A part of a session log: transcript entries between the control that loads what is before
+   them and the element that fetches what follows. All text is escaped. #}
+{% if earlier %}
+<button type="button" class="log-earlier" hx-get="{{ url }}?before={{ chunk.start }}" hx-swap="outerHTML">Load earlier lines <span class="dim">({{ chunk.start | file_size }} before this)</span></button>
+{% endif %}
+{% for entry in entries %}
+<div class="t t-{{ entry.kind }}{{ ' t-sub' if entry.sub_agent is not none }}">
+  <span class="t-time"{% if entry.time %} title="{{ entry.time }}"{% endif %}>{{ entry.time[11:19] }}</span>
+  <div class="t-body">
+    {%- if entry.sub_agent is not none %}<span class="t-who">sub-agent{% if entry.sub_agent %} · {{ entry.sub_agent }}{% endif %}</span> {% endif -%}
+    {%- if entry.label %}<span class="t-label">{{ entry.label }}</span> {% endif -%}
+    <span class="t-text">{{ entry.text }}</span>
+  </div>
+</div>
+{% endfor %}
+{% if follow %}
+<div class="log-next" hx-get="{{ url }}?offset={{ chunk.end }}" hx-trigger="every 2s" hx-swap="outerHTML"></div>
+{% endif %}

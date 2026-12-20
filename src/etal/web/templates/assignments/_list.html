@@ -1,4 +1,5 @@
 {% import "reports/_macros.html" as m %}
+{% import "agents/_macros.html" as am %}
 <section id="assignment-list" class="assignment-list"{% if active %} hx-get="/assignments/list" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
   <h2>Assignments <span class="n">{{ entries | length }}</span>{% if active %} <span class="live" title="Refreshes every few seconds while agents wait or run">live</span>{% endif %}</h2>
   {% if entries %}
@@ -37,8 +38,8 @@
             {% for agent in entry.agents %}
             {% set result = reports_by_id.get(agent.report_id) if agent.report_id else none %}
             <li>
-              <code>{{ agent.id }}</code>
-              <span class="chip status status-{{ agent.status }}"{% if agent.failure_reason %} title="{{ agent.failure_reason }}"{% endif %}>{{ agent.status | replace("_", " ") }}</span>
+              {{ am.agent_link(agent.id) }}
+              {{ am.status_chip(agent) }}
               <span class="dim">{{ agent.model }}</span>
               {% if agent.type != agent.spawned_type %}<span class="dim">became</span> {{ m.type_tag(agent.type) }}{% endif %}
               {% if result %}<a class="result" href="/reports/{{ result.id }}">{{ result.title }}</a>{% endif %}

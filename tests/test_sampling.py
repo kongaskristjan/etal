@@ -1,18 +1,19 @@
 """Tests for the random choices at spawn: agent type, model and report subset."""
 
+import dataclasses
 import random
 from collections import Counter
 
 from etal.orchestrator.sampling import choose_model, choose_type, sample_reports
 from etal.settings import DEFAULT_PROBABILITIES, ModelChoice
-from etal.storage import AgentType, DeliveryReason, Report
+from etal.storage import REGULAR_TYPES, DeliveryReason, Report, ReportType
 
-INDEPENDENT, COMPOUND, CRITICIZE = AgentType
+INDEPENDENT, COMPOUND, CRITICIZE = REGULAR_TYPES
 
 
-def make_reports(*boosts):
+def make_reports(*boosts, kind=ReportType.INDEPENDENT, give_to_all=False):
     return [
-        Report(f"independent-{n:06x}", None, INDEPENDENT, "Title", "Abstract", f"t{n}", boost)
+        Report(f"{kind}-{n:06x}", None, kind, "Title", "Abstract", f"t{n}", boost, give_to_all)
         for n, boost in enumerate(boosts)
     ]
 
@@ -30,7 +31,7 @@ def test_prior_types_are_only_drawn_once_enough_reports_exist():
     assert choose_type(only_prior, 0, 3, rng) == INDEPENDENT
 
     late = Counter(choose_type(DEFAULT_PROBABILITIES, 3, 3, rng) for _ in range(2000))
-    assert [round(late[kind] / 2000, 1) for kind in AgentType] == [0.3, 0.4, 0.3]
+    assert [round(late[kind] / 2000, 1) for kind in REGULAR_TYPES] == [0.3, 0.4, 0.3]
     assert set(choose_type(only_prior, 3, 3, rng) for _ in range(50)) == {COMPOUND, CRITICIZE}
 
 
@@ -75,3 +76,19 @@ def test_reports_selected_in_an_assignment_come_first():
 
     assert sample(COMPOUND, reports, selected=picked, subset_size=1) == subset[:2]
     assert sample(INDEPENDENT, reports, selected=picked) == subset[:2]
+
+
+def test_seeds_given_to_all_come_first_and_other_seeds_are_sampled():
+    [seed] = make_reports(1.0, kind=ReportType.SEED, give_to_all=True)
+    reports = [seed, *make_reports(1.0, 1.0)]
+    assert sample(INDEPENDENT, reports) == [(seed.id, DeliveryReason.SEED)]
+    picked = [reports[1].id, seed.id]
+    assert sample(COMPOUND, reports, selected=picked, subset_size=2) == [
+        (seed.id, "seed"),
+        (reports[1].id, "assignment"),
+        (reports[2].id, "initial"),
+    ]
+
+    ordinary = dataclasses.replace(seed, give_to_all=False)
+    assert sample(INDEPENDENT, [ordinary]) == []
+    assert sample(COMPOUND, [ordinary]) == [(ordinary.id, "initial")]
