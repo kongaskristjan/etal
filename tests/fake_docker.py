@@ -52,6 +52,8 @@ match args:
     case ["rm", "--force", *names]:
         for name in names:
             (state / name).unlink(missing_ok=True)
+            for pid_file in Path("/tmp").glob(f"{name}-*.pid"):  # in the container's /tmp
+                pid_file.unlink(missing_ok=True)
 
 if args[0] == "exec":
     _, name, *command = args
