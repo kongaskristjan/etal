@@ -18,6 +18,7 @@ from etal.harness import transcript
 from etal.orchestrator.api import proposal_state
 from etal.orchestrator.checker import CHECKER_LOG
 from etal.orchestrator.loop import SESSION_LOG, Orchestrator
+from etal.orchestrator.sessions import CHECKER_MODEL_FILE, MODEL_FILE
 from etal.settings import current_settings, settings_at
 from etal.storage import (
     TERMINAL_STATUSES,
@@ -191,8 +192,8 @@ async def agent_view(request: Request, agent_id: str) -> HTMLResponse:
     context = {
         "row": row,
         "agent": agent,
-        "model_settings": agent_logs.model_settings(logs / "model.json"),
-        "checker_settings": agent_logs.model_settings(logs / "checker-model.json"),
+        "model_settings": agent_logs.model_settings(logs / MODEL_FILE),
+        "checker_settings": agent_logs.model_settings(logs / CHECKER_MODEL_FILE),
         "live": live,
         "assignments": storage.assignments_of(agent.id),
         "leases": [
@@ -312,7 +313,7 @@ def _live(agent: Agent, running: bool) -> bool:
 
 def _checker_harness(storage: Storage, agent: Agent) -> str:
     """The checker can start under a newer revision than the researcher."""
-    if recorded := agent_logs.model_settings(storage.logs_dir(agent.id) / "checker-model.json"):
+    if recorded := agent_logs.model_settings(storage.logs_dir(agent.id) / CHECKER_MODEL_FILE):
         return recorded["harness"]
     revision = agent.settings_revision_id
     settings = settings_at(storage, revision) if revision is not None else None

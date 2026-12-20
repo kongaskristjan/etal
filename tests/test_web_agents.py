@@ -16,8 +16,15 @@ from etal.config import Config
 from etal.harness.claude import ClaudeHarness
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import session_log
+from etal.orchestrator.sessions import CHECKER_MODEL_FILE, MODEL_FILE, log_model
 from etal.sandbox.subprocess import SubprocessSandbox
-from etal.settings import DEFAULT_AGENT_TYPES, ModelChoice, current_settings, save_settings
+from etal.settings import (
+    DEFAULT_AGENT_TYPES,
+    ModelChoice,
+    ModelRef,
+    current_settings,
+    save_settings,
+)
 from etal.storage import AgentStatus, DeliveryReason, SpecialType, Usage, Verdict
 from etal.web import agent_logs
 from etal.web.ui import type_class
@@ -355,18 +362,18 @@ def test_agent_model_settings_and_checker_harness_at_launch(client):
     )
     logs = storage.logs_dir(agent.id)
     url = f"/agents/{agent.id}"
-    model = {"harness": agent.harness, "model": agent.model, "effort": "high", "weight": 1.0}
-    (logs / "model.json").write_text(json.dumps(model))
+    model = ModelChoice(agent.harness, agent.model, effort="high")
+    log_model(logs / MODEL_FILE, model)
     (logs / "checker.log").write_text((FIXTURES / "sub_agent.jsonl").read_text())
-    checker = {
-        "harness": "claude",
-        "model": "claude-sonnet-5-5",
-        "effort": "medium",
-        "subagent_model": "claude-<custom>",
-        "subagent_effort": "low",
-    }
-    record = logs / "checker-model.json"
-    record.write_text(json.dumps(checker))
+    checker = ModelRef(
+        "claude",
+        "claude-sonnet-5-5",
+        effort="medium",
+        subagent_model="claude-<custom>",
+        subagent_effort="low",
+    )
+    record = logs / CHECKER_MODEL_FILE
+    log_model(record, checker)
     page = client.get(url, headers={"HX-Target": "agent-facts"}).text
     assert "high effort<button" in page and 'id="tip-agent-subagents"' not in page
     assert "claude-sonnet-5-5" in page and "medium effort" in page
@@ -375,7 +382,7 @@ def test_agent_model_settings_and_checker_harness_at_launch(client):
     assert '<span class="t-label">Write</span>' in client.get(f"{url}/log/checker").text
 
     record.write_text("{")
-    (logs / "model.json").write_text(json.dumps(model | {"effort": []}))
+    (logs / MODEL_FILE).write_text(json.dumps(dataclasses.asdict(model) | {"effort": []}))
     page = client.get(url).text
     assert "tip-agent-effort" not in page and "tip-checker-model" not in page
 
