@@ -36,6 +36,7 @@ Go through the checklist in `README.md`, "Running real agents on a GPU node"; it
 - **Codex logins are not shared.** Codex saves a renewed token by rename only (`codex-rs/login/src/auth/storage.rs`), which fails on a file mounted on its own and would leave the host with a spent token. Codex agents use the login of `make login-codex` in `DATA_DIR/home`. Sharing would need the host's whole `~/.codex` directory mounted into the containers, with `auth.json` in the agents' home as a symlink into it (Codex follows the symlink before renaming). That shows agents more of your home, so it is undecided. The alternative is to copy only `auth.json` between the host's and the agents' home in both directions, the newer file winning, at server start and whenever an agent starts or ends; OpenAI's CI guidance describes this write-back for separate copies. Not built.
 - **Several Codex agents on one login.** They share the one `auth.json` in `DATA_DIR/home`. Per the source, a renewal takes a lock in that directory and reads the file again first, so a second agent should adopt the first one's renewal. Never seen running, and a renewal only happens about every 8 days, so a short run does not exercise it.
 - **GPUs.** Detection through `nvidia-smi`, a lease with real torch (`etal_gpu.request_gpu`), and that torch numbers the devices like `nvidia-smi` on a node with different GPUs.
+- **The GPU parts of the interface.** The GPU settings and the GPU summary of the Agents page are only shown on a node with a GPU, so they and their tooltips have not been seen in a browser since they were last changed.
 - **Codex** (`harness/codex.py`): written from the documentation and source of `rust-v0.179.0` without running the CLI.
   - `make check-codex` is the first real run. It keeps every raw stream in `codex-check/`.
   - The fixtures in `tests/fixtures/codex/constructed/` are hand-written. Replace them with recorded streams from `codex-check/` (scrubbed of home paths and session ids), as was done for Claude in `tests/fixtures/claude/`.
@@ -61,6 +62,10 @@ Not built. Each is small; none blocks a first real swarm.
 - **The agents' home in Docker** (`DATA_DIR/home`) holds the CLIs' session files of every agent and is never cleaned.
 - **No schema migrations.** A change to the tables in `storage/` or to the settings' fields needs a fresh `DATA_DIR`; the server refuses to start on an older one and says so. A change to how settings are validated is not detected: an older revision that no longer validates fails the pages that read it, with an error page.
 - **List prices** (`harness/pricing.py`) are a hand-kept table; an unknown model is priced at the most expensive one.
+- **A data directory changed by hand.** A deleted report folder fails every duplicate check and the agents given that report; a corrupt `citations.json` in a cited report fails an agent's submit after its report is stored. The pages themselves survive both.
+- **Settings have no upper bounds**, eg. the number of concurrent agents.
+- **The fake GPU's size** cannot be changed from the interface any more; it only matters for tests on a node without a GPU.
+- **The tooltip texts** were written without the human reading them; worth one pass.
 
 ## 3. Decisions taken without the human, open to change
 
@@ -70,3 +75,8 @@ Not built. Each is small; none blocks a first real swarm.
 - The swarm pauses itself after three failed agents in a row (*Pause after failures*).
 - `CLAUDE_CODE_OAUTH_TOKEN` counts as a subscription login: it is passed to agents with *Subscription* billing only.
 - `SHARE_HOST_LOGINS` is on by default, and a host login shadows one made with `make login-claude`.
+- The reports picked for an assignment reach every agent that receives it, also of a type that is given no prior reports; the type filter keeps them away.
+- A new assignment's probability defaults to 25%.
+- With *API key* billing, an agent whose harness has no key on the server fails before it starts, and counts towards the automatic pause.
+- An agent type of weight 0 is never spawned.
+- The duplicate checker keeps its time limit of 10 minutes, although agents have no limits by default.
