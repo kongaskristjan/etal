@@ -1,27 +1,28 @@
 {# The swarm status control in the header of every page. It polls itself; the toggle form is
    kept across polls while the state stays the same, so a click is never lost to a refresh.
-   `refused` is set in the reply to a start or pause. #}
+   `swarm_oob` refreshes the header in the reply to a confirmed start. #}
 {% if swarm is not defined %}{% set swarm = swarm_status(request) %}{% endif %}
 {% set states = {
   "running": ("Running", "New agents are spawned whenever fewer than the concurrent agents of the settings are at work. Pause stops spawning; agents at work finish their report."),
   "paused": ("Paused", "No new agents are spawned; agents at work finish their report. Start spawns agents again."),
   "capped": ("Spend cap reached", "No new agents are spawned until you raise the spend cap in Settings; agents at work finish their report."),
 } %}
-<div id="swarm" class="swarm swarm-{{ swarm.state }}" hx-get="/settings/swarm" hx-trigger="every 5s" hx-swap="outerHTML">
+<div id="swarm" class="swarm swarm-{{ swarm.state }}" hx-get="/settings/swarm" hx-trigger="every 5s" hx-swap="outerHTML"{% if swarm_oob %} hx-swap-oob="true"{% endif %}>
   <span class="with-tip"><span class="swarm-state">{{ states[swarm.state][0] }}</span>{{ tip("Swarm state", states[swarm.state][1], "swarm-state") }}</span>
   {% if swarm.state == "paused" and swarm.pause_reason %}<span class="swarm-reason" title="{{ swarm.pause_reason }}">{{ swarm.pause_reason }}</span>
   {% elif swarm.state == "running" and swarm.idle_reason %}<span class="swarm-reason" title="{{ swarm.idle_reason }}">{{ swarm.idle_reason }}</span>{% endif %}
   <span class="swarm-stat"><b>{{ swarm.active }}</b>/{{ swarm.concurrency }} agents{{ tip("Agents", "Research agents at work now, of the concurrent agents the settings allow. Overviews you ask for are not counted.", "swarm-agents") }}</span>
   <span class="swarm-stat"><b>{{ swarm.spent_usd | usd }}</b> {% if swarm.cap_usd is none %}spent{% else %}of {{ swarm.cap_usd | usd }}{% endif %}{{ tip("Spend", "What all agents have cost so far, at the list price of their tokens" ~ (", against the spend cap of the settings." if swarm.cap_usd is not none else ". Set a spend cap in the settings to stop spawning at a limit."), "swarm-spend") }}</span>
-  <form id="swarm-toggle-{{ 'on' if swarm.running else 'off' }}" hx-preserve method="post" action="/settings/swarm"
-        hx-post="/settings/swarm" hx-target="#swarm" hx-swap="outerHTML">
-    <input type="hidden" name="running" value="{{ '0' if swarm.running else '1' }}">
-    {% if swarm.running %}<button>Pause</button>
-    {% else %}<button class="primary">Start</button>{% endif %}
+  {% if swarm.running %}
+  <form id="swarm-toggle-on" hx-preserve method="post" action="/settings/swarm"
+        hx-post="/settings/swarm" hx-target="#swarm" hx-swap="outerHTML" hx-sync="#swarm:replace">
+    <input type="hidden" name="running" value="0">
+    <button>Pause</button>
   </form>
+  {% else %}
+  <form id="swarm-toggle-off" hx-preserve method="get" action="/settings/swarm/start"
+        hx-get="/settings/swarm/start" hx-target="#start-confirmation" hx-swap="innerHTML" hx-sync="#swarm:replace">
+    <button class="primary" aria-haspopup="dialog">Start</button>
+  </form>
+  {% endif %}
 </div>
-{% if refused is defined %}
-<p id="swarm-message" class="swarm-message" role="alert" hx-swap-oob="true"{% if not refused %} hidden{% endif %}>
-  {% if refused %}The swarm needs a research goal to start. <a href="/settings#goal">Set the goal</a> and save it first.{% endif %}
-</p>
-{% endif %}

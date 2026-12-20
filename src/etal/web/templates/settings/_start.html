@@ -1,0 +1,46 @@
+{# Shared by the confirmation dialog and the page used without htmx. #}
+{% macro heading(name) -%}
+{{ fields[name].label }}{{ tip(fields[name].label, fields[name].hint, 'start-' ~ name) }}
+{%- endmacro %}
+<h1 id="start-title"{% if modal %} tabindex="-1" autofocus{% endif %}>Start the swarm?</h1>
+{% if settings.running %}
+<p class="notice notice-info">The swarm is already running.</p>
+{% else %}
+<p class="start-intro">Review the saved settings before starting.</p>
+{% if changed %}<p class="notice notice-info" role="alert">Settings have changed. Review them and confirm again.</p>{% endif %}
+<div class="start-details">
+  <h2 id="start-goal-label">{{ heading('goal') }}</h2>
+  {% if settings.goal %}
+  <div class="start-goal" tabindex="0" role="region" aria-labelledby="start-goal-label">{{ settings.goal }}</div>
+  {% else %}
+  <p class="notice notice-bad">The swarm needs a research goal to start. <a href="/settings#goal"{% if modal %} data-close-start{% endif %}>Set the goal</a> and save it first.</p>
+  {% endif %}
+  <h2>{{ heading('billing') }}</h2>
+  <p class="start-billing">{{ 'API key' if settings.billing == 'api' else 'Subscription' }}</p>
+  {% if settings.billing == 'api' %}
+  <p class="start-warning"><span aria-hidden="true">⚠️</span><strong>API usage costs real money and can get expensive quickly.</strong></p>
+  {% endif %}
+  <h2>{{ heading('models') }}</h2>
+  <ul class="start-models">
+    {% for model in settings.models if model.weight > 0 %}
+    <li>{{ model.harness }} / {{ model.model }}{% if model.effort %} <span class="dim">({{ model.effort }})</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <h2>{{ heading('checker_model') }}</h2>
+  <p class="start-models">{{ settings.checker_model.harness }} / {{ settings.checker_model.model }}{% if settings.checker_model.effort %} <span class="dim">({{ settings.checker_model.effort }})</span>{% endif %}</p>
+  <dl class="start-limits">
+    <div><dt>{{ heading('concurrency') }}</dt><dd>{{ settings.concurrency }}</dd></div>
+    <div><dt>{{ heading('spend_cap_usd') }}</dt><dd>{{ settings.spend_cap_usd | usd if settings.spend_cap_usd is not none else 'No limit' }}</dd></div>
+  </dl>
+</div>
+{% endif %}
+<p id="start-error" class="notice notice-bad" role="alert" hidden></p>
+<form class="start-actions" method="post" action="/settings/swarm"{% if modal %} hx-post="/settings/swarm" hx-target="#start-confirmation" hx-swap="innerHTML" hx-sync="#swarm:replace" hx-disabled-elt="find button.primary, find [data-cancel-start]"{% endif %}>
+  {% if modal %}<button type="button" data-cancel-start>Cancel</button>
+  {% else %}<a class="button" href="/settings">Cancel</a>{% endif %}
+  {% if settings.goal and not settings.running %}
+  <input type="hidden" name="running" value="1">
+  <input type="hidden" name="revision" value="{{ revision_id }}">
+  <button class="primary">Start swarm</button>
+  {% endif %}
+</form>

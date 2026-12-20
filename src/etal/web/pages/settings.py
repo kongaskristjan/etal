@@ -14,6 +14,7 @@ from etal.settings import Settings, SettingsError, current_settings
 from etal.storage import SettingsRevision, Storage
 from etal.web.settings_diff import Change, changes, grouped_leaves, line_diff
 from etal.web.settings_form import (
+    FIELDS,
     assign_problems,
     from_form,
     hidden_fields,
@@ -194,21 +195,50 @@ async def swarm(request: Request) -> HTMLResponse:
     return render(request, "_swarm.html", {"swarm": swarm_status(request)})
 
 
+@router.get("/swarm/start")
+async def start_confirmation(request: Request) -> HTMLResponse:
+    """Show the settings in effect, in a dialog or on a page for navigation without htmx."""
+    settings, revision_id = current_settings(get_storage(request))
+    return _start_confirmation(request, settings, revision_id)
+
+
+def _start_confirmation(
+    request: Request, settings: Settings, revision_id: int | None, *, changed: bool = False
+) -> HTMLResponse:
+    modal = "hx-request" in request.headers
+    response = render(
+        request,
+        "settings/_start.html" if modal else "settings/start.html",
+        {
+            "settings": settings,
+            "revision_id": revision_id,
+            "changed": changed,
+            "fields": {field.name: field for field in FIELDS},
+            "modal": modal,
+        },
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @router.post("/swarm")
 async def toggle_swarm(request: Request) -> Response:
-    """Start or pause the swarm; starting without a research goal is refused."""
+    """Pause immediately; start only after confirmation of the settings revision in effect."""
     form = await form_values(request)
     if form.get("running") not in ("0", "1"):
         raise HTTPException(422, "running must be 0 or 1")
-    refused = False
-    try:
-        set_running(get_storage(request), form["running"] == "1")
+    storage = get_storage(request)
+    running = form["running"] == "1"
+    settings, revision_id = current_settings(storage)
+    if running and not settings.running:
+        confirmed = form.get("revision")
+        if not settings.goal or confirmed != str(revision_id):
+            return _start_confirmation(
+                request, settings, revision_id, changed=confirmed is not None
+            )
+    if running != settings.running:
+        set_running(storage, running)
         request.app.state.orchestrator.wake()
-    except SettingsError:
-        refused = True
     if "hx-request" not in request.headers:
-        return RedirectResponse(f"{router.prefix}#goal" if refused else router.prefix, 303)
-    context = {"swarm": swarm_status(request), "refused": refused}
-    response = render(request, "_swarm.html", context)
-    response.status_code = 422 if refused else 200
-    return response
+        return RedirectResponse(router.prefix, 303)
+    return render(request, "_swarm.html", {"swarm": swarm_status(request), "swarm_oob": running})
