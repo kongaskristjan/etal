@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Add seed report{% endblock %}
-{% block head %}{% include "reports/_head.html" %}{% endblock %}
+{% block head %}{% include "reports/_head.html" %}<script src="/static/seed-upload.js" defer></script>{% endblock %}
 {% block content %}
 <div class="action-page">
   <p class="crumbs"><a href="/reports">Reports</a> /</p>
@@ -12,15 +12,28 @@
     <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
   </div>
   {% endif %}
-  <form class="action-form" method="post" action="/reports/seed">
-    <div class="field">
-      <label for="path">Folder on this machine</label>
-      <input type="text" id="path" name="path" value="{{ path }}" placeholder="/home/you/baseline" required autofocus spellcheck="false" autocomplete="off">
-      <p class="hint">
-        It holds <code>report.md</code> (a <code># Title</code>, then a <code>## Abstract</code> section) and optionally <code>assets/</code> for figures and <code>code/</code> for the implementation.<br>
-        It is copied as it is now. Cite existing reports as agents do: <code>[text (builds upon)](../&lt;report id&gt;/report.md)</code>
-      </p>
-    </div>
+  <form class="action-form" id="seed-form" method="post" action="/reports/seed" data-max-bytes="{{ max_bytes }}" data-max-files="{{ max_files }}">
+    <fieldset class="seed-source">
+      <legend>Report folder</legend>
+      <p class="hint">Use a dedicated folder containing <code>report.md</code> and any supporting files.</p>
+      <div class="seed-option">
+        <span class="with-tip seed-source-choice" hidden><label class="check"><input type="radio" name="source" value="upload"{% if source == 'upload' %} checked{% endif %}> Upload from your computer</label>{{ tip("Upload from your computer", "Choose a report folder on the computer running this browser. Its files and subfolders will be uploaded as a copy when you add the seed report.", "seed-upload") }}</span>
+        <div class="seed-source-fields" id="seed-upload-fields" hidden>
+          <input type="file" id="seed-folder" aria-label="Choose folder" name="files" webkitdirectory multiple disabled aria-describedby="seed-folder-summary seed-folder-error">
+          <p id="seed-folder-summary" class="hint" aria-live="polite">No folder selected.</p>
+          <p id="seed-folder-error" class="seed-folder-error" role="alert" hidden></p>
+          <p class="hint">Files are uploaded only when you add the report. Choose only files you want to share with agents. Limit: {{ max_bytes // 1048576 }} MB, {{ max_files }} files.</p>
+        </div>
+      </div>
+      <div class="seed-option">
+        <span class="with-tip seed-source-choice" hidden><label class="check"><input type="radio" name="source" value="server"{% if source == 'server' %} checked{% endif %}> Use a path on the swarm server</label>{{ tip("Use a path on the swarm server", "An absolute folder path on the machine running et al. The swarm copies the folder from that location.", "seed-path") }}</span>
+        <div class="seed-source-fields" id="seed-server-fields">
+          <label for="path">Server folder path</label>
+          <input type="text" id="path" name="path" value="{{ path }}" placeholder="/home/you/baseline" spellcheck="false" autocomplete="off" required>
+          <p class="hint">Enter the full path of a folder accessible to the swarm server.</p>
+        </div>
+      </div>
+    </fieldset>
     <div class="field">
       <span class="with-tip"><label class="check"><input type="checkbox" name="give_to_all" value="1"{% if give_to_all %} checked{% endif %}> Give to every agent</label>{{ tip("Give to every agent", "On: every new agent starts with this report, whatever its type. Off: the seed is sampled like any other report. You can change this later in the report.", "give-to-all") }}</span>
     </div>

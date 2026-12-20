@@ -335,6 +335,89 @@ def test_seed_is_added_from_a_folder_once_its_problems_are_fixed(swarm, tmp_path
     assert swarm.post(f"/reports/{swarm.warmup}/give-to-all", data={"on": "1"}).status_code == 422
 
 
+def test_seed_folder_upload_preserves_files_and_citations(swarm):
+    storage = swarm.app.state.storage
+    content = (
+        "# Uploaded baseline\n\n## Abstract\n\nA baseline.\n\n"
+        "![curve](assets/plots/plot.svg)\n[code](code/train.py)\n"
+        f"[warmup (builds upon)](../{swarm.warmup}/report.md)\n"
+    )
+    files = [
+        ("files", ("my folder/report.md", content.encode(), "text/markdown")),
+        ("files", ("my folder/assets/plots/plot.svg", b"<svg/>", "image/svg+xml")),
+        ("files", ("my folder/code/train.py", b"print('fast')", "text/plain")),
+    ]
+    response = swarm.post("/reports/seed/upload", files=files, data={"source": "upload"})
+    assert response.status_code == 303
+    seed = storage.list_reports()[-1]
+    assert response.headers["location"] == f"/reports/{seed.id}?added=1"
+    assert (seed.title, seed.agent_id, seed.give_to_all) == ("Uploaded baseline", None, False)
+    assert (storage.report_dir(seed.id) / "code/train.py").read_bytes() == b"print('fast')"
+    assert not (storage.report_dir(seed.id) / "my folder").exists()
+    assert [citation.target_id for citation in storage.citations_from(seed.id)] == [swarm.warmup]
+    view = swarm.get(response.headers["location"]).text
+    assert f'<img src="/reports/{seed.id}/raw/assets/plots/plot.svg"' in view
+    assert swarm.get(f"/reports/{seed.id}/raw/code/train.py").content == b"print('fast')"
+    response = swarm.post("/reports/seed/upload", files=files, data={"give_to_all": "1"})
+    assert response.status_code == 303 and storage.list_reports()[-1].give_to_all
+
+
+@pytest.mark.parametrize(
+    ("extra", "problem"),
+    [
+        ("../escaped.txt", "invalid relative file path"),
+        ("baseline/../escaped.txt", "invalid relative file path"),
+        ("/baseline/absolute.txt", "invalid relative file path"),
+        ("C:/baseline/absolute.txt", "invalid relative file path"),
+        ("other/data.txt", "single report folder"),
+        ("baseline/report.md", "duplicate file paths"),
+        ("baseline/.etal/home/logins", "contains .etal"),
+    ],
+)
+def test_seed_folder_upload_rejects_bad_paths(swarm, extra, problem):
+    files = [
+        ("files", ("baseline/report.md", b"# Title\n\n## Abstract\n\nHello.")),
+        ("files", (extra, b"other")),
+    ]
+    response = swarm.post("/reports/seed/upload", files=files)
+    assert response.status_code == 422 and problem in response.text
+    assert len(swarm.app.state.storage.list_reports()) == 2
+
+
+def test_seed_upload_validates_report_and_size_limits(swarm):
+    storage = swarm.app.state.storage
+    settings = current_settings(storage)[0]
+    save_settings(storage, dataclasses.replace(settings, max_report_mb=1))
+    valid = b"# Title\n\n## Abstract\n\nHello."
+    for files, problem in (
+        ([], "Choose a folder"),
+        ([("baseline/code/main.py", b"x")], "no report.md"),
+        ([("baseline/report.md", b"Invalid")], "must start with the title"),
+        ([("baseline/report.md", valid), ("baseline/assets/plot.svg", b"<svg/>")], "is not shown"),
+        ([("baseline/report.md", valid), ("baseline/code/a", b"x" * 2**20)], "size limit"),
+        ([("baseline/report.md", valid), ("baseline/code/a", b"x" * 10 * 2**20)], "too large"),
+    ):
+        response = swarm.post(
+            "/reports/seed/upload",
+            files=[("files", file) for file in files],
+        )
+        assert response.status_code == 422 and problem in response.text
+        assert len(storage.list_reports()) == 2
+
+
+def test_seed_server_path_cannot_copy_swarm_data(swarm, tmp_path):
+    storage = swarm.app.state.storage
+    for folder in (storage.data_dir, storage.report_dir(swarm.warmup), storage.data_dir.parent):
+        response = swarm.post("/reports/seed", data={"path": str(folder)})
+        assert response.status_code == 422 and "outside the swarm" in response.text
+    folder = tmp_path / "project"
+    (folder / ".etal").mkdir(parents=True)
+    (folder / "report.md").write_text("# Title\n\n## Abstract\n\nHello.")
+    response = swarm.post("/reports/seed", data={"path": str(folder)})
+    assert response.status_code == 422 and "contains .etal" in response.text
+    assert len(storage.list_reports()) == 2
+
+
 def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):
     storage = swarm.app.state.storage
     orchestrator = swarm.app.state.orchestrator

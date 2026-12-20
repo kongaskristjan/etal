@@ -109,6 +109,7 @@ src/etal/
     settings_diff.py a revision's displayed values, changes between two revisions, line_diff()
     markdown.py      render_markdown, render_report: report markdown to sanitised HTML; rewrite_url
     report_files.py  resolve (safe paths inside a report folder), list_files, raw_response
+    seed_upload.py   bounded multipart folder upload and temporary staging for seed import
     agent_logs.py    read (whole lines of a log by byte range), the agent files a page may
                      serve, denied_hosts
     pages/
@@ -327,7 +328,7 @@ Only `reports/` and `logs/` are read by the pages. With the `delete_workspaces` 
 
 `reports/ingest.py` is pure filesystem code; the citation types are storage's `CitationType`. `validate_report(folder, reports_root, max_bytes)` checks a submitted `<type>-<id>/` folder (its name is the report id) and returns title, abstract, typed citations and a list of problems (broken links, untyped citations, figures in `assets/` that report.md does not show, ...), each phrased so the submitting agent can fix it. The caller copies an accepted folder into storage and then calls `write_citations`; for an overview it writes the report's own file only (`one_way`), so the cited reports' files do not name it.
 
-`reports/seed.py` has `import_seed(storage, folder, max_bytes, give_to_all)` for the human's own report: the folder is validated where it lies, under its own name, and then stored as `seed-<6 hex>` (an id no agent has) without an author. It returns the report, or the problems to fix in the folder.
+`reports/seed.py` has `import_seed(storage, folder, max_bytes, give_to_all)` for the human's own report: the folder is validated where it lies, under its own name, and then stored as `seed-<6 hex>` (an id no agent has) without an author. It returns the report, or the problems to fix in the folder. The seed form can copy a folder from an absolute path on the server or upload a folder chosen in the browser. `web/seed_upload.py` uses a bounded multipart stream with disk spooling, rejects unsafe or conflicting relative paths, restores the folder tree in temporary storage and passes it to `import_seed`. The seed importer also rejects `.etal` and active swarm data folders.
 
 ```mermaid
 flowchart LR

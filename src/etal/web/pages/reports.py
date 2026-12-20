@@ -26,6 +26,7 @@ from etal.storage import (
 )
 from etal.web import report_files
 from etal.web.markdown import IFRAME_SANDBOX, render_markdown, render_report
+from etal.web.seed_upload import MAX_UPLOAD_FILES, receive_seed
 from etal.web.ui import NavEntry, form_values, get_storage, multiplier, render, type_choices
 
 NAV = NavEntry("Reports", "/reports", order=10)
@@ -203,13 +204,38 @@ async def report_list(
 
 @router.get("/seed")
 async def seed_form(request: Request) -> HTMLResponse:
-    """The form that adds a seed report from a folder on this machine."""
-    return render(request, "reports/seed.html", {"path": "", "give_to_all": True, "problems": []})
+    """The form that adds a seed report from a folder."""
+    return _seed_page(request)
+
+
+def _seed_page(
+    request: Request,
+    *,
+    source: str = "upload",
+    path: str = "",
+    give_to_all: bool = True,
+    problems: list[str] | None = None,
+) -> HTMLResponse:
+    max_bytes = int(current_settings(get_storage(request))[0].max_report_mb * 2**20)
+    response = render(
+        request,
+        "reports/seed.html",
+        {
+            "source": source,
+            "path": path,
+            "give_to_all": give_to_all,
+            "problems": problems or [],
+            "max_bytes": max_bytes,
+            "max_files": MAX_UPLOAD_FILES,
+        },
+    )
+    response.status_code = 422 if problems else 200
+    return response
 
 
 @router.post("/seed")
 async def add_seed(request: Request) -> Any:
-    """Import the folder as a seed report, or show the form again with what to fix in it."""
+    """Import a report folder on the server."""
     storage = get_storage(request)
     form = await form_values(request)
     path = form.get("path", "").strip()
@@ -221,10 +247,20 @@ async def add_seed(request: Request) -> Any:
             storage, Path(path), max_bytes=max_bytes, give_to_all=give_to_all
         )
     if report is None:
-        context = {"path": path, "give_to_all": give_to_all, "problems": problems}
-        response = render(request, "reports/seed.html", context)
-        response.status_code = 422
-        return response
+        return _seed_page(
+            request, source="server", path=path, give_to_all=give_to_all, problems=problems
+        )
+    return RedirectResponse(f"{router.prefix}/{report.id}?added=1", status_code=303)
+
+
+@router.post("/seed/upload")
+async def upload_seed(request: Request) -> Any:
+    """Upload a browser folder and validate it with the same importer."""
+    storage = get_storage(request)
+    max_bytes = int(current_settings(storage)[0].max_report_mb * 2**20)
+    report, problems, give_to_all = await receive_seed(request, storage, max_bytes)
+    if report is None:
+        return _seed_page(request, give_to_all=give_to_all, problems=problems)
     return RedirectResponse(f"{router.prefix}/{report.id}?added=1", status_code=303)
 
 

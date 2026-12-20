@@ -206,3 +206,13 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
   table.data th, table.data td { padding: 0.4rem 0.35rem; }
   .prose { font-size: 1.05rem; }
 }
+
+/* Seed folder source */
+.seed-source { margin: 0 0 1rem; padding: 0; border: 0; min-width: 0; }
+.seed-source legend { font-weight: 600; }
+.seed-option { margin-top: 0.8rem; }
+.seed-source-fields { padding: 0.5rem 0 0.2rem 1.5rem; }
+.seed-source-fields > label { display: block; font-size: 0.9rem; margin-bottom: 0.35rem; }
+.seed-source-fields input[type="file"] { max-width: 100%; }
+.seed-folder-error { color: var(--bad); margin: 0.4rem 0; overflow-wrap: anywhere; }
+#seed-folder-summary { overflow-wrap: anywhere; }

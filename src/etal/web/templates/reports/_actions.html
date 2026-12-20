@@ -5,5 +5,5 @@
   <a class="latest-overview" href="/reports/{{ latest_overview.id }}" title="{{ latest_overview.title }}">Latest overview <span class="dim">{{ latest_overview.created_at | ago }}</span></a>
   {% endif %}
   <span class="with-tip"><a class="button" href="/reports/overview">{{ "Overview in progress…" if overview_in_progress else "Write overview" }}</a>{{ tip("Write overview", "Starts an agent that reads all reports and writes a digest for you: what is established, where reports disagree, promising directions and dead ends. Agents are never given overviews.") }}</span>
-  <span class="with-tip"><a class="button" href="/reports/seed">Add seed report</a>{{ tip("Add seed report", "Adds a report you wrote yourself from a folder on this machine, eg. a fast baseline implementation that agents build on.") }}</span>
+  <span class="with-tip"><a class="button" href="/reports/seed">Add seed report</a>{{ tip("Add seed report", "Adds a report you wrote yourself from a folder on your computer or the swarm server, eg. a fast baseline implementation that agents build on.") }}</span>
 </p>

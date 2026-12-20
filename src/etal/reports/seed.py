@@ -30,8 +30,23 @@ def import_seed(
         return None, [f"There is no folder `{folder}` on this machine."]
     if not os.access(folder, os.R_OK | os.X_OK):
         return None, [f"`{folder}` cannot be read; make it readable (`chmod -R u+rwX`)."]
+    resolved = folder.resolve()
+    data_dir = storage.data_dir.resolve()
+    if data_dir.is_relative_to(resolved) or any(
+        resolved.is_relative_to((data_dir / name).resolve())
+        for name in ("agents", "reports", "home", "kit")
+    ):
+        return None, ["Choose a dedicated report folder outside the swarm's managed data."]
     if not os.path.isfile(folder / "report.md"):
         return None, [f"`{folder}` has no `report.md`; write the report there."]
+    if any(part.casefold() == ".etal" for part in resolved.parts) or any(
+        path.name.casefold() == ".etal" for path in folder.rglob("*")
+    ):
+        return None, ["The folder contains .etal data. Choose a dedicated report folder."]
+    if any((folder / name).is_dir() for name in ("citations.json", ".citations.json.tmp")):
+        return None, [
+            "Remove directories named citations.json or .citations.json.tmp from the report."
+        ]
     report_id = _new_id(storage)
     reports_root = storage.report_dir(report_id).parent
     result = validate_report(folder, reports_root, max_bytes)
