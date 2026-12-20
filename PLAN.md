@@ -28,6 +28,7 @@ The goal is to maximize the research efficiency, diversity and scalability. In o
   - Randomly hide part or all of the prior research before agent decides its research direction
     - Agents still have access to available cited research and research that cites that research
   - Agents which criticize prior research results and methods
+  - Agents which search online and synthesize relevant findings from external sources
   - Novelty ranking which boosts outlier research directions (deferred)
   - Use different LLMs concurrently in parallel research tasks
 - Parallel researchers must collaborate on GPU resources
@@ -38,7 +39,7 @@ The goal is to maximize the research efficiency, diversity and scalability. In o
 
 Every agent is given a clean container with the ability to write and run any scripts. The sandbox itself is tightly limited: network access is restricted to the agent's LLM provider and an allowlist of package sources, datasets and paper sites. Regular agents also get their slice of GPU. Most regular agents also receive other agents' reports, with reproducing code and artifacts.
 
-Every regular agent's goal is to produce a single report with a well-supported finding. Negative results are just as valid as positive ones. By default the researcher chooses what to test within its accepted direction, delegates implementation and experiments to one sub-agent, and interprets the results itself. The human can edit this guidance or turn it off in Settings.
+Every regular agent's goal is to produce a single report with well-supported findings. Negative results are just as valid as positive ones. By default the researcher chooses what to investigate within its accepted direction, delegates implementation and experiments or source discovery and review to one sub-agent, and interprets the evidence itself. The human can edit this guidance or turn it off in Settings.
 
 ### 2.1 Agent lifecycle
 
@@ -72,19 +73,22 @@ sequenceDiagram
 
 ### 2.2 Agent types
 
-The orchestrator spawns regular agents with a random type. The agent types are chosen so as to improve discovery diversity. The human can add, change and remove types in the settings, each with a name, an objective, a weight, the number of prior reports it is given and the number of reports that must exist before it is spawned. The three regular types below are the defaults: Compound and Criticize agents are only spawned once there are at least 3 reports; until then their probability is spread over the remaining types.
+The orchestrator spawns regular agents with a random type. The agent types are chosen so as to improve discovery diversity. The human can add, change and remove types in the settings, each with a name, an objective, a weight, the number of prior reports it is given and the number of reports that must exist before it is spawned. Online agents are eligible from the start, Independent agents after 2 reports, and Compound and Criticize agents after 3 reports. The weights of eligible types are normalized at each spawn.
 
 | Type | Probability | Report access | Objective |
 |---|---:|---|---|
 | **Regular** |
 | Independent Research | 30% | None | Uncover and understand patterns or techniques that could be related to the core objective. |
-| Compound | 40% | Subset | Find patterns and open questions in the available evidence. Run follow-up experiments to explain and improve existing techniques. |
+| Compound | 30% | Subset | Find patterns and open questions in the available evidence. Run follow-up experiments to explain and improve existing techniques. |
 | Criticize | 30% | Subset | Test prior claims, assumptions and failure modes. Treat confirmation and refutation as equally useful. May reproduce prior results. |
+| Online | 10% | Subset | Actively search online and synthesize evidence from linked sources relevant to the research goal or prior reports' conclusions and open questions. |
 | **Special** |
 | Duplication checker | every regular agent | Full | Picks the first of an agent's proposed directions that doesn't duplicate existing research, so agents don't waste time on identical research |
 | Full overview | human launched | Full | A summary of the most useful directions and results |
 
 A full overview is written for the human only: it is never given to another agent (not sampled, not fetchable, not shown to the duplication checker), and neither the overview nor its citations count as research.
+
+Every regular type may use external sources within the available network access. The Online type explicitly prioritizes source research and its reports can be based on a synthesis without new experiments.
 
 For improved diversity, different models and coding harnesses are sampled. Initially Claude Code and Codex will be supported, each as the vendor's unmodified CLI, authenticated with either a subscription login or an API key. A setting chooses between the two: with subscription billing no API key reaches the sandboxes, with API billing the API key in the orchestrator's environment is passed into the sandboxes of its harness and no subscription login is used. Subscription logins live in one agent home directory inside the data directory, shared by subscription containers. The human logs in once per CLI there. API-billed containers have private homes. Both modes keep the human's CLI logins outside the containers.
 
@@ -113,11 +117,11 @@ The agents will have access to prior results in the following format:
 
 If an agent asks for a citing result, the corresponding folder will be given to it.
 
-The agent must produce a new `report.md`, `assets/` and `code/` artifacts at a given name/id. Note that `citations.json` does not need to be filled, as this is done by the orchestrator. It lists citations in both directions with their type, so a reader immediately sees whether a report has been reproduced or contradicted.
+The agent must produce a new `report.md` and include any figures and code used for experiments in `assets/` and `code/` at a given name/id. Note that `citations.json` does not need to be filled, as this is done by the orchestrator. It lists citations in both directions with their type, so a reader immediately sees whether a report has been reproduced or contradicted.
 
-The report should list its claims, each with its evidence and the number of seeds behind it.
+The report should list its claims, each with its evidence. Experimental claims should include the number of seeds where applicable. Source-based findings must link the external sources they use.
 
-The report should cite other reports with regular markdown links. Images are linked as markdown images. Interactive figures are standalone HTML files in `assets/`, linked the same way and shown in a sandboxed frame. All links/images should be referenced by their relative path, which stays fixed.
+The report should cite other reports with regular markdown links. Images are linked as markdown images. Interactive figures are standalone HTML files in `assets/`, linked the same way and shown in a sandboxed frame. Links to reports and local images should use their relative path, which stays fixed.
 
 To improve citation network quality, they should be classified according to this table:
 

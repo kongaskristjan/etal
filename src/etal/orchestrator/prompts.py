@@ -128,7 +128,7 @@ def wrap_up_message(settings: Settings, agent: Agent) -> str:
     if agent.time_budget_s is not None:
         grace.append(duration(settings.grace_time_s))
     return (
-        "Your budget is used up. Stop experimenting now. Write your report from the results you "
+        "Your budget is used up. Stop investigating now. Write your report from the evidence you "
         "already have, say plainly in it what is unfinished or uncertain, and run `etal submit` "
         f"until it is accepted. You have {' and '.join(grace)} for this. Then you are stopped, "
         "and work that is not submitted is lost."

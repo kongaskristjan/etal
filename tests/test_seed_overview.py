@@ -52,7 +52,16 @@ async def test_seed_given_to_all_reaches_independent_agents_until_switched_off(s
     (folder / "report.md").write_text("# Fast baseline\n\n## Abstract\n\nA fast loop.\n")
     seed, problems = import_seed(storage, folder, max_bytes=10**6)
     assert problems == []
-    configure(swarm, delete_workspaces=False)
+    configure(
+        swarm,
+        delete_workspaces=False,
+        agent_types=types(
+            independent={"min_reports": 0},
+            compound={"weight": 0},
+            criticize={"weight": 0},
+            online={"weight": 0},
+        ),
+    )
 
     [agent] = await run_agents(swarm)
     assert (agent.type, agent.status) == ("independent", AgentStatus.DONE)
@@ -116,12 +125,18 @@ async def test_overview_runs_beside_a_full_paused_swarm_and_stays_out_of_its_way
     assert (fetched.report_id, fetched.reason) == (written[-1], DeliveryReason.REQUEST)
 
     # Three research reports and the overview: the overview does not count as a fourth.
-    early = await run_one_more(swarm, agent_types=types(compound={"min_reports": 4}))
+    early = await run_one_more(
+        swarm,
+        agent_types=types(
+            compound={"min_reports": 4}, criticize={"weight": 0}, online={"weight": 0}
+        ),
+    )
     assert early.type == "independent"
     # A Compound agent that is given everything gets no overview, nor does its checker.
     only_compound = types(
         independent={"weight": 0},
         criticize={"weight": 0},
+        online={"weight": 0},
         compound={"min_reports": 4, "reports": 99},
     )
     reader = await run_one_more(swarm, agent_types=only_compound)

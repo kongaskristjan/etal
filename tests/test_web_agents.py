@@ -151,11 +151,19 @@ def test_list_with_filters_and_gpu_summary(client):
     gone = spawn(storage, "deep-dive", AgentStatus.DONE)
     page = client.get("/agents").text
     options = re.findall(r'<option value="([^"]*)"', page)
-    assert options == ["", "independent", "compound", "criticize", "deep-dive", "overview"]
+    assert options == [
+        "",
+        "independent",
+        "compound",
+        "criticize",
+        "online",
+        "deep-dive",
+        "overview",
+    ]
     assert f'<span class="tag {type_class("deep-dive")}">deep-dive</span>' in page
     assert listed(client.get("/agents?type=deep-dive").text) == [("done", gone.id)]
     assert type_class("overview") == "type-overview"
-    assert len({type_class(kind.name) for kind in DEFAULT_AGENT_TYPES}) == 3
+    assert len({type_class(kind.name) for kind in DEFAULT_AGENT_TYPES}) == len(DEFAULT_AGENT_TYPES)
 
     # The report view links to its author and to the agents that read it.
     report = client.get(f"/reports/{report_id}").text

@@ -117,7 +117,7 @@ def test_cli_prints_the_budget_and_explains_refusals(swarm, monkeypatch, capsys)
     finally:
         swarm.pool.fake = False
     out = capsys.readouterr().out
-    assert "GPU: none on this node. Run your experiments on the CPU." in out
+    assert "GPU: none on this node. Use the CPU for any experiments." in out
     assert "etal_gpu" not in out
 
     assert cli.main(["propose", "only one direction"]) == 1

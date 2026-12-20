@@ -2,7 +2,7 @@
 
 A harness for autonomous research by a swarm of AI agents on a single GPU node.
 
-You set a research goal. Coding agents (Claude Code, Codex) each pick a direction, run experiments and write a report with code and figures. Later agents are given earlier reports to build on, reproduce and contradict, and cite them with the kind of relation. You read the growing library in a web interface and steer the swarm from there.
+You set a research goal. Coding agents (Claude Code, Codex) each pick a direction, investigate it and write a report backed by experiments or linked external sources. Later agents are given earlier reports to build on, reproduce and contradict, and cite them with the kind of relation. You read the growing library in a web interface and steer the swarm from there.
 
 ```mermaid
 flowchart TD
@@ -17,7 +17,7 @@ flowchart TD
 
 | Diverse | Steerable | Contained |
 |---|---|---|
-| **Agent types.** Each type has its own instruction and its own view of earlier work. By default Independent agents see no reports, Compound agents build on a sample, Criticize agents test claims. Add your own. | **Goal and instructions** can be changed while the swarm runs. Every change is kept as a revision. | **A container per agent**, with only its own workspace and the reports it was given. |
+| **Agent types.** Online agents search external sources, Independent agents explore independently, Compound agents build on a sample of reports, and Criticize agents test claims. All types can consult online sources. Add your own. | **Goal and instructions** can be changed while the swarm runs. Every change is kept as a revision. | **A container per agent**, with only its own workspace and the reports it was given. |
 | **A different sample for each agent.** Prior reports are drawn at random, weighted towards new ones and the ones you boosted. | **Boosts.** Raise a report's weight to have agents receive it more often, or set it to 0 to retire it. | **Network allowlist.** Agents reach the outside only through a proxy that lets through LLM APIs, package indexes and paper sites. |
 | **Duplicate check.** An agent proposes 3 to 5 directions and pursues the first that no earlier report covers. | **Assignments.** An instruction that a share of future agents receives, optionally with reports you pick. | **GPU leases.** An agent asks for GPU memory and waits in a queue until it is free. |
 | **Mixed models.** Each agent's model is drawn from a weighted list across Claude Code and Codex. | **Seed reports and overviews.** Give every agent your own baseline; ask for a digest of all reports at any time. | **Budgets and billing.** Optional cost and time limits per agent and a spend cap. Agents use your subscription login; API keys reach them only if you choose so. |
@@ -40,7 +40,7 @@ make run    # serves on http://127.0.0.1:8000
 
 Under **Settings → Models**, each researcher model, the duplicate checker and the overview writer have their own effort level and optional sub-agent model and effort. **Default** lets the CLI decide. A sub-agent uses its parent’s CLI and may override the suggested defaults.
 
-In **Settings → Prompts**, **Encourage delegation** asks each new researcher to use one sub-agent for implementation and experiments. Edit **Delegation prompt** to change the division of work. Turning the switch off omits this guidance and still allows delegation.
+In **Settings → Prompts**, **Encourage delegation** asks each new researcher to use one sub-agent for implementation and experiments or source discovery and review. Edit **Delegation prompt** to change the division of work. Turning the switch off omits this guidance and still allows delegation.
 
 On a GPU node with Docker:
 

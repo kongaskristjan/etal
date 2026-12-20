@@ -39,9 +39,10 @@ def test_defaults_when_nothing_is_stored(storage):
     assert not settings.running
     assert settings.cost_budget_usd is settings.time_budget_s is settings.spend_cap_usd is None
     assert [(t.name, t.weight, t.reports, t.min_reports) for t in settings.agent_types] == [
-        ("independent", 30, 0, 0),
-        ("compound", 40, 4, 3),
+        ("independent", 30, 0, 2),
+        ("compound", 30, 4, 3),
         ("criticize", 30, 4, 3),
+        ("online", 10, 4, 0),
     ]
     assert settings.fallback_type == "compound"
     assert settings.models == (ModelChoice("fake", "mocked", 1.0),)

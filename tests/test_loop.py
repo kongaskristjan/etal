@@ -119,9 +119,9 @@ async def test_agent_runs_to_a_stored_report(swarm):
     [agent] = await run_agents(swarm, goal="Understand logistic regression.")
 
     assert (agent.status, agent.failure_reason) == (AgentStatus.DONE, None)
-    assert agent.type == "independent"  # no reports yet, so no other type is drawn
+    assert agent.type == "online"  # no reports yet, so no other type is drawn
     assert agent.settings_revision_id == storage.list_settings_revisions()[0].id
-    assert agent.report_id == f"independent-{agent.id}"
+    assert agent.report_id == f"online-{agent.id}"
     assert (storage.report_dir(agent.report_id) / "report.md").is_file()
 
     lines = log_lines(storage, agent)
@@ -137,7 +137,7 @@ async def test_agent_runs_to_a_stored_report(swarm):
     prompt = (storage.logs_dir(agent.id) / PROMPT_FILE).read_text()
     assert prompt.startswith("You are one researcher")
     assert "## Research goal\n\nUnderstand logistic regression." in prompt
-    assert "## Your objective\n\nYour agent type is independent. Uncover" in prompt
+    assert "## Your objective\n\nYour agent type is online. Actively search online" in prompt
     assert prompt.endswith(current_settings(storage)[0].delegation_prompt + "\n")
     assert "one sub-agent" in prompt
     assert "budget" not in prompt.lower()
@@ -188,7 +188,7 @@ async def test_agent_out_of_budget_submits_in_the_wrap_up(tmp_path):
         await until(lambda: not swarm.orchestrator.active_agent_ids)
 
         [agent] = storage.list_agents()
-        assert (agent.status, agent.report_id) == (AgentStatus.DONE, f"independent-{agent.id}")
+        assert (agent.status, agent.report_id) == (AgentStatus.DONE, f"online-{agent.id}")
         prompt = (storage.logs_dir(agent.id) / PROMPT_FILE).read_text()
         assert "## Your budget\n\nYou have $0.03 of model usage at list price" in prompt
         assert "from now" not in prompt
@@ -316,7 +316,9 @@ async def test_assignments_are_received_with_their_instructions_and_reports(swar
     receiver, other = await run_agents(
         swarm,
         count=2,
-        agent_types=types(compound={"min_reports": 99}, criticize={"min_reports": 99}),
+        agent_types=types(
+            compound={"min_reports": 99}, criticize={"min_reports": 99}, online={"weight": 0}
+        ),
         several_assignments=True,
     )
 

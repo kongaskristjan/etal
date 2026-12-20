@@ -57,7 +57,10 @@ def test_form_covers_every_setting_and_shows_the_values_in_effect(client):
     assert "The defaults are in effect" in page
     assert 'name="concurrency" value="2"' in page
     assert 'name="agent_types.1.name" value="compound"' in page
-    assert 'name="agent_types.1.weight" value="40"' in page
+    assert 'name="agent_types.1.weight" value="30"' in page
+    assert 'name="agent_types.3.name" value="online"' in page
+    assert 'name="agent_types.3.weight" value="10"' in page
+    assert 'name="agent_types.3.min_reports" value="0"' in page
     assert '<option value="compound" selected>compound</option>' in page
     assert 'name="cost_budget_usd" value="" placeholder="no limit"' in page
     assert '<option value="fake" selected>fake</option>' in page
@@ -471,17 +474,22 @@ def test_agent_types_are_added_and_removed_and_show_in_the_revisions(client):
     response = client.post("/settings", data=form | {"fallback_type": "deep-dive"})
     assert response.headers["location"] == "/settings?saved=2"
     settings = current_settings(client.storage)[0]
-    assert [kind.name for kind in settings.agent_types] == ["compound", "criticize", "deep-dive"]
-    assert settings.agent_types[2] == AgentType("deep-dive", "Dig.\nThen dig more.", 5, 2, 1)
+    assert [kind.name for kind in settings.agent_types] == [
+        "compound",
+        "criticize",
+        "online",
+        "deep-dive",
+    ]
+    assert settings.agent_types[3] == AgentType("deep-dive", "Dig.\nThen dig more.", 5, 2, 1)
     assert settings.fallback_type == "deep-dive"
 
     page = client.get("/settings").text
-    assert 'name="agent_types.2.name" value="deep-dive"' in page
+    assert 'name="agent_types.3.name" value="deep-dive"' in page
     assert '<option value="deep-dive" selected>deep-dive</option>' in page
 
     view = client.get("/settings/revisions/2").text
-    names = 'independent, compound, criticize</span> <span class="arrow">→</span> '
-    assert names + '<span class="new">compound, criticize, deep-dive</span>' in view
+    names = 'independent, compound, criticize, online</span> <span class="arrow">→</span> '
+    assert names + '<span class="new">compound, criticize, online, deep-dive</span>' in view
     assert "<h3>Agent type deep-dive: instruction</h3>" in view
     assert '<div class="line add">Then dig more.</div>' in view
     assert "<h3>Agent type independent: instruction</h3>" in view

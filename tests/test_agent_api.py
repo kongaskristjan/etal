@@ -313,6 +313,30 @@ async def test_failed_check_is_run_again_on_the_next_propose(client, storage, ch
     assert checker.calls == 2
 
 
+async def test_online_agent_can_submit_a_source_review(client, storage, tmp_path):
+    prior = make_report(storage, tmp_path)
+    agent = make_agent(storage, type="online")
+    give(storage, agent, prior)
+    await propose(client, agent)
+    report_id = f"online-{agent.id}"
+    folder = workspace_reports(storage, agent) / report_id
+    source = "https://example.com/paper"
+    synthesis = (
+        "# Source review\n\n## Abstract\n\nThe prior finding is consistent with published work.\n\n"
+        f"[A paper]({source}) describes a similar result to "
+        f"[the prior report (relates)](../{prior.id}/report.md).\n"
+    )
+    (folder / "report.md").write_text(synthesis)
+
+    reply = (await client.post("/agent-api/submit", headers=auth(agent))).json()
+    assert reply["accepted"] and reply["report"] == report_id
+    assert storage.get_report(report_id).type == "online"
+    assert (storage.report_dir(report_id) / "report.md").read_text() == synthesis
+    assert [(c.target_id, c.type) for c in storage.citations_from(report_id)] == [
+        (prior.id, "relates")
+    ]
+
+
 async def test_submit_lists_problems_then_stores_the_report(client, storage, tmp_path):
     cited = make_report(storage, tmp_path)
     given = make_report(storage, tmp_path, cites=[(cited.id, "relates")])

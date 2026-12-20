@@ -27,9 +27,18 @@ def test_types_are_drawn_by_weight_once_the_reports_reach_their_minimum():
     def draw(types, report_count, n):
         return Counter(choose_type(types, report_count, rng).name for _ in range(n))
 
-    assert draw(DEFAULT_AGENT_TYPES, 2, 50) == {"independent": 50}
+    for count in (0, 1):
+        assert draw(DEFAULT_AGENT_TYPES, count, 50) == {"online": 50}
+    early = draw(DEFAULT_AGENT_TYPES, 2, 2000)
+    assert set(early) == {"independent", "online"}
+    assert 0.7 < early["independent"] / 2000 < 0.8
     late = draw(DEFAULT_AGENT_TYPES, 3, 2000)
-    assert [round(late[kind.name] / 2000, 1) for kind in DEFAULT_AGENT_TYPES] == [0.3, 0.4, 0.3]
+    assert [round(late[kind.name] / 2000, 1) for kind in DEFAULT_AGENT_TYPES] == [
+        0.3,
+        0.3,
+        0.3,
+        0.1,
+    ]
 
     types = (
         AgentType("unused", "x", weight=0),

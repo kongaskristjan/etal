@@ -135,7 +135,7 @@
         crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
       }
     }
-    return "type-c" + ((crc ^ -1) >>> 0) % 6;
+    return "type-c" + ((crc ^ -1) >>> 0) % 9;
   }
 
   var typeChoice = form.querySelector("[data-type-choice]");

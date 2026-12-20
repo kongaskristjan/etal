@@ -287,13 +287,16 @@ label + .tip { margin-left: -1.05rem; }
 
 .tag { color: var(--muted); border: 1px solid var(--border); }
 .tag::before { content: ""; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.35em; border-radius: 50%; background: var(--muted); }
-/* An agent type's colour, set by `type_class`: one of six derived from its name. */
-.type-c0 { --type-colour: #2a9d8f; }
+/* An agent type's colour, set by `type_class`: one of nine derived from its name. */
+.type-c0 { --type-colour: #7f9a2c; }
 .type-c1 { --type-colour: #c9577a; }
-.type-c2 { --type-colour: #6a72d9; }
-.type-c3 { --type-colour: #7f9a2c; }
+.type-c2 { --type-colour: #3b8fd0; }
+.type-c3 { --type-colour: #2a9d8f; }
 .type-c4 { --type-colour: #d9902f; }
-.type-c5 { --type-colour: #3b8fd0; }
+.type-c5 { --type-colour: #6a72d9; }
+.type-c6 { --type-colour: #a76a47; }
+.type-c7 { --type-colour: #657587; }
+.type-c8 { --type-colour: #a052bc; }
 .tag::before { background: var(--type-colour, var(--muted)); }
 /* The types that are not researchers' reports are filled, so they stand out in a list. */
 .tag.type-seed { color: var(--good); background: var(--good-bg); border-color: transparent; font-weight: 600; }

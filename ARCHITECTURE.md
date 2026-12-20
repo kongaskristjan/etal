@@ -195,7 +195,7 @@ flowchart TD
 
 | | Values | Meaning |
 |---|---|---|
-| researcher types | the names of `Settings.agent_types` (by default `independent`, `compound`, `criticize`) | Spawned at random, receive assignments. The human can rename or remove a type; its agents and reports keep the old name. |
+| researcher types | the names of `Settings.agent_types` (by default `independent`, `compound`, `criticize`, `online`) | Spawned at random, receive assignments. The human can rename or remove a type; its agents and reports keep the old name. |
 | `SpecialType.OVERVIEW` | `overview` | A special agent, launched by the human, and its report. The duplicate checker is a session on behalf of an agent, not an agent row. |
 | `SpecialType.SEED` | `seed` | A report written by the human, without an author. |
 
@@ -505,7 +505,7 @@ flowchart LR
     several -->|off| one["one hit at random"]
 ```
 
-The agent row records the settings revision and budgets at launch. `agent_prompt` combines `agent_instructions`, the goal, the type's objective, seed reports, assignments and their selected reports, and any budget. With `encourage_delegation` on (the default), it appends the editable `delegation_prompt` to each new researcher's prompt. The switch controls only this text. The harness handles sub-agent creation. The complete prompt is kept in `logs/prompt.md`.
+The agent row records the settings revision and budgets at launch. `agent_prompt` combines `agent_instructions`, the goal, the type's objective, seed reports, assignments and their selected reports, and any budget. The default instructions accommodate experiments and source reviews, and the `online` type's editable objective calls for actively searching online and synthesizing relevant findings with source links. It uses the same network access and report format as other researchers. With `encourage_delegation` on (the default), `agent_prompt` appends the editable `delegation_prompt` to each new researcher's prompt. The switch controls only this text. The harness handles sub-agent creation. The complete prompt is kept in `logs/prompt.md`.
 
 ### Agent run
 

@@ -158,7 +158,7 @@ def multiplier(value: float) -> str:
     return f"{value:.15g}x"
 
 
-TYPE_COLOURS = 6
+TYPE_COLOURS = 9
 
 
 def type_class(name: str) -> str:
