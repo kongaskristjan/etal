@@ -11,8 +11,8 @@ Containers are attached to one internal bridge network (`NETWORK`): they have no
 cannot reach each other, only the host's address on that network (its gateway), where the
 orchestrator serves the agent API and the allowlisting proxy.
 
-Not run by the test suite against a real Docker: the tests check the command lines with a fake
-`docker` executable. `HANDOVER.md` has the procedure to verify it on a real node.
+Unit tests check the command lines with a fake `docker` executable. `make check-docker`
+runs a scripted researcher and checks network access and interruption with real Docker.
 """
 
 import asyncio

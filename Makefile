@@ -1,5 +1,5 @@
-.PHONY: run test test-min-python lint format schema check-claude check-codex image login-claude login-codex \
-	agent-shell
+.PHONY: run test test-min-python lint format schema check-claude check-codex check-docker check-gpu \
+	image login-claude login-codex agent-shell
 
 DATA_DIR ?= data
 DOCKER_IMAGE ?= etal-agent
@@ -33,6 +33,14 @@ schema:
 # Real Claude Code sessions (costs a few cents); not part of `make test`.
 check-claude:
 	uv run pytest -s -p no:cacheprovider checks/test_claude_real.py
+
+# A scripted agent in the real Docker sandbox. Requires make image and access to PyPI.
+check-docker:
+	uv run pytest -s -p no:cacheprovider checks/test_docker_real.py
+
+# Test torch leases with the node's GPUs in Docker.
+check-gpu:
+	uv run pytest -s -p no:cacheprovider checks/test_gpu_real.py
 
 # Real Codex sessions (costs a few cents); not part of `make test`. Streams go to codex-check/.
 check-codex:

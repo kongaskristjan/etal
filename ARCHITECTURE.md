@@ -27,6 +27,7 @@ flowchart LR
 pyproject.toml   uv project, ruff and pytest config
 Makefile         run, test, test-min-python (the suite on Python 3.12), lint, format;
                  check-claude, check-codex (opt-in real CLI sessions);
+                 check-docker, check-gpu (opt-in checks in real containers);
                  image, login-claude, login-codex, agent-shell (the Docker sandboxes)
 docker/Dockerfile  the image of the Docker sandboxes
 src/etal/
@@ -689,7 +690,7 @@ A session log is the harness CLI's raw output, plus one line of the orchestrator
 
 ### Docker sandbox
 
-`sandbox/docker.py` drives the `docker` CLI; `backend.py` sets up what its containers talk to. Verified by hand on a GPU node (`HANDOVER.md` has the procedure); the tests run it against a fake `docker` that records its arguments and executes the containers' commands locally.
+`sandbox/docker.py` drives the `docker` CLI. `backend.py` sets up what its containers talk to. The unit tests run against a fake `docker` that records its arguments and executes the containers' commands locally. `make check-docker` runs the real image with a temporary data directory and scripted agents, covering the report lifecycle, network, private home, process interruption and cleanup.
 
 | Call | Command |
 |---|---|
