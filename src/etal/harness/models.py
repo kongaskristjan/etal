@@ -13,6 +13,18 @@ CURRENT_MODELS: dict[str, tuple[str, ...]] = {
 }
 
 _PREFIXES = {"claude-": "claude", "gpt-": "codex"}
+_COMMON_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+def effort_levels(harness: str, model: str) -> tuple[str, ...]:
+    """Supported overrides for the listed models. Custom IDs get all of their CLI's levels."""
+    if harness == "claude" or (harness == "codex" and model == "gpt-6-luna"):
+        return _COMMON_EFFORTS
+    if harness == "codex":
+        if model in ("gpt-6.2-sol", "gpt-6.1-terra"):
+            return (*_COMMON_EFFORTS, "ultra")
+        return (*_COMMON_EFFORTS, "ultra", "persistent")
+    return ()
 
 
 def harness_of(model: str) -> str | None:
