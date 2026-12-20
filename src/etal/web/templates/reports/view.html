@@ -14,7 +14,7 @@
         {{ m.type_tag(report.type) }}
         <span><code>{{ report.id }}</code></span>
         {% if agent %}
-        <span>agent <code>{{ agent.id }}</code></span>
+        <span>agent <a href="/agents/{{ agent.id }}"><code>{{ agent.id }}</code></a></span>
         <span>{{ agent.model }} <span class="dim">via {{ agent.harness }}</span></span>
         {% else %}
         <span>written by the human</span>
@@ -85,8 +85,8 @@
       <ul class="entries">
         {% for reader, result in read_by %}
         <li>
-          {% if result %}{{ m.report_link(result) }}
-          {% else %}<span class="dim">agent <code>{{ reader.id }}</code> ({{ reader.type }}, {{ reader.model }}): {{ reader.status | replace("_", " ") }}, no report</span>{% endif %}
+          {% if result %}{{ m.report_link(result) }} <span class="entry-meta">· agent <a href="/agents/{{ reader.id }}"><code>{{ reader.id }}</code></a></span>
+          {% else %}<span class="dim">agent <a href="/agents/{{ reader.id }}"><code>{{ reader.id }}</code></a> ({{ reader.type }}, {{ reader.model }}): {{ reader.status | replace("_", " ") }}, no report</span>{% endif %}
         </li>
         {% else %}
         <li class="none">Not given to any agent yet.</li>

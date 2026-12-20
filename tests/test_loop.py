@@ -1,11 +1,13 @@
 """Tests for the orchestrator loop: fake agents run by the real app on a real socket."""
 
 import asyncio
+import contextlib
 import dataclasses
 import json
 import random
 import socket
 from contextlib import asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -277,6 +279,36 @@ async def test_shutdown_fails_running_agents_without_pausing_the_swarm(tmp_path)
         assert swarm.orchestrator.active_agent_ids == []
         assert swarm.orchestrator.pause_reason is None
         assert current_settings(storage)[0].running
+
+
+def processes_of(agent):
+    """The ids of the live processes that carry the agent's token in their environment."""
+    token = f"ETAL_TOKEN={agent.api_token}".encode()
+    found = []
+    for environment in Path("/proc").glob("[0-9]*/environ"):
+        with contextlib.suppress(OSError):
+            if token in environment.read_bytes():
+                found.append(int(environment.parent.name))
+    return found
+
+
+@pytest.mark.skipif(not Path("/proc/self/environ").exists(), reason="finds processes by /proc")
+async def test_agent_stopped_by_the_human_fails_without_pausing_the_swarm(tmp_path):
+    async with serve(tmp_path, sandbox_env={"ETAL_FAKE_SLOW_S": "60"}) as swarm:
+        storage, orchestrator = swarm.storage, swarm.orchestrator
+        configure(swarm, running=True, concurrency=1, models=fake("slow"), pause_after_failures=1)
+        await until(lambda: storage.list_agents(AgentStatus.RESEARCHING))
+        [agent] = storage.list_agents()
+        assert processes_of(agent)
+
+        assert await orchestrator.stop_agent(agent.id)
+        agent = storage.get_agent(agent.id)
+        assert (agent.status, agent.failure_reason) == (AgentStatus.FAILED, "stopped by the human")
+        assert not processes_of(agent)
+        assert orchestrator.pause_reason is None and current_settings(storage)[0].running
+        await until(lambda: len(storage.list_agents()) == 2)  # its slot is free again
+        assert orchestrator.active_agent_ids == [storage.list_agents()[1].id]
+        assert not await orchestrator.stop_agent(agent.id)
 
 
 @pytest.fixture

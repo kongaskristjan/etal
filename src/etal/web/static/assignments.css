@@ -97,6 +97,7 @@ table.assignments .col-action { width: 1%; white-space: nowrap; text-align: righ
 .agent-list .result { font-weight: 500; }
 .agent-list .result::before { content: "→ "; color: var(--muted); font-weight: normal; }
 
+
 .just-queued > td { animation: flash 2.5s ease-out; }
 @keyframes flash { from { background: var(--info-bg); } }
 

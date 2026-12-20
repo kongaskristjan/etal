@@ -12,6 +12,15 @@ make test   # run the test suite
 make lint   # ruff check and format check
 ```
 
+Checks against the real coding-agent CLIs (a few cents each, not part of `make test`):
+
+```sh
+make check-claude   # Claude Code, logged in
+make check-codex    # Codex CLI, logged in (`codex login`) or with CODEX_API_KEY
+```
+
+`make check-codex` keeps the raw output of every run in `codex-check/`. If it fails, send back the output of `codex --version`, the full output of the make command and the `codex-check/` folder; the docstring of `checks/test_codex_real.py` has the details.
+
 Environment variables:
 
 - `PORT` - server port (default `8000`); the server only listens on localhost.
@@ -38,6 +47,16 @@ The top bar of every page shows whether the swarm is running, how many agents ar
 - **Steer.** Set a report's boost between 0.25x and 4x, in the list or in the report, to make agents receive it less or more often.
 - **Seed.** *Add seed report* takes the path of a folder on this machine with a report you wrote yourself, typically a fast baseline implementation: `report.md` (a `# Title`, then a `## Abstract` section) and optionally `assets/` and `code/`, the format agents write. Problems with the folder are listed so you can fix it and add it again. With *Give to every agent* on (the default, changeable in the report), every new agent starts with the seed, Independent agents included; with it off, the seed is sampled like any other report.
 - **Overview.** *Write overview* starts an agent that reads all reports and writes a digest for you: what is established and how well it is supported, where reports disagree, the promising directions and the dead ends, each linked to the reports it rests on. You can add a message, eg. what to focus on. It starts at once, also while the swarm is paused or full, and the page shows its progress. *Latest overview* in the list opens the newest one. Overviews are for you only: agents are never given them.
+
+### Agents
+
+What the swarm is doing right now, and what each agent did.
+
+- **List.** Every agent, newest first, refreshed every few seconds: status, type (and whether it fell back to Compound), model, accepted direction, cost and time against its budget, the GPU memory it holds or waits for, its report or the reason it failed, and the assignment it came from. Filter by active, done or failed and by type; the URL holds the filter.
+- **GPU.** Above the list: per GPU the memory in use and who holds it, and the queue of agents waiting for memory.
+- **Follow.** The agent's id opens its page. The session log is shown as a transcript that keeps growing while the agent works: what it said, the tools it called, excerpts of their results, sub-agents, errors and usage. It follows the newest line until you scroll up; long logs open at their end and load earlier parts on demand. *raw log* gives the harness's own output.
+- **Understand.** Next to the log: the directions the agent proposed with the duplicate checker's verdict and note for each, the closest reports the checker named, and the reports the agent was given with the reason. Below it: the checker's own session log, the agent's prompt and the message it was resumed with. The header links the settings revision the agent was spawned under.
+- **Stop.** *Stop agent* ends an active agent's session and sandbox and marks it as failed with the reason "stopped by the human". It does not count towards the automatic pause after failed agents.
 
 ### Assignments
 

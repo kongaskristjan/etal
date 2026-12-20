@@ -1,4 +1,5 @@
 {# The overviews asked for so far, newest first. Polls itself while one is being written. #}
+{% import "agents/_macros.html" as am %}
 {% set active = runs | rejectattr("finished") | list | length > 0 %}
 <section id="overview-runs" class="overview-runs"{% if active %} hx-get="/reports/overview/runs" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
   <h2>Overviews <span class="n">{{ runs | length }}</span>{% if active %} <span class="live" title="Refreshes every few seconds while an overview is being written">live</span>{% endif %}</h2>
@@ -11,11 +12,11 @@
         {% if run.report %}<a class="run-title" href="/reports/{{ run.report.id }}">{{ run.report.title }}</a>
         {% elif agent.status == "failed" %}<span class="run-title dim">No overview was written</span>
         {% else %}<span class="run-title dim">Being written…</span>{% endif %}
-        <span class="chip status status-{{ agent.status }}">{{ agent.status | replace("_", " ") }}</span>
+        {{ am.status_chip(agent) }}
       </p>
       {% if agent.human_message %}<p class="run-message">{{ agent.human_message }}</p>{% endif %}
       {% if agent.failure_reason %}<p class="run-failure">{{ agent.failure_reason }}</p>{% endif %}
-      <p class="entry-meta">agent <code>{{ agent.id }}</code> · {{ agent.model }} · {{ run.cost_usd | usd }} · <span title="{{ agent.created_at | when }}">asked {{ agent.created_at | ago }}</span></p>
+      <p class="entry-meta">agent {{ am.agent_link(agent.id) }} · {{ agent.model }} · {{ run.cost_usd | usd }} · <span title="{{ agent.created_at | when }}">asked {{ agent.created_at | ago }}</span></p>
     </li>
     {% endfor %}
   </ul>

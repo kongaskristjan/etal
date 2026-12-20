@@ -1,0 +1,59 @@
+{% import "reports/_macros.html" as m %}
+{% import "agents/_macros.html" as am %}
+<div id="agent-list" hx-get="{{ refresh_url }}" hx-trigger="every 3s" hx-swap="outerHTML">
+  <p class="count">
+    {% if matching == total %}{{ total }} agent{{ "" if total == 1 else "s" }}
+    {% else %}{{ matching }} of {{ total }} agents · <a href="/agents">clear filters</a>{% endif %}
+    {% if total %}<span class="tally"><b>{{ counts.active }}</b> active · <b>{{ counts.done }}</b> done · <b>{{ counts.failed }}</b> failed</span>{% endif %}
+    <span class="live" title="Refreshes every few seconds">live</span>
+  </p>
+  {% if rows %}
+  <div class="table-scroll">
+  <table class="data agents">
+    <thead>
+      <tr>
+        <th class="col-agent">Agent</th>
+        <th class="col-status">Status</th>
+        <th class="col-type">Type</th>
+        <th class="col-model">Model</th>
+        <th class="col-direction">Direction and outcome</th>
+        <th class="col-cost" title="List-price cost of the agent's model usage, of its budget">Cost</th>
+        <th class="col-time" title="Time since the agent's session started, of its time budget">Time</th>
+        <th class="col-gpu" title="GPU memory the agent holds or waits for now; for an agent without a lease, the memory it held over time">GPU</th>
+        <th class="col-age num" title="Since the agent was spawned">Age</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      {% set a = row.agent %}
+      <tr class="agent-row is-{{ row.group }}">
+        <td class="col-agent">{{ am.agent_link(a.id) }}</td>
+        <td class="col-status">{{ am.status_chip(a) }}</td>
+        <td class="col-type">{{ m.type_tag(a.type) }} {{ am.type_change(a) }}</td>
+        <td class="col-model">{{ a.model }} <span class="harness">via {{ a.harness }}</span></td>
+        <td class="col-direction">
+          {% if a.accepted_direction %}<p class="direction" title="{{ a.accepted_direction }}">{{ a.accepted_direction }}</p>
+          {% elif a.type == "overview" %}<p class="direction dim">Writes an overview of all reports; it proposes no direction.</p>
+          {% elif a.status in ("researching", "wrapping_up", "done") %}<p class="direction dim">Every proposed direction was a duplicate: compounds on the closest reports.</p>
+          {% elif a.status == "proposing" %}<p class="direction dim">Proposed; waits for the duplicate checker.</p>
+          {% elif a.status == "failed" %}<p class="direction dim">No direction was accepted.</p>
+          {% else %}<p class="direction dim">Has not proposed yet.</p>{% endif %}
+          {% if row.report %}<p class="outcome"><a class="result" href="/reports/{{ row.report.id }}">{{ row.report.title }}</a></p>{% endif %}
+          {% if a.status == "failed" and a.failure_reason %}<p class="failure" title="{{ a.failure_reason }}">{{ a.failure_reason }}</p>{% endif %}
+          {% if a.assignment_id is not none %}<p class="origin"><a href="/assignments#assignment-{{ a.assignment_id }}">assignment {{ a.assignment_id }}</a></p>{% endif %}
+        </td>
+        <td class="col-cost">{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd, "Cost") }}</td>
+        <td class="col-time">{{ am.meter(row.time, row.time.used | span, a.time_budget_s | span, "Time") }}</td>
+        <td class="col-gpu">{{ am.gpu_now(row) }}</td>
+        <td class="col-age num" title="Spawned {{ a.created_at | when }}">{{ a.created_at | age }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if matching > rows | length %}<p class="more">Showing the newest {{ rows | length }} of {{ matching }}. <a href="{{ all_url }}">Show all</a></p>{% endif %}
+  {% else %}
+  <p class="empty">{% if total %}No agent matches these filters.{% else %}No agents yet. They appear here once the swarm runs.{% endif %}</p>
+  {% endif %}
+</div>
+{% if partial %}{% include "agents/_gpu.html" %}{% endif %}

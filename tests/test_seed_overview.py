@@ -82,7 +82,9 @@ async def test_overview_runs_beside_a_full_paused_swarm_and_stays_out_of_its_way
     configure(swarm, running=False)
     [slow] = orchestrator.active_agent_ids
 
-    writer = await ended(swarm, orchestrator.launch_overview(" Mind the learning rate. "))
+    launched = orchestrator.launch_overview(" Mind the learning rate. ")
+    assert orchestrator.running_agent_ids == [slow, launched.id]
+    writer = await ended(swarm, launched)
     assert (writer.type, writer.status) == (AgentType.OVERVIEW, AgentStatus.DONE)
     assert writer.report_id == f"overview-{writer.id}"
     assert orchestrator.active_agent_ids == [slow]

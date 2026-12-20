@@ -4,15 +4,13 @@
 /* List */
 
 .list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; margin-bottom: 0.5rem; }
-.filters { display: flex; flex: 1 1 30rem; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.list-head .filters { flex: 1 1 30rem; margin-bottom: 0; }
 .filters input[type="search"] { flex: 1 1 16rem; max-width: 32rem; }
 .check { display: flex; align-items: center; gap: 0.35rem; cursor: pointer; }
 .filters .check { color: var(--muted); }
 .list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0 auto; }
 .latest-overview { margin-right: 0.4rem; font-weight: 600; }
 .latest-overview .dim { font-weight: normal; }
-
-.count { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; }
 
 table.reports thead a { color: inherit; }
 table.reports th[aria-sort] { color: var(--text); }
@@ -49,14 +47,6 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 .boost-up.compact select { color: var(--good); font-weight: 600; }
 .boost-down.compact select { color: var(--warn); font-weight: 600; }
 
-.segments { display: inline-flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; background: var(--surface); }
-.segments label { cursor: pointer; }
-.segments label + label { border-left: 1px solid var(--border); }
-.segments input { position: absolute; opacity: 0; pointer-events: none; }
-.segments span { display: block; min-width: 3rem; padding: 0.25rem 0.5rem; text-align: center; font-variant-numeric: tabular-nums; }
-.segments label:hover span { background: var(--hover); }
-.segments input:checked + span { background: var(--accent); color: var(--surface); font-weight: 600; }
-.segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .boost-up .hint { color: var(--good); }
 .boost-down .hint { color: var(--warn); }
 

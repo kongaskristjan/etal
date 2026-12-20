@@ -9,7 +9,7 @@
   {% if problem %}
   <div class="notice notice-bad" role="alert"><strong>No overview was started.</strong> {{ problem }}</div>
   {% elif launched %}
-  <p class="notice" role="status">Overview agent <code>{{ launched }}</code> was started. Its report appears below and in the list of reports once it is written.</p>
+  <p class="notice" role="status">Overview agent <a href="/agents/{{ launched | urlencode }}"><code>{{ launched }}</code></a> was started; its page shows the live log. The report appears below and in the list of reports once it is written.</p>
   {% endif %}
   <form class="action-form" method="post" action="/reports/overview">
     <div class="field">

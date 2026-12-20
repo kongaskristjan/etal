@@ -1,0 +1,30 @@
+{% macro agent_link(agent_id) -%}
+<a class="agent-link" href="/agents/{{ agent_id }}"><code>{{ agent_id }}</code></a>
+{%- endmacro %}
+
+{# An agent's status; a pulsing dot marks an agent at work. #}
+{% macro status_chip(agent) -%}
+{% set look = {"queued": "", "done": " chip-good", "failed": " chip-bad", "wrapping_up": " chip-warn chip-live"}.get(agent.status, " chip-info chip-live") %}
+<span class="chip{{ look }}"{% if agent.failure_reason %} title="{{ agent.failure_reason }}"{% endif %}>{{ agent.status | replace("_", " ") }}</span>
+{%- endmacro %}
+
+{# A used amount against its limit, as text and a bar that warns when it is nearly used up. #}
+{% macro meter(meter, used, limit, what) -%}
+<span class="meter meter-{{ meter.level }}" role="meter" aria-label="{{ what }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ meter.percent }}" title="{{ what }}: {{ used }} of {{ limit }} ({{ (meter.share * 100) | round | int }}%)">
+  <span class="meter-text"><b>{{ used }}</b> / {{ limit }}</span>
+  <span class="meter-bar"><span style="width: {{ meter.percent }}%"></span></span>
+</span>
+{%- endmacro %}
+
+{% macro type_change(agent) -%}
+{% if agent.type != agent.spawned_type %}<span class="was" title="Spawned as {{ agent.spawned_type }}. Every direction it proposed was a duplicate, so it continues as a Compound agent on the closest reports.">was {{ agent.spawned_type }}</span>{% endif %}
+{%- endmacro %}
+
+{# What the agent holds of the GPU or waits for right now, else what it has used. #}
+{% macro gpu_now(row) -%}
+{% if row.gpu_held_mb %}<span class="gpu-held"><b>{{ row.gpu_held_mb | memory }}</b> held</span>{% endif %}
+{% if row.gpu_waiting_mb %}<span class="gpu-waiting">waits for <b>{{ row.gpu_waiting_mb | memory }}</b></span>{% endif %}
+{% if not row.gpu_held_mb and not row.gpu_waiting_mb %}
+{% if row.gpu_time %}<span class="dim" title="GPU memory held over time">{{ row.gpu_time }}</span>{% else %}<span class="zero">–</span>{% endif %}
+{% endif %}
+{%- endmacro %}

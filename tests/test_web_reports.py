@@ -354,7 +354,7 @@ def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):
     view = swarm.get(f"/reports/{overview}").text
     assert "Agents are never given it" in view and "Assign agents" not in view
     runs = swarm.get("/reports/overview?launched=abc123").text
-    assert "Overview agent <code>abc123</code> was started" in runs
+    assert 'Overview agent <a href="/agents/abc123"><code>abc123</code></a> was started' in runs
     assert f'href="/reports/{overview}">Where we stand</a>' in runs and "It crashed." in runs
     assert "hx-trigger" not in swarm.get("/reports/overview/runs").text
     assert f'value="{overview}"' not in swarm.get("/assignments").text

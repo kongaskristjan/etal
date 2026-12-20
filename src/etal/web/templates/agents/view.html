@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Agent {{ agent.id }}{% endblock %}
+{% block head %}{% include "agents/_head.html" %}{% endblock %}
+{% block content %}
+{% include "agents/_facts.html" %}
+<div class="agent-layout">
+  <div class="agent-main">
+    <section class="panel log-panel" aria-label="Session log">
+      <header class="panel-head">
+        <h2>Session log</h2>
+        <span class="live" title="New lines are added as the agent works">live</span>
+        <a href="/agents/{{ agent.id }}/raw/session.log">raw log</a>
+      </header>
+      <div class="log-lines" tabindex="0">
+        <p class="log-none none">Nothing has been logged yet.</p>
+        <div class="log-next" hx-get="/agents/{{ agent.id }}/log/session" hx-trigger="load, every 2s" hx-swap="outerHTML"></div>
+      </div>
+      <button type="button" class="log-latest" hidden>↓ Latest</button>
+    </section>
+
+    {% if checker_log %}
+    <details class="panel log-panel">
+      <summary>
+        <h2>Duplicate checker's session log</h2>
+        <span class="live" title="New lines are added as the checker works">live</span>
+        <a href="/agents/{{ agent.id }}/raw/checker.log">raw log</a>
+      </summary>
+      <div class="log-lines" tabindex="0">
+        <p class="log-none none">No duplicate check session has been logged. A proposal is accepted without one while there are no reports.</p>
+        <div class="log-load" hx-get="/agents/{{ agent.id }}/log/checker" hx-trigger="toggle from:closest details" hx-swap="outerHTML"></div>
+      </div>
+      <button type="button" class="log-latest" hidden>↓ Latest</button>
+    </details>
+    {% endif %}
+
+    {% include "agents/_documents.html" %}
+  </div>
+  {% include "agents/_side.html" %}
+</div>
+{% endblock %}

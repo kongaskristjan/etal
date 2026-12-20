@@ -1,0 +1,7 @@
+# Constructed by hand from the documented format (Codex CLI rust-v0.179.0: codex-rs/exec/src/exec_events.rs, docs/non-interactive-mode), NOT recorded from the CLI.
+Reading additional input from stdin. Close stdin to start the turn.
+{"type":"thread.started","thread_id":"019b3c4e-7a10-7d21-9c3e-5f2a8b6d4e01"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc 'echo 1'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc 'echo 1'","aggregated_output":"1\n","exit_code":0,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc 'echo 2'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
