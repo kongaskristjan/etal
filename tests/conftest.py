@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,7 +38,8 @@ def fake_docker(tmp_path, monkeypatch):
     state, bin_dir = tmp_path / "fake-docker", tmp_path / "fake-docker-bin"
     state.mkdir()
     bin_dir.mkdir()
-    (bin_dir / "docker").write_text(f'#!/bin/sh\nexec {sys.executable} {FAKE_DOCKER} "$@"\n')
+    command = shlex.join([sys.executable, str(FAKE_DOCKER)])
+    (bin_dir / "docker").write_text(f'#!/bin/sh\nexec {command} "$@"\n')
     (bin_dir / "docker").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_DOCKER_DIR", str(state))

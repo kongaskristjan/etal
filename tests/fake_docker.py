@@ -2,7 +2,8 @@
 
 It records the arguments of every invocation in `$FAKE_DOCKER_DIR/calls.jsonl` and plays the
 few commands the Docker sandbox uses. `exec` runs the command locally, with the environment of
-its container's `run` and with the paths of that container's volumes mapped back to the host.
+its container's `run` and with the paths of that container's volumes mapped back to the host;
+on a host without `setsid` it does what the container's `setsid --wait` does.
 Files in the directory steer it: `network` holds what `network inspect` prints (it is missing
 until `network create`), `stale` what `ps` prints, and `fail-run` makes `run` fail.
 """
@@ -10,6 +11,8 @@ until `network create`), `stale` what `ps` prints, and `fail-run` makes `run` fa
 import itertools
 import json
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -65,4 +68,8 @@ if args[0] == "exec":
     env = os.environ | {name: on_host(value) for name, value in container["env"].items()}
     env["PATH"] = on_host("/opt/etal/kit") + os.pathsep + env["PATH"]  # as the image has it
     command = [on_host(argument) for argument in command]
+    if command[:2] == ["setsid", "--wait"] and not shutil.which("setsid", path=env["PATH"]):
+        # The image has util-linux `setsid`, a host may not (macOS): the same, as a new session.
+        status = subprocess.run(command[2:], env=env, start_new_session=True).returncode
+        sys.exit(status if status >= 0 else 128 - status)
     os.execvpe(command[0], command, env)
