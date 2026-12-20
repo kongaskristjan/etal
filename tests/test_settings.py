@@ -38,6 +38,8 @@ def test_defaults_when_nothing_is_stored(storage):
     assert settings == Settings()
     assert not settings.running
     assert settings.cost_budget_usd is settings.time_budget_s is settings.spend_cap_usd is None
+    assert settings.grace_cost_usd == 50.0
+    assert settings.grace_time_s == 1800.0
     assert [(t.name, t.weight, t.reports, t.min_reports) for t in settings.agent_types] == [
         ("independent", 30, 0, 2),
         ("compound", 30, 4, 3),
@@ -62,6 +64,8 @@ def test_save_round_trip_and_unchanged_save(storage):
         running=True,
         goal="Train a better tiny model",
         spend_cap_usd=50.0,
+        grace_cost_usd=0.5,
+        grace_time_s=600.0,
         models=(ModelChoice("claude", "opus", 2.0), ModelChoice("codex", "gpt", 1.0)),
     )
     revision_id = save_settings(storage, changed)

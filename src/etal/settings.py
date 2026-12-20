@@ -376,8 +376,8 @@ class Settings:
     new_report_count: int = 5
     cost_budget_usd: float | None = None
     time_budget_s: float | None = None
-    grace_cost_usd: float = 0.5
-    grace_time_s: float = 600.0
+    grace_cost_usd: float = 50.0
+    grace_time_s: float = 1800.0
     spend_cap_usd: float | None = None
     pause_after_failures: int = 3
     several_assignments: bool = False
