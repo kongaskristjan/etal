@@ -86,7 +86,7 @@ def checker_prompt(settings: Settings, agent_type: AgentType, directions: Sequen
     ranked = "\n".join(f"{rank}. {text}" for rank, text in enumerate(directions, start=1))
     return (
         f"{settings.checker_prompt}\n\n## The proposal\n\n"
-        f"Proposed by a {agent_type.capitalize()} agent, best first:\n\n{ranked}\n"
+        f"Proposed by an agent of type {agent_type.capitalize()}, best first:\n\n{ranked}\n"
     )
 
 
