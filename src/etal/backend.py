@@ -4,10 +4,9 @@ to run its agents in it.
 - `subprocess`: local processes that reach the agent API on the server's own localhost address.
 - `docker`: containers on an internal Docker network. On the host's address in that network this
   module serves the two things a container can reach: a second listener with the agent API only
-  (never the human's interface), and the allowlisting proxy. Every container gets the agent kit,
-  the fake agent and the agents' shared home directory mounted where `docker/Dockerfile` expects
-  them, and over that home the host user's Claude Code login file, with subscription billing
-  unless `share_host_logins` is off.
+  (never the human's interface), and the allowlisting proxy. Every container gets the agent kit
+  and fake agent. Only subscription containers mount the shared home directory and, unless
+  `share_host_logins` is off, the host user's Claude Code login file.
 """
 
 import asyncio
@@ -132,22 +131,20 @@ async def _docker_backend(config: Config, storage: Storage) -> AsyncIterator[Bac
     volumes = [
         f"{data_dir / KIT_DIR}:{KIT_PATH}:ro",
         f"{fake_agent.__file__}:{FAKE_AGENT_PATH}:ro",
-        f"{home}:{HOME_PATH}",
     ]
 
     def new_sandbox(billing: Billing) -> DockerSandbox:
-        """A container that shares the host's login only with subscription billing. With API
-        billing the placeholder of the mount is left alone: unlinking it would also unmount the
-        login of running containers."""
-        login_volumes = []
+        """API-key agents keep their sessions in the container's own home for its lifetime."""
+        mounts = volumes.copy()
         if billing == Billing.SUBSCRIPTION:
-            login_volumes = shared_login_volumes(
-                config.share_host_logins, host_login, home, HOME_PATH
+            mounts.append(f"{home}:{HOME_PATH}")
+            mounts.extend(
+                shared_login_volumes(config.share_host_logins, host_login, home, HOME_PATH)
             )
         return DockerSandbox(
             config.docker_image,
             instance,
-            volumes=[*volumes, *login_volumes],
+            volumes=mounts,
             env=env,
             gpus=bool(config.gpus_mb),
             clients=proxy.clients,
