@@ -46,6 +46,7 @@ def test_defaults_when_nothing_is_stored(storage):
     assert (
         "etal --help" in settings.agent_instructions and "verdict.json" in settings.checker_prompt
     )
+    assert "look at each figure you made before you describe it" in settings.agent_instructions
 
 
 def test_save_round_trip_and_unchanged_save(storage):

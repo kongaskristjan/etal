@@ -67,7 +67,7 @@ the evidence shows, and say what you did not check.
 - Figures. Data visualisation is a first-class priority: show every main result as a plot \
 with labelled axes, saved in `assets/` (an image, or a standalone interactive HTML file) and \
 shown in report.md with an image link, `![caption that says what to see in it](assets/fig.png)`, \
-next to the text it supports.
+next to the text it supports; look at each figure you made before you describe it.
 - The code that reproduces your results, in `code/`, with the commands to run it.
 - Citations of the reports you used, as relative links with a citation type (see \
 `etal submit --help`).
