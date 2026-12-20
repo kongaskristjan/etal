@@ -24,7 +24,10 @@ def usages(events) -> list[Usage]:
 
 def test_commands():
     harness = ClaudeHarness()
-    flags = ["--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"]
+    flags = [
+        "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions",
+        "--safe-mode",
+    ]  # fmt: skip
     assert harness.start_command("-go", "claude-haiku-5-5") == [
         "claude", "-p", "--model", "claude-haiku-5-5", *flags, "--", "-go",
     ]  # fmt: skip

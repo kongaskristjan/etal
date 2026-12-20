@@ -23,7 +23,12 @@ from dataclasses import astuple, dataclass
 from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Usage
 from etal.harness.pricing import request_cost
 
-COMMON_FLAGS = ("--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions")
+# `--safe-mode` starts the CLI without the customisations found in its home and workspace
+# (CLAUDE.md, skills, plugins, hooks, MCP servers, auto memory) but with its login, so an agent
+# is shaped neither by the human's personal setup nor by what another agent left in a shared home.
+COMMON_FLAGS = (
+    "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions", "--safe-mode",
+)  # fmt: skip
 
 
 class ClaudeHarness(Harness):
