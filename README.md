@@ -24,7 +24,7 @@ flowchart TD
 
 The Contained column describes `SANDBOX=docker`. The default, `SANDBOX=subprocess`, runs agents as plain local processes for trying things out.
 
-**Status:** the Docker sandbox and the Codex adapter have not yet run on a real node. `HANDOVER.md` lists what is verified and what is not.
+The Docker sandbox has run a Codex researcher and duplicate checker on a GPU node. PyTorch lease enforcement was verified separately on an RTX 5070 Ti. [HANDOVER.md](HANDOVER.md) lists the remaining checks, including Claude Code in Docker.
 
 ## Getting started
 
@@ -34,7 +34,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 make run    # serves on http://127.0.0.1:8000
 ```
 
-1. Open **Settings**, enter the research goal and save. The default model is a scripted `fake` agent that needs no LLM; pick `claude` or `codex` models for real agents, which then use your CLI login.
+1. Open **Settings**, enter the research goal and save. The default scripted agents need no LLM. For real agents, choose `claude` or `codex` and set a time budget. The duplicate checker and overview each have their own model setting.
 2. Press **Start** in the top bar.
 3. Read the reports as they arrive. Every field in the interface has a question mark with an explanation.
 
@@ -47,7 +47,7 @@ make login-codex        # for a ChatGPT subscription
 SANDBOX=docker make run
 ```
 
-Docker keeps these logins in `DATA_DIR/home`, separate from your host CLI logins. Run only the login commands for the providers you use. For API billing, skip login and choose **API key** in Settings.
+Docker keeps these logins in `DATA_DIR/home`, separate from your host CLI logins. Run only the login commands for the providers you use. For API billing, skip login, set the provider’s key in the server environment and choose **API key** in Settings.
 
 `HANDOVER.md` has the prerequisites, the logins and a first-run checklist for the node.
 
@@ -60,8 +60,10 @@ Docker keeps these logins in `DATA_DIR/home`, separate from your host CLI logins
 ## Development
 
 ```sh
-make test   # the test suite, a few seconds
-make lint   # ruff check and format check
+make test           # local test suite
+make lint           # ruff check and format check
+make check-docker   # scripted swarm and network checks after make image
+make check-gpu      # real PyTorch lease in Docker on an NVIDIA GPU
 ```
 
 `PLAN.md` describes the target, `ARCHITECTURE.md` the current structure.
