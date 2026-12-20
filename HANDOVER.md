@@ -163,6 +163,8 @@ Pause the swarm and restart the server to get rid of the slow agents. If agents 
 - `CLAUDE_CODE_OAUTH_TOKEN` - a subscription token of Claude Code (from `claude setup-token`); with **Billing** *Subscription* (the default) passed to the Claude agents, which then use it instead of a login.
 - `ANTHROPIC_API_KEY`, `CODEX_API_KEY` - API keys, passed to the agents of that CLI only with **Billing** *API key* in the settings, and then nothing of a subscription is: agents are billed per token at API prices. An agent whose key is not set fails at its start, with the missing variable named on the Agents page.
 
+On macOS only the subprocess sandbox runs. Stopping an agent there kills the process groups of its commands, but not processes that left them (`setsid`, daemons): Linux finds those through `/proc`.
+
 With the subprocess sandbox, real agents use the CLI logins of your own account (or the token or keys above; with API billing a key always wins over a login). Claude Code is started with `--safe-mode`, so your personal `CLAUDE.md`, skills, hooks, plugins and MCP servers do not reach the agents.
 
 ### Opt-in checks

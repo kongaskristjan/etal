@@ -327,7 +327,10 @@ async def test_shutdown_fails_running_agents_without_pausing_the_swarm(tmp_path)
 
 
 def processes_of(agent):
-    """The ids of the live processes that carry the agent's token in their environment."""
+    """The ids of the live processes that carry the agent's token in their environment; None
+    without /proc (macOS)."""
+    if not Path("/proc/self/environ").exists():
+        return None
     token = f"ETAL_TOKEN={agent.api_token}".encode()
     found = []
     for environment in Path("/proc").glob("[0-9]*/environ"):
@@ -337,14 +340,13 @@ def processes_of(agent):
     return found
 
 
-@pytest.mark.skipif(not Path("/proc/self/environ").exists(), reason="finds processes by /proc")
 async def test_agent_stopped_by_the_human_fails_without_pausing_the_swarm(tmp_path):
     async with serve(tmp_path, sandbox_env={"ETAL_FAKE_SLOW_S": "60"}) as swarm:
         storage, orchestrator = swarm.storage, swarm.orchestrator
         configure(swarm, running=True, concurrency=1, models=fake("slow"), pause_after_failures=1)
         await until(lambda: storage.list_agents(AgentStatus.RESEARCHING))
         [agent] = storage.list_agents()
-        assert processes_of(agent)
+        assert processes_of(agent) != []
 
         assert await orchestrator.stop_agent(agent.id)
         agent = storage.get_agent(agent.id)

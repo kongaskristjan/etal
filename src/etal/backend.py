@@ -65,6 +65,11 @@ async def sandbox_backend(config: Config, storage: Storage) -> AsyncIterator[Bac
         async with _docker_backend(config, storage) as backend:
             yield backend
     else:
+        if not Path("/proc/self/environ").exists():
+            logger.warning(
+                "No /proc on this host: a stopped agent's processes that left their process "
+                "group (setsid, daemons) are not found and keep running"
+            )
         yield Backend(f"http://{HOST}:{config.port}")
 
 
