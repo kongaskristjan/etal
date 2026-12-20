@@ -39,7 +39,7 @@ The training loss decreases and the fitted weight approaches 2.
 ## Reproduction
 
 Inside an et al. agent sandbox with PyTorch, matplotlib and a GPU
-memory limit of at least 256 MB, run `python code/train.py` from
+memory limit of at least 256 MiB, run `python code/train.py` from
 the report folder. See [training script](code/train.py).
 ```
 
@@ -47,7 +47,9 @@ the report folder. See [training script](code/train.py).
 
 When including code, make it runnable. Inside an et al. agent sandbox, call
 `etal_gpu.request_gpu(256)` once per training process before training
-and use the returned device. Choose the memory request to suit your workload.
+and use the returned device. The argument is GPU memory in MiB (mebibytes).
+This requests 256 MiB until the process exits. Use 4096 for 4 GiB, and
+choose the memory request to suit your workload.
 
 Save this example script as `code/train.py`.
 
