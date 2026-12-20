@@ -16,10 +16,11 @@ from etal.harness.base import Result, SessionStarted, Usage
 from etal.harness.claude import ClaudeHarness
 from etal.harness.session import Session, SessionOutcome
 from etal.sandbox.subprocess import SubprocessSandbox
+from etal.settings import ModelRef
 
 pytestmark = pytest.mark.anyio
 
-MODEL = os.environ.get("ETAL_CHECK_MODEL", "claude-haiku-5-5")
+MODEL = ModelRef("claude", os.environ.get("ETAL_CHECK_MODEL", "claude-haiku-5-5"))
 HARNESS = ClaudeHarness()
 
 

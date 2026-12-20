@@ -30,6 +30,7 @@ from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Us
 from etal.harness.claude_transcript import result_error
 from etal.harness.pricing import request_cost
 from etal.harness.transcript import Entry
+from etal.settings import ModelRef
 
 # `--safe-mode` starts the CLI without the customisations found in its home and workspace
 # (CLAUDE.md, skills, plugins, hooks, MCP servers, auto memory) but with its login, so an agent
@@ -62,12 +63,20 @@ class ClaudeHarness(Harness):
     def __init__(self, executable: str = "claude") -> None:
         self._executable = executable
 
-    def start_command(self, prompt: str, model: str) -> list[str]:
-        return [self._executable, "-p", "--model", model, *COMMON_FLAGS, "--", prompt]
+    def model_env(self, ref: ModelRef) -> dict[str, str]:
+        env = {}
+        if ref.subagent_model:
+            env["CLAUDE_CODE_SUBAGENT_MODEL"] = ref.subagent_model
+        if ref.subagent_effort:
+            env["CLAUDE_CODE_SUBAGENT_EFFORT"] = ref.subagent_effort
+        return env
 
-    def resume_command(self, session_id: str, message: str, model: str) -> list[str]:
+    def start_command(self, prompt: str, ref: ModelRef) -> list[str]:
+        return [self._executable, "-p", *_model_flags(ref), *COMMON_FLAGS, "--", prompt]
+
+    def resume_command(self, session_id: str, message: str, ref: ModelRef) -> list[str]:
         return [
-            self._executable, "-p", "--resume", session_id, "--model", model, *COMMON_FLAGS,
+            self._executable, "-p", "--resume", session_id, *_model_flags(ref), *COMMON_FLAGS,
             "--", message,
         ]  # fmt: skip
 
@@ -81,6 +90,13 @@ class ClaudeHarness(Harness):
 
     def transcribe(self, line: str) -> list[Entry]:
         return claude_transcript.transcribe(line)
+
+
+def _model_flags(ref: ModelRef) -> list[str]:
+    flags = ["--model", ref.model]
+    if ref.effort:
+        flags.extend(["--effort", ref.effort])
+    return flags
 
 
 @dataclass(frozen=True)

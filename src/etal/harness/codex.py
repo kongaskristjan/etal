@@ -26,6 +26,7 @@ from dataclasses import astuple, dataclass
 from etal.harness import codex_transcript
 from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Usage
 from etal.harness.transcript import Entry
+from etal.settings import ModelRef
 
 # Agents run unattended in a sandbox of their own: no approval prompts, no Codex sandbox, and a
 # workspace that is not a git repository.
@@ -59,12 +60,12 @@ class CodexHarness(Harness):
         self._executable = executable
         self._reported: dict[str, _Tokens] = {}
 
-    def start_command(self, prompt: str, model: str) -> list[str]:
-        return [self._executable, "exec", "--model", model, *COMMON_FLAGS, "--", prompt]
+    def start_command(self, prompt: str, ref: ModelRef) -> list[str]:
+        return [self._executable, "exec", *_model_flags(ref), *COMMON_FLAGS, "--", prompt]
 
-    def resume_command(self, session_id: str, message: str, model: str) -> list[str]:
+    def resume_command(self, session_id: str, message: str, ref: ModelRef) -> list[str]:
         return [
-            self._executable, "exec", "--model", model, *COMMON_FLAGS, "resume", session_id,
+            self._executable, "exec", *_model_flags(ref), *COMMON_FLAGS, "resume", session_id,
             "--", message,
         ]  # fmt: skip
 
@@ -73,6 +74,20 @@ class CodexHarness(Harness):
 
     def transcribe(self, line: str) -> list[Entry]:
         return codex_transcript.transcribe(line)
+
+
+def _model_flags(ref: ModelRef) -> list[str]:
+    flags = ["--model", ref.model]
+    for key, value in (
+        ("model_reasoning_effort", ref.effort),
+        ("agents.default_subagent_model", ref.subagent_model),
+        ("agents.default_subagent_reasoning_effort", ref.subagent_effort),
+    ):
+        if value:
+            # Codex parses each -c argument as TOML, including custom model IDs.
+            quoted = json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+            flags.extend(["-c", f"{key}={quoted}"])
+    return flags
 
 
 class CodexParser:

@@ -3,8 +3,9 @@ it accrues, and the run is interrupted when it reaches its cost limit or its dea
 it lingers after the agent's report was accepted."""
 
 import asyncio
+import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from etal.harness.base import Harness, SessionStarted
@@ -12,11 +13,19 @@ from etal.harness.base import Usage as RunUsage
 from etal.harness.pricing import summed_cost
 from etal.harness.session import Session, SessionOutcome
 from etal.sandbox.base import Sandbox
+from etal.settings import ModelRef
 from etal.storage import Storage, Usage
 
+MODEL_FILE = "model.json"
+CHECKER_MODEL_FILE = "checker-model.json"
 ERROR_TEXT_LIMIT = 500
 SANDBOX_MARGIN_S = 120.0
 """How much later than the deadlines of the runs in a sandbox its own safety time limit is."""
+
+
+def log_model(path: Path, ref: ModelRef) -> None:
+    """Keep the exact model choice requested for this session, including any CLI defaults."""
+    path.write_text(json.dumps(asdict(ref), indent=2) + "\n")
 
 
 @dataclass(frozen=True)

@@ -58,6 +58,7 @@ table.agents tr.is-active > td:first-child { box-shadow: inset 3px 0 0 var(--acc
 /* Agent view: header and facts */
 
 .agent-header { margin-bottom: 1rem; }
+.agent-header .meta { overflow-wrap: anywhere; }
 .agent-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; margin-bottom: 0.4rem; }
 .agent-title h1 { margin: 0 0.2rem 0 0; font-size: 1.5rem; line-height: 1.25; }
 .agent-title .chip, .agent-title .tag { font-size: 0.9rem; }

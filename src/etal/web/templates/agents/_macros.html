@@ -2,6 +2,17 @@
 <a class="agent-link" href="/agents/{{ agent_id }}"><code>{{ agent_id }}</code></a>
 {%- endmacro %}
 
+{% macro model_options(ref, key) -%}
+{% if ref and ref.effort %}
+<span>{{ ref.effort }} effort{{ tip("Effort", "The reasoning effort requested for this session when it started.", key ~ "-effort") }}</span>
+{% endif %}
+{% if ref and (ref.subagent_model or ref.subagent_effort) %}
+<span>Sub-agent defaults{{ tip("Sub-agent defaults", "The model and reasoning effort requested for any sub-agents this session launches. The harness can override these defaults for individual tasks.", key ~ "-subagents") }}
+  {{ ref.subagent_model }}{% if ref.subagent_model and ref.subagent_effort %} · {% endif %}{% if ref.subagent_effort %}{{ ref.subagent_effort }} effort{% endif %}
+</span>
+{% endif %}
+{%- endmacro %}
+
 {# An agent's status; a pulsing dot marks an agent at work. #}
 {% macro status_chip(agent) -%}
 {% set look = {"queued": "", "done": " chip-good", "failed": " chip-bad", "wrapping_up": " chip-warn chip-live"}.get(agent.status, " chip-info chip-live") %}
@@ -28,7 +39,7 @@
 {# The texts of the tooltips that the list and the agent's page share. #}
 {% set status_help = "Where the agent is: queued, starting, proposing directions to the duplicate checker, researching, wrapping up once a budget is used, then done with a report or failed without one." %}
 {% set type_help = "The agent's type, drawn by the weights of the settings; it sets the agent's objective. If it shows “was” another type, every direction it proposed was a duplicate, so it continues as the fallback type on the closest reports." %}
-{% set cost_help = "What the agent has cost, at the list price of its tokens: what they would cost at API prices, also when a subscription pays for them. The bar fills up to its cost budget, if it has one." %}
+{% set cost_help = "The list price of reported token usage, even when a subscription pays for it. Codex reports usage at the end of a turn and excludes its sub-agents. The bar fills up to the agent's cost budget, if it has one." %}
 {% set time_help = "How long the agent's session has run, against its time budget if it has one. Once a budget is used, the agent has to wrap up and write its report." %}
 
 {# What the agent holds of the GPU or waits for right now, else what it has used. #}

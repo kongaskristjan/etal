@@ -119,8 +119,10 @@ class VerdictHarness(ScriptHarness):
         self.verdicts = list(verdicts)
         self.then = then
         self.messages = []
+        self.models = []
 
     def start_command(self, prompt, model):
+        self.models.append(model)
         text = self.verdicts.pop(0)
         write = "" if text is None else 'printf %s "$1" > verdict.json;'
         return [
@@ -194,6 +196,9 @@ async def test_unusable_verdict_gets_one_resume(storage, tmp_path):
     result = await make_checker(storage, harness, **SCRIPTED).check(agent, [LR, NOISE, SEEDS])
 
     assert result == CheckResult(None, ("a", "b", "c"), (report,))
+    assert harness.models == [SCRIPTED["checker_model"]] * 2
+    requested = json.loads((storage.logs_dir(agent.id) / "checker-model.json").read_text())
+    assert requested == dataclasses.asdict(SCRIPTED["checker_model"])
     [message] = harness.messages
     assert '"accepted" must be a rank from 1 to 3' in message
     usage = storage.agent_usage(agent.id)

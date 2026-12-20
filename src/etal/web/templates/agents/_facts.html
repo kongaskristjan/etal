@@ -16,10 +16,18 @@
   </div>
   <p class="meta">
     <span>{{ a.model }} <span class="dim">via {{ a.harness }}</span></span>
+    {{ am.model_options(model_settings, "agent") }}
     <span>spawned {{ a.created_at | when }} <span class="dim">({{ a.created_at | ago }})</span></span>
     {% if a.finished_at %}<span>ended {{ a.finished_at | when }}</span>{% endif %}
     {% if a.settings_revision_id is not none %}<span>under <a href="/settings/revisions/{{ a.settings_revision_id }}">settings revision {{ a.settings_revision_id }}</a></span>{% endif %}
   </p>
+  {% if checker_settings and checker_settings.harness != "fake" %}
+  <p class="meta">
+    <span>Duplicate checker{{ tip("Duplicate checker", "The model and harness selected when the researcher proposed its directions.", "checker-model") }}
+      {{ checker_settings.model }} <span class="dim">via {{ checker_settings.harness }}</span></span>
+    {{ am.model_options(checker_settings, "checker") }}
+  </p>
+  {% endif %}
   {% if a.status == "failed" %}
   <p class="notice notice-bad"><b>Failed:</b> {{ a.failure_reason or "no reason was recorded." }}</p>
   {% endif %}
@@ -72,7 +80,7 @@
       </dd>
     </div>
     <div class="fact">
-      <dt>Tokens{{ tip("Tokens", "The tokens of the agent's model usage: input and output, and the input read from and written to the provider's cache, which have their own prices.", "tokens") }}</dt>
+      <dt>Tokens{{ tip("Tokens", "Reported input and output, including input read from and written to the provider's cache at separate prices. Codex excludes its sub-agents.", "tokens") }}</dt>
       <dd>
         <b>{{ row.usage.input_tokens | tokens }}</b> input · <b>{{ row.usage.output_tokens | tokens }}</b> output
         <span class="fact-more">{{ row.usage.cache_read_tokens | tokens }} cache read · {{ row.usage.cache_write_tokens | tokens }} cache write</span>

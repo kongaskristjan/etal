@@ -49,10 +49,17 @@ from etal.orchestrator.sampling import (
     roll_assignments,
     sample_reports,
 )
-from etal.orchestrator.sessions import SANDBOX_MARGIN_S, RunEnd, harness_failure, run_session
+from etal.orchestrator.sessions import (
+    MODEL_FILE,
+    SANDBOX_MARGIN_S,
+    RunEnd,
+    harness_failure,
+    log_model,
+    run_session,
+)
 from etal.sandbox.base import Sandbox
 from etal.sandbox.subprocess import SubprocessSandbox
-from etal.settings import Settings, current_settings, save_settings
+from etal.settings import ModelRef, Settings, current_settings, save_settings
 from etal.storage import Agent, AgentStatus, DeliveryReason, SpecialType, Storage, utc_now
 
 logger = logging.getLogger(__name__)
@@ -254,7 +261,7 @@ class Orchestrator:
                 rng=self._rng,
             )
             self._runs[agent.id] = asyncio.create_task(
-                self._run(agent, settings, subset), name=f"agent-{agent.id}"
+                self._run(agent, settings, model, subset), name=f"agent-{agent.id}"
             )
 
     def _idle(self, reason: str, was: str | None) -> None:
@@ -289,12 +296,16 @@ class Orchestrator:
         )
         self._special.add(agent.id)
         self._runs[agent.id] = asyncio.create_task(
-            self._run(agent, settings, ()), name=f"agent-{agent.id}"
+            self._run(agent, settings, ref, ()), name=f"agent-{agent.id}"
         )
         return agent
 
     async def _run(
-        self, agent: Agent, settings: Settings, subset: Sequence[tuple[str, DeliveryReason]]
+        self,
+        agent: Agent,
+        settings: Settings,
+        ref: ModelRef,
+        subset: Sequence[tuple[str, DeliveryReason]],
     ) -> None:
         """An agent's task: play it, then always stop its sandbox and settle its outcome.
 
@@ -306,7 +317,8 @@ class Orchestrator:
         failure: str | None = SHUTDOWN_REASON
         stopped = False
         try:
-            failure = await self._play(agent, settings, subset, sandbox)
+            log_model(self.storage.logs_dir(agent.id) / MODEL_FILE, ref)
+            failure = await self._play(agent, settings, ref, subset, sandbox)
         except asyncio.CancelledError:
             stopped = True
             raise
@@ -366,6 +378,7 @@ class Orchestrator:
         self,
         agent: Agent,
         settings: Settings,
+        ref: ModelRef,
         subset: Sequence[tuple[str, DeliveryReason]],
         sandbox: Sandbox,
     ) -> str | None:
@@ -400,6 +413,7 @@ class Orchestrator:
         env = {
             **self._sandbox_env,
             **credentials_env(agent.harness, settings.billing),
+            **harness.model_env(ref),
             "ETAL_URL": self._base_url,
             "ETAL_TOKEN": agent.api_token,
             "PYTHONPATH": self._kit_path,
@@ -430,7 +444,7 @@ class Orchestrator:
         def plus_grace_cost(cost_usd: float) -> float | None:
             return cost_usd + settings.grace_cost_usd if agent.cost_budget_usd is not None else None
 
-        command = harness.start_command(prompt, agent.model)
+        command = harness.start_command(prompt, ref)
         first = await session(command, agent.cost_budget_usd, deadline)
         if storage.get_agent(agent.id).report_id:
             return None
@@ -459,7 +473,7 @@ class Orchestrator:
         (logs / RESUME_FILE).write_text(message + "\n")
         with session_log(storage, agent.id).open("a", encoding="utf-8") as log:
             log.write(orchestrator_line(message, utc_now()) + "\n")
-        command = harness.resume_command(session_id, message, agent.model)
+        command = harness.resume_command(session_id, message, ref)
         second = await session(command, cost_limit, deadline)
         if storage.get_agent(agent.id).report_id:
             return None

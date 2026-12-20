@@ -8,6 +8,7 @@ import pytest
 from etal.harness.base import Result, SessionStarted, Usage
 from etal.harness.claude import ClaudeHarness
 from etal.harness.pricing import FALLBACK, PRICES, prices_for, request_cost
+from etal.settings import ModelRef
 
 FIXTURES = Path(__file__).parent / "fixtures" / "claude"
 
@@ -28,16 +29,30 @@ def usages(events) -> list[Usage]:
 
 def test_commands():
     harness = ClaudeHarness()
+    ref = ModelRef("claude", "claude-haiku-5-5")
+    assert harness.model_env(ref) == {}
     flags = [
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         "--dangerously-skip-permissions", "--safe-mode",
     ]  # fmt: skip
-    assert harness.start_command("-go", "claude-haiku-5-5") == [
+    assert harness.start_command("-go", ref) == [
         "claude", "-p", "--model", "claude-haiku-5-5", *flags, "--", "-go",
     ]  # fmt: skip
-    assert harness.resume_command("s1", "report now", "claude-haiku-5-5") == [
+    assert harness.resume_command("s1", "report now", ref) == [
         "claude", "-p", "--resume", "s1", "--model", "claude-haiku-5-5", *flags, "--", "report now",
     ]  # fmt: skip
+
+
+def test_parent_and_subagent_settings_are_independent():
+    harness = ClaudeHarness()
+    ref = ModelRef("claude", "opus", effort="max", subagent_model="haiku", subagent_effort="low")
+    assert harness.model_env(ref) == {
+        "CLAUDE_CODE_SUBAGENT_MODEL": "haiku",
+        "CLAUDE_CODE_SUBAGENT_EFFORT": "low",
+    }
+    for cmd in (harness.start_command("go", ref), harness.resume_command("s1", "finish", ref)):
+        assert cmd[cmd.index("--effort") + 1] == "max"
+        assert cmd[cmd.index("--model") + 1] == "opus"
 
 
 def close_to(final: Usage, cost: float, output: float):
