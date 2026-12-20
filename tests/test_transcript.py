@@ -1,5 +1,5 @@
-"""Tests for the session transcripts: Claude Code's recorded streams, the fake agent's lines
-and the raw fallback."""
+"""Tests for the session transcripts: Claude Code's recorded streams, Codex's constructed ones,
+the fake agent's lines and the raw fallback."""
 
 import json
 from pathlib import Path
@@ -7,6 +7,7 @@ from pathlib import Path
 from test_harness_session import ScriptHarness
 
 from etal.harness.claude import ClaudeHarness
+from etal.harness.codex import CodexHarness
 from etal.harness.fake import FakeHarness
 from etal.harness.transcript import Entry, Kind
 
@@ -87,6 +88,30 @@ def test_claude_results_are_excerpts_and_unknown_lines_stay_raw():
     assert transcribe({"type": "new_kind"}) == [Entry(Kind.RAW, '{"type": "new_kind"}')]
     assert transcribe("Traceback <b>") == [Entry(Kind.RAW, "Traceback <b>")]
     assert transcribe("") == []
+
+
+def codex(name):
+    lines = (FIXTURES.parent / "codex" / "constructed" / f"{name}.jsonl").read_text().splitlines()
+    entries = [entry for line in lines[2:] for entry in CodexHarness().transcribe(line)]
+    return [(entry.kind, entry.label, entry.text) for entry in entries]
+
+
+def test_codex_events():
+    assert codex("start") == [
+        (Kind.EVENT, "Session started", "019b3c4e-7a10-7d21-9c3e-5f2a8b6d4e01"),
+        (Kind.THINKING, "", "**Creating the file**"),
+        (Kind.TOOL, "shell", "/bin/bash -lc ls"),
+        (Kind.RESULT, "", "reports"),
+        (Kind.TOOL, "file change", "add /work/hello.txt"),
+        (Kind.SAID, "", "done"),
+        (Kind.USAGE, "Turn finished", "24.8k input · 24.2k of it cached · 122 output"),
+    ]
+    limit = "You've hit your usage limit. Try again later."
+    assert codex("failed")[-2:] == [(Kind.ERROR, "", limit), (Kind.ERROR, "Turn failed", limit)]
+    failed = {"type": "command_execution", "aggregated_output": "no such file\n", "exit_code": 2}
+    [entry] = CodexHarness().transcribe(json.dumps({"type": "item.completed", "item": failed}))
+    assert (entry.kind, entry.text) == (Kind.ERROR, "no such file\n(exit status 2)")
+    assert CodexHarness().transcribe("Reading additional input from stdin.")[0].kind == Kind.RAW
 
 
 def test_fake_agent_lines():

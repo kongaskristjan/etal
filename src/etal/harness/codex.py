@@ -31,7 +31,9 @@ import json
 from collections.abc import Iterable
 from dataclasses import astuple, dataclass
 
+from etal.harness import codex_transcript
 from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Usage
+from etal.harness.transcript import Entry
 
 # Agents run unattended in a sandbox of their own: no approval prompts, no Codex sandbox, and a
 # workspace that is not a git repository.
@@ -76,6 +78,9 @@ class CodexHarness(Harness):
 
     def parser(self) -> Parser:
         return CodexParser(self._reported)
+
+    def transcribe(self, line: str) -> list[Entry]:
+        return codex_transcript.transcribe(line)
 
 
 class CodexParser:
