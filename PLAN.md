@@ -139,7 +139,7 @@ The human should have a good overview of the reports generated and have the abil
 
 - **Reports.** Show a filterable list with Title, Author model, Cites, Cited by, Read and Read by. *Read* counts the reports its author agent received, *Read by* the later agents that received this report. Hovering *Cites* or *Cited by* lists the reports with their citation types, so reproduced and contradicted reports can be told apart. Open the rendered report from its title and linked lists from relationship counts. Let the human boost or downgrade visibility, add a seed report from a local folder and ask for a full overview.
 - **Agents.** Show running, queued, finished and failed agents with their type, model, accepted direction, used budget and GPU slot. Open an agent to see its proposals, the checker's verdict and a live tail of its session log.
-- **Assignments.** Queue N researchers of a chosen type with a specific message. For types with prior access, optionally select reports to include.
+- **Assignments.** Promote a direction: an instruction that each new researcher receives with a chosen probability, optionally up to a maximum number of agents, limited to one type, and with selected reports.
 - **Settings.** Control the central agent prompt, type probabilities, concurrency, budgets, models and coding harnesses. Keep timestamped revisions so the human can inspect the settings in effect at any point.
 
 
@@ -212,7 +212,7 @@ Check: a test starts a swarm of about 10 fake agents and ends with reports, type
 
 11. **Reports page.** Filterable list, sanitised rendered report with math and interactive figures, relationship lists, boost and downgrade.
 12. **Agents page.** Live list of agents, and per agent its proposals, checker verdict and session log tail.
-13. **Assignments page.** Queue N researchers of a type with a message and optionally selected reports.
+13. **Assignments page.** Instructions given to new researchers with a probability, optionally with a maximum, a type and selected reports.
 14. **Settings page.** Edit everything from step 4 and browse past revisions.
 15. **Full overview agent and seed report.** Human-launched summary agent, and importing a human-written seed report with its code.
 

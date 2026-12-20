@@ -38,7 +38,7 @@ The interface is single-user, has no login and works offline. The top bar of eve
 - **Find.** Search titles and abstracts, filter by type and model, sort by any column. The URL holds the view, so it can be bookmarked.
 - **Skim.** Click a row to unfold its abstract, or tick *Abstracts* to unfold all of them.
 - **Read.** The title opens the report: abstract, rendered text with figures, math and interactive figures, the reports it cites and is cited by, what its author read and who read it, and its code and asset files.
-- **Steer.** Set a report's boost, in the list or in the report, to make agents receive it less or more often: type any number from 0 up, or click the icon next to it to step through 0 (never), 0.25, 1 (normal) and 4. A boost of 0 keeps the report out of the sampling; agents you assign it to still receive it.
+- **Steer.** Set a report's boost, in the list or in the report, to make agents receive it less or more often: type any number from 0 up, or click the icon next to it to step through 0 (never), 0.25, 1 (normal) and 4. A boost of 0 keeps the report out of the sampling; agents that receive an assignment you picked it for still receive it.
 - **Seed.** *Add seed report* takes the path of a folder on this machine with a report you wrote yourself, typically a fast baseline implementation: `report.md` (a `# Title`, then a `## Abstract` section) and optionally `assets/` and `code/`, the format agents write. Problems with the folder are listed so you can fix it and add it again. With *Give to every agent* on (the default, changeable in the report), every new agent starts with the seed, Independent agents included; with it off, the seed is sampled like any other report.
 - **Overview.** *Write overview* starts an agent that reads all reports and writes a digest for you: what is established and how well it is supported, where reports disagree, the promising directions and the dead ends, each linked to the reports it rests on. You can add a message, eg. what to focus on. It starts at once, also while the swarm is paused or full, and the page shows its progress. *Latest overview* in the list opens the newest one. Overviews are for you only: agents are never given them.
 
@@ -46,7 +46,7 @@ The interface is single-user, has no login and works offline. The top bar of eve
 
 What the swarm is doing right now, and what each agent did.
 
-- **List.** Every agent, newest first, refreshed every few seconds: status, type (and whether it fell back to Compound), model, accepted direction, cost and time (against its budget, if it has one), the GPU memory it holds or waits for, its report or the reason it failed, and the assignment it came from. Filter by active, done or failed and by type; the URL holds the filter.
+- **List.** Every agent, newest first, refreshed every few seconds: status, type (and whether it fell back to Compound), model, accepted direction, cost and time (against its budget, if it has one), the GPU memory it holds or waits for, its report or the reason it failed, and the assignments it received. Filter by active, done or failed and by type; the URL holds the filter.
 - **GPU.** On a node with GPUs, above the list: per GPU the memory in use and who holds it, and the queue of agents waiting for memory.
 - **Follow.** The agent's id opens its page. The session log is shown as a transcript that keeps growing while the agent works: what it said, the tools it called, excerpts of their results, sub-agents, errors and usage. It follows the newest line until you scroll up; long logs open at their end and load earlier parts on demand. *raw log* gives the harness's own output.
 - **Understand.** Next to the log: the directions the agent proposed with the duplicate checker's verdict and note for each, the closest reports the checker named, the reports the agent was given with the reason, and the network hosts the Docker proxy denied it. Below it: the checker's own session log, the agent's prompt and the message it was resumed with. The header links the settings revision the agent was spawned under.
@@ -54,11 +54,13 @@ What the swarm is doing right now, and what each agent did.
 
 ### Assignments
 
-Steer the swarm directly: queue a number of agents of one type (independent, compound or criticize) with a message for them, eg. "3 criticize agents: check whether the effect survives a different optimiser". Queued agents are spawned before random ones, as slots free up.
+Promote a direction or idea you think is worth pursuing: an assignment is an instruction that each new agent receives with the probability you set, eg. "25%: check whether the effect survives a different optimiser". Agents are spawned and their type drawn as always; the assignment only decides what some of them are told. The duplicate checker and the overview agent never receive assignments.
 
-- **Pick reports.** Compound and Criticize agents can be given reports you pick from a searchable list. Every agent of the assignment gets them; the rest of its usual prior reports is sampled as for any agent. In a report, *Assign agents to this report* opens the form with that report selected.
-- **Follow.** The list shows each assignment with its reports, how many agents are spawned and still waiting, and every spawned agent with its status and resulting report. It refreshes itself while agents wait or run.
-- **Cancel.** Stop spawning the waiting agents of an assignment; those already running carry on.
+- **Create.** The instruction, the probability (25% by default), an optional maximum number of agents (empty: no maximum), and optionally an agent type: then only agents of that type can receive it.
+- **Pick reports.** Reports you pick from a searchable list go to every agent that receives the assignment, also to agents of a type that is normally given none, such as Independent; limit the type to avoid that. The rest of an agent's usual prior reports is sampled as for any agent. In a report, *Assign agents to this report* opens the form with that report selected.
+- **Several at once.** *An agent can receive several assignments* (off by default, also in Settings): off, an agent whose rolls hit several assignments receives one of them, chosen at random; on, it receives all of them.
+- **Follow.** The list shows each assignment with its probability, type, reports, how many agents received it (of how many, with a maximum), whether it is active, reached its maximum or was stopped, and every receiving agent with its status and resulting report. It refreshes itself while an assignment is active or its agents work. An agent's page shows the assignments it received.
+- **Change and stop.** *Change* sets a new probability and maximum; *Stop* gives the assignment to no further agent, while those that received it carry on.
 
 ### Settings
 
