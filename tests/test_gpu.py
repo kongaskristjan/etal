@@ -12,7 +12,13 @@ import uvicorn
 from fastapi import FastAPI, Header
 
 import etal.agentkit.gpu as helper
-from etal.orchestrator.gpu import GpuError, GpuPool, gpu_router
+from etal.orchestrator.gpu import (
+    GpuError,
+    GpuPool,
+    detect_gpus,
+    gpu_router,
+    parse_nvidia_smi,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -185,3 +191,23 @@ async def test_lease_lives_as_long_as_the_process():
                 if child.returncode is None:
                     child.kill()
                 await child.wait()
+
+
+def test_nvidia_smi_output_gives_the_memory_per_gpu_in_index_order():
+    assert parse_nvidia_smi("1, 24564\n0, 81559\n") == [81559, 24564]
+    assert parse_nvidia_smi("") == []
+    for unusable in ("0, [N/A]\n", "1, 24564\n", "NVIDIA-SMI has failed\n"):
+        with pytest.raises(ValueError):
+            parse_nvidia_smi(unusable)
+
+
+def test_gpu_detection_falls_back_to_no_gpus(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert detect_gpus() == []  # no nvidia-smi
+
+    (tmp_path / "nvidia-smi").write_text("#!/bin/sh\necho '0, 16384'\n")
+    (tmp_path / "nvidia-smi").chmod(0o755)
+    assert detect_gpus() == [16384]
+
+    (tmp_path / "nvidia-smi").write_text("#!/bin/sh\necho 'No devices were found'; exit 6\n")
+    assert detect_gpus() == []

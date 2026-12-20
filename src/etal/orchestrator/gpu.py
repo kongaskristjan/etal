@@ -2,10 +2,14 @@
 
 A lease lives exactly as long as the HTTP connection that requested it, so it ends when the
 training process exits or its container dies, without the agent doing anything.
+
+`detect_gpus` asks `nvidia-smi` for the node's GPUs, which the pool is built from.
 """
 
 import asyncio
 import json
+import logging
+import subprocess
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -15,6 +19,33 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 from starlette.types import Receive, Scope, Send
+
+logger = logging.getLogger(__name__)
+
+NVIDIA_SMI = ("nvidia-smi", "--query-gpu=index,memory.total", "--format=csv,noheader,nounits")
+
+
+def parse_nvidia_smi(output: str) -> list[int]:
+    """The memory of each GPU in MiB, in index order, from the output of `NVIDIA_SMI`: one
+    `index, memory.total` line per GPU."""
+    rows = sorted(
+        tuple(int(cell) for cell in line.split(",")) for line in output.splitlines() if line.strip()
+    )
+    if any(len(row) != 2 for row in rows) or [row[0] for row in rows] != list(range(len(rows))):
+        raise ValueError(f"unexpected nvidia-smi output: {output!r}")
+    return [mb for _, mb in rows]
+
+
+def detect_gpus() -> list[int]:
+    """The memory of the node's GPUs in MiB, in `nvidia-smi` index order; empty without any."""
+    try:
+        done = subprocess.run(NVIDIA_SMI, capture_output=True, text=True, check=True, timeout=30)
+        return parse_nvidia_smi(done.stdout)
+    except FileNotFoundError:
+        return []
+    except (subprocess.SubprocessError, ValueError) as error:
+        logger.warning("GPU detection failed, using the fake GPU of the settings: %s", error)
+        return []
 
 
 class GpuError(Exception):
