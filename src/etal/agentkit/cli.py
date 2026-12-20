@@ -22,7 +22,7 @@ HELP = """\
 Your link to the research orchestrator. Run it from your workspace directory.
 
 Commands:
-  etal status              Who you are, your direction, your report folder and your budget
+  etal status              Who you are, your direction and your report folder
   etal reports             List the prior reports you were given, with their abstracts
   etal citations <report>  Show what a report cites and which reports cite it
   etal fetch <report>      Get a cited or citing report copied into reports/
@@ -32,7 +32,7 @@ Commands:
   etal <command> --help    Details of a command
 
 Your work has five steps:
-  1. Look around  `etal status` shows who you are and your budget. `etal reports` lists the
+  1. Look around  `etal status` shows who you are. `etal reports` lists the
                   prior reports you were given; read them in reports/<report id>/report.md.
                   `etal citations <report>` shows related reports, `etal fetch <report>`
                   gets one of them.
@@ -47,7 +47,8 @@ Your work has five steps:
   5. Submit       `etal submit`. Fix the problems it lists and submit again until it is
                   accepted. Then you are finished: stop.
 
-Every command prints what is left of your budget. Any command is safe to run again.
+If you have a budget, every command prints what is left of it. Any command is safe to run
+again.
 """
 
 PROPOSE_HELP = """\
@@ -161,15 +162,29 @@ def duration(seconds: float) -> str:
 
 
 def budget_line(reply: dict, finished: bool = False) -> str:
+    """What is left of the agent's cost and time budget; empty if it has neither."""
     budget = reply["budget"]
-    cost = f"${budget['cost_left_usd']:.2f} of ${budget['cost_budget_usd']:.2f}"
-    time = f"{duration(budget['time_left_s'])} of {duration(budget['time_budget_s'])}"
-    if finished or (budget["cost_left_usd"] > 0 and budget["time_left_s"] > 0):
-        return f"Budget left: {cost}, {time}."
+    parts, left = [], []
+    if budget["cost_budget_usd"] is not None:
+        parts.append(f"${budget['cost_left_usd']:.2f} of ${budget['cost_budget_usd']:.2f}")
+        left.append(budget["cost_left_usd"])
+    if budget["time_budget_s"] is not None:
+        parts.append(f"{duration(budget['time_left_s'])} of {duration(budget['time_budget_s'])}")
+        left.append(budget["time_left_s"])
+    if not parts:
+        return ""
+    amounts = ", ".join(parts)
+    if finished or all(amount > 0 for amount in left):
+        return f"Budget left: {amounts}."
     return (
-        f"Budget left: none ({cost}, {time}). Finish now: write the report from what you have "
+        f"Budget left: none ({amounts}). Finish now: write the report from what you have "
         "and run `etal submit`."
     )
+
+
+def print_budget(reply: dict, finished: bool = False) -> None:
+    if line := budget_line(reply, finished):
+        print(line)
 
 
 def report_folder_lines(reply: dict) -> list[str]:
@@ -223,7 +238,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             f"GPU memory limit: {reply['gpu_limit_mb']} MB. In a training script: "
             "from etal_gpu import request_gpu; device = request_gpu(<MB>)"
         )
-    print(budget_line(reply, finished))
+    print_budget(reply, finished)
     return 0
 
 
@@ -242,7 +257,7 @@ def cmd_reports(args: argparse.Namespace) -> int:
         for line in report["abstract"].splitlines():
             print(f"    {line}")
     print()
-    print(budget_line(reply))
+    print_budget(reply)
     return 0
 
 
@@ -260,7 +275,7 @@ def cmd_citations(args: argparse.Namespace) -> int:
             print(f"  {entry['report']} ({entry['type']})  {entry['title']}  [{where}]")
         if not reply[key]:
             print("  nothing")
-    print(budget_line(reply))
+    print_budget(reply)
     return 0
 
 
@@ -271,7 +286,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     else:
         print(f"Report {reply['report']} is now in {reply['folder']} (start with report.md).")
     print(f"Title: {reply['title']}")
-    print(budget_line(reply))
+    print_budget(reply)
     return 0
 
 
@@ -304,7 +319,7 @@ def cmd_propose(args: argparse.Namespace) -> int:
             print(f"  {report['id']}  {report['title']}")
         print("They are in reports/<report id>/; `etal reports` shows their abstracts.")
     print("\n".join(report_folder_lines(reply)))
-    print(budget_line(reply))
+    print_budget(reply)
     return 0
 
 
@@ -315,12 +330,12 @@ def cmd_submit(args: argparse.Namespace) -> int:
         raise Failure(
             1,
             f"your report is not accepted yet. Fix these problems in {reply['folder']} and run "
-            f"`etal submit` again:\n{problems}\n{budget_line(reply)}",
+            f"`etal submit` again:\n{problems}\n{budget_line(reply)}".rstrip(),
         )
     already = "was already" if reply["repeated"] else "is"
     print(f'Your report {reply["report"]} "{reply["title"]}" {already} submitted and stored.')
     print("You are finished: stop working now.")
-    print(budget_line(reply, finished=True))
+    print_budget(reply, finished=True)
     return 0
 
 
@@ -340,7 +355,7 @@ def build_parser() -> argparse.ArgumentParser:
         "status",
         cmd_status,
         "Show who you are, your accepted direction, the folder to write your report to, your "
-        "GPU\nmemory limit and what is left of your budget.",
+        "GPU\nmemory limit and what is left of your budget, if you have one.",
     )
     command(
         "reports",

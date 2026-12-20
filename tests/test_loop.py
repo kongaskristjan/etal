@@ -121,7 +121,7 @@ async def test_agent_runs_to_a_stored_report(swarm):
     assert prompt.startswith("You are one researcher")
     assert "## Research goal\n\nUnderstand logistic regression." in prompt
     assert "## Your objective\n\nYour agent type is Independent. Uncover" in prompt
-    assert "$5.00 of model usage" in prompt and "2.0 hours" in prompt
+    assert "budget" not in prompt.lower()
 
 
 async def test_crashed_agent_is_failed_and_frees_its_slot(swarm):
@@ -147,8 +147,11 @@ async def test_agent_out_of_budget_submits_in_the_wrap_up(tmp_path):
 
         [agent] = storage.list_agents()
         assert (agent.status, agent.report_id) == (AgentStatus.DONE, f"independent-{agent.id}")
+        prompt = (storage.logs_dir(agent.id) / PROMPT_FILE).read_text()
+        assert "## Your budget\n\nYou have $0.03 of model usage at list price" in prompt
+        assert "from now" not in prompt
         message = (storage.logs_dir(agent.id) / RESUME_FILE).read_text()
-        assert "Your budget is used up." in message
+        assert "Your budget is used up." in message and "You have $0.50 for this." in message
         lines = log_lines(storage, agent)
         types = [line.get("type") or line.get("etal") for line in lines]
         assert types.index("resume") == types.index("session", 1) - 1

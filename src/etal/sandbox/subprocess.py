@@ -159,7 +159,9 @@ class SubprocessSandbox(Sandbox):
         self._timer: asyncio.Task | None = None
         self._running = False
 
-    async def start(self, workspace: Path, env: Mapping[str, str], time_limit: float) -> None:
+    async def start(
+        self, workspace: Path, env: Mapping[str, str], time_limit: float | None
+    ) -> None:
         workspace.mkdir(parents=True, exist_ok=True)
         self._workspace = workspace
         inherited = {name: os.environ[name] for name in INHERITED_VARIABLES if name in os.environ}
@@ -170,7 +172,8 @@ class SubprocessSandbox(Sandbox):
             **env,
             MARKER_VARIABLE: self._id,
         }
-        self._timer = asyncio.create_task(self._stop_after(time_limit))
+        if time_limit is not None:
+            self._timer = asyncio.create_task(self._stop_after(time_limit))
         self._running = True
 
     async def run(self, argv: Sequence[str]) -> SubprocessProcess:

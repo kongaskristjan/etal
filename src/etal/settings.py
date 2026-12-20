@@ -71,12 +71,7 @@ shown in report.md with an image link, `![caption that says what to see in it](a
 next to the text it supports; look at each figure you made before you describe it.
 - The code that reproduces your results, in `code/`, with the commands to run it.
 - Citations of the reports you used, as relative links with a citation type (see \
-`etal submit --help`).
-
-Your budget is limited, and every `etal` command prints what is left of it. Plan your \
-experiments to fit and submit before it runs out: when it is used up you are interrupted, get \
-one short chance to write up what you have, and are then stopped. Work that is not submitted \
-is lost."""
+`etal submit --help`)."""
 
 DEFAULT_CHECKER_PROMPT = """\
 You are the duplicate checker of a research swarm. An agent has proposed the research \
@@ -167,8 +162,7 @@ path of its text, and its citations in both directions with their types (`cites`
 report links to are not copied. When you need to look at them, `etal fetch <report id>` \
 copies the whole report folder (`assets/`, `code/`) to the same place; you may fetch any \
 report.
-- `etal status` names your report folder and shows what is left of your budget. \
-`etal submit --help` describes the report format.
+- `etal status` names your report folder. `etal submit --help` describes the report format.
 
 How to work:
 1. Read the whole index first. Group the reports by the question they address, not by their \
@@ -217,8 +211,6 @@ numbers of several reports side by side is welcome.
 - Write for a reader who has not seen the reports: explain a term or an abbreviation that a \
 report made up before you use it.
 
-Your budget is limited, and every `etal` command prints what is left of it. When it is used \
-up you are interrupted, get one short chance to write up what you have, and are then stopped. \
 With many reports, do not read all of them in full before you write: start the report early \
 and fill it in as you read."""
 
@@ -264,12 +256,12 @@ _AT_LEAST = {
 }
 _POSITIVE = (
     "new_report_boost",
-    "cost_budget_usd",
-    "time_budget_s",
     "grace_cost_usd",
     "grace_time_s",
     "checker_time_s",
 )
+_OPTIONAL_LIMITS = ("cost_budget_usd", "time_budget_s", "spend_cap_usd")
+"""Limits that are off when empty (None)."""
 _REQUIRED_TEXT = ("agent_instructions", "checker_prompt", "overview_prompt")
 _MODEL_REFS = ("checker_model", "overview_model")
 
@@ -317,8 +309,8 @@ class Settings:
     subset_size: int = 4
     new_report_boost: float = 2.0
     new_report_count: int = 5
-    cost_budget_usd: float = 5.0
-    time_budget_s: float = 7200.0
+    cost_budget_usd: float | None = None
+    time_budget_s: float | None = None
     grace_cost_usd: float = 0.5
     grace_time_s: float = 600.0
     spend_cap_usd: float | None = None
@@ -356,8 +348,9 @@ class Settings:
         for name in _POSITIVE:
             if not getattr(self, name) > 0:
                 problems.append(f"{LABELS[name]} must be greater than 0.")
-        if self.spend_cap_usd is not None and not self.spend_cap_usd > 0:
-            problems.append(f"{LABELS['spend_cap_usd']} must be greater than 0, or left empty.")
+        for name in _OPTIONAL_LIMITS:
+            if getattr(self, name) is not None and not getattr(self, name) > 0:
+                problems.append(f"{LABELS[name]} must be greater than 0, or left empty.")
         if problems:
             raise SettingsError(problems)
 
@@ -558,11 +551,11 @@ _PARSERS: dict[str, Callable[[Any], Any]] = {
     "type_probabilities": _type_map(
         "type_probabilities", "probability", float, DEFAULT_PROBABILITIES
     ),
-    "spend_cap_usd": _scalar("spend_cap_usd", float, optional=True),
     "models": _models,
     "network_allowlist": _hosts,
 }
 _PARSERS |= {name: lambda value: _model(value, weighted=False) for name in _MODEL_REFS}
+_PARSERS |= {name: _scalar(name, float, optional=True) for name in _OPTIONAL_LIMITS}
 _PARSERS |= {
     f.name: _scalar(f.name, f.type) for f in fields(Settings) if f.type in (bool, str, int, float)
 }

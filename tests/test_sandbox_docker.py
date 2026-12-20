@@ -76,6 +76,13 @@ async def test_start_runs_a_container_that_ends_at_the_time_limit(sandbox, fake_
     assert sandbox.clients == {"127.0.0.1": workspace}
 
 
+async def test_a_container_without_a_time_limit_sleeps_forever(tmp_path, fake_docker):
+    sandbox = DockerSandbox("image", "/data")
+    await sandbox.start(tmp_path, {}, None)
+    assert fake_docker.calls()[0][-3:] == ["image", "sleep", "infinity"]
+    await sandbox.stop()
+
+
 async def test_run_executes_in_the_container_and_stop_removes_it(sandbox, fake_docker):
     name = fake_docker.calls()[0][5]
     process = await sandbox.run(["sh", "-c", "pwd; echo $ETAL_TOKEN >&2; exit 3"])

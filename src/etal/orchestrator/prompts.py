@@ -38,7 +38,7 @@ def agent_prompt(settings: Settings, agent: Agent, seeds: Sequence[str] = ()) ->
             f"{folders}, with the implementation in `code/`."
         )
     sections += _message(agent, "The human who steers the swarm asks this of you in particular:")
-    sections.append(_budget(agent))
+    sections += _budget(agent)
     return "\n\n".join(sections) + "\n"
 
 
@@ -49,7 +49,7 @@ def overview_prompt(settings: Settings, agent: Agent, report_count: int, folder:
     sections.append(
         f"## Your task\n\nThere are {report_count} reports. Write the overview in `{folder}`."
     )
-    sections.append(_budget(agent))
+    sections += _budget(agent)
     return "\n\n".join(sections) + "\n"
 
 
@@ -63,21 +63,38 @@ def _message(agent: Agent, introduction: str) -> list[str]:
     return [f"## Message from the human\n\n{introduction}\n\n{agent.human_message}"]
 
 
-def _budget(agent: Agent) -> str:
-    return (
-        f"## Your budget\n\n${agent.cost_budget_usd:.2f} of model usage at list price, your "
-        f"sub-agents included, and {duration(agent.time_budget_s)} from now."
-    )
+def _budget(agent: Agent) -> list[str]:
+    """The budget section, if the agent has a cost or a time budget."""
+    parts = []
+    if agent.cost_budget_usd is not None:
+        parts.append(
+            f"${agent.cost_budget_usd:.2f} of model usage at list price, your sub-agents included"
+        )
+    if agent.time_budget_s is not None:
+        parts.append(f"{duration(agent.time_budget_s)} from now")
+    if not parts:
+        return []
+    return [
+        f"## Your budget\n\nYou have {', and '.join(parts)}. Every `etal` command prints what "
+        "is left of it. Plan your work to fit and submit before it runs out: when it is used up "
+        "you are interrupted, get one short chance to write up what you have, and are then "
+        "stopped. Work that is not submitted is lost."
+    ]
 
 
-def wrap_up_message(settings: Settings) -> str:
-    """The message that resumes an agent whose budget is used up."""
+def wrap_up_message(settings: Settings, agent: Agent) -> str:
+    """The message that resumes an agent whose budget is used up, with the grace budgets of
+    the limits it has."""
+    grace = []
+    if agent.cost_budget_usd is not None:
+        grace.append(f"${settings.grace_cost_usd:.2f}")
+    if agent.time_budget_s is not None:
+        grace.append(duration(settings.grace_time_s))
     return (
         "Your budget is used up. Stop experimenting now. Write your report from the results you "
         "already have, say plainly in it what is unfinished or uncertain, and run `etal submit` "
-        f"until it is accepted. You have ${settings.grace_cost_usd:.2f} and "
-        f"{duration(settings.grace_time_s)} for this. Then you are stopped, and work that is "
-        "not submitted is lost."
+        f"until it is accepted. You have {' and '.join(grace)} for this. Then you are stopped, "
+        "and work that is not submitted is lost."
     )
 
 

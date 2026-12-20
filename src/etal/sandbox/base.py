@@ -31,10 +31,13 @@ class Sandbox(ABC):
     """One agent's sandbox. The constructor takes what configures the backend, `start` the rest."""
 
     @abstractmethod
-    async def start(self, workspace: Path, env: Mapping[str, str], time_limit: float) -> None:
+    async def start(
+        self, workspace: Path, env: Mapping[str, str], time_limit: float | None
+    ) -> None:
         """Bring the sandbox up on `workspace` with `env` as additional environment variables.
 
         `time_limit` (seconds) is the safety net: when it passes, the sandbox stops by itself.
+        None is no limit.
         """
 
     @abstractmethod

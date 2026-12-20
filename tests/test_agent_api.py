@@ -150,6 +150,9 @@ async def test_status_shows_the_objective_and_the_remaining_budget(client, stora
         None,
     )
     assert reply["gpu_limit_mb"] == 500
+    unlimited = make_agent(storage, cost_budget_usd=None, time_budget_s=None)
+    reply = (await client.get("/agent-api/status", headers=auth(unlimited))).json()
+    assert set(reply["budget"].values()) == {None}
 
     started = datetime.now(UTC) - timedelta(seconds=100)
     storage.update_agent(agent.id, status=AgentStatus.STARTING, started_at=started.isoformat())

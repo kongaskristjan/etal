@@ -36,6 +36,7 @@ def test_defaults_when_nothing_is_stored(storage):
     assert revision_id is None
     assert settings == Settings()
     assert not settings.running
+    assert settings.cost_budget_usd is settings.time_budget_s is settings.spend_cap_usd is None
     assert settings.type_probabilities == {
         AgentType.INDEPENDENT: 0.3,
         AgentType.COMPOUND: 0.4,
@@ -92,9 +93,10 @@ def test_missing_and_unknown_keys():
 
 def test_numbers_may_come_as_text():
     settings = Settings.from_dict(
-        {"concurrency": "3", "time_budget_s": "90.5", "spend_cap_usd": ""}
+        {"concurrency": "3", "time_budget_s": "90.5", "cost_budget_usd": "", "spend_cap_usd": ""}
     )
-    assert (settings.concurrency, settings.time_budget_s, settings.spend_cap_usd) == (3, 90.5, None)
+    assert (settings.concurrency, settings.time_budget_s) == (3, 90.5)
+    assert settings.cost_budget_usd is settings.spend_cap_usd is None
 
 
 def test_probabilities_are_normalised_and_text_stripped():
@@ -132,7 +134,7 @@ def test_all_problems_are_reported_at_once():
         "At least one model needs a weight greater than 0.",
         "Duplicate checker model needs both a harness and a model name.",
         "Prior reports per agent must be at least 1.",
-        "Cost budget per agent (USD) must be greater than 0.",
+        "Cost budget per agent (USD) must be greater than 0, or left empty.",
         "Swarm spend cap (USD) must be greater than 0, or left empty.",
     ]
 

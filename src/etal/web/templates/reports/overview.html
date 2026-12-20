@@ -16,7 +16,7 @@
       <label for="message">Message <span class="optional">optional</span></label>
       <textarea id="message" name="message" rows="3" placeholder="What to focus on, eg. Which regularisation results are solid enough to build on?">{{ message }}</textarea>
       <p class="hint">
-        Runs at once with {{ settings.overview_model.model }} <span class="dim">via {{ settings.overview_model.harness }}</span> on the budget of one agent ({{ settings.cost_budget_usd | usd }}, {{ settings.time_budget_s | duration }}), also while the swarm is paused or full.
+        Runs at once with {{ settings.overview_model.model }} <span class="dim">via {{ settings.overview_model.harness }}</span> {% if settings.cost_budget_usd is none and settings.time_budget_s is none %}without a budget, like every agent{% else %}on the budget of one agent ({{ [settings.cost_budget_usd | usd if settings.cost_budget_usd is not none, settings.time_budget_s | duration if settings.time_budget_s is not none] | select | join(", ") }}){% endif %}, also while the swarm is paused or full.
         Change the <a href="/settings#overview_model">model</a> or the <a href="/settings#overview_prompt">prompt</a> in the settings.
       </p>
     </div>

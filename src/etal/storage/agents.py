@@ -23,8 +23,8 @@ CREATE TABLE IF NOT EXISTS agents (
     accepted_direction TEXT,
     session_id TEXT,
     api_token TEXT NOT NULL UNIQUE,
-    cost_budget_usd REAL NOT NULL,
-    time_budget_s REAL NOT NULL,
+    cost_budget_usd REAL,
+    time_budget_s REAL,
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT,
@@ -75,8 +75,9 @@ class Agent:
     accepted_direction: str | None
     session_id: str | None
     api_token: str
-    cost_budget_usd: float
-    time_budget_s: float
+    cost_budget_usd: float | None
+    """None is no limit, as for `time_budget_s`."""
+    time_budget_s: float | None
     created_at: str
     started_at: str | None
     finished_at: str | None
@@ -112,8 +113,8 @@ class AgentsStore(StoreBase):
         type: AgentType,
         harness: str,
         model: str,
-        cost_budget_usd: float,
-        time_budget_s: float,
+        cost_budget_usd: float | None,
+        time_budget_s: float | None,
         settings_revision_id: int | None = None,
         assignment_id: int | None = None,
         human_message: str | None = None,

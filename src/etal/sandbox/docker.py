@@ -1,9 +1,11 @@
 """The Docker sandbox: one container per agent, driven through the `docker` CLI.
 
 A container is started detached with `sleep <time limit>` as its main process, so it ends by
-itself when the limit passes, even if the orchestrator has died. Commands are run in it with
-`docker exec`. The workspace is mounted at its host path, so every agent has a working directory
-of its own name; the user is the workspace's owner, so the files stay manageable from the host.
+itself when the limit passes, even if the orchestrator has died. Without a limit it is
+`sleep infinity`: then only the orchestrator, or its sweep of stale containers at startup,
+removes it. Commands are run in it with `docker exec`. The workspace is mounted at its host
+path, so every agent has a working directory of its own name; the user is the workspace's owner,
+so the files stay manageable from the host.
 
 Containers are attached to one internal bridge network (`NETWORK`): they have no route out and
 cannot reach each other, only the host's address on that network (its gateway), where the
@@ -166,7 +168,9 @@ class DockerSandbox(Sandbox):
         self._processes: list[DockerProcess] = []
         self._running = False
 
-    async def start(self, workspace: Path, env: Mapping[str, str], time_limit: float) -> None:
+    async def start(
+        self, workspace: Path, env: Mapping[str, str], time_limit: float | None
+    ) -> None:
         workspace.mkdir(parents=True, exist_ok=True)
         self._workspace = str(workspace.resolve())
         owner = workspace.stat()
@@ -186,7 +190,7 @@ class DockerSandbox(Sandbox):
             "--volume", f"{self._workspace}:{self._workspace}",
             *(arg for volume in self._volumes for arg in ("--volume", volume)),
             *(arg for name, value in variables.items() for arg in ("--env", f"{name}={value}")),
-            self._image, "sleep", str(math.ceil(time_limit)),
+            self._image, "sleep", "infinity" if time_limit is None else str(math.ceil(time_limit)),
         )  # fmt: skip
         self._running = True
         if self._clients is not None:

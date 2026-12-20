@@ -228,8 +228,8 @@ GROUPS = (
             Field(
                 "spend_cap_usd",
                 "No agents are spawned once the list-price spend of all agents reaches this. "
-                "Empty for no cap.",
-                placeholder="no cap",
+                "Empty for no limit.",
+                placeholder="no limit",
             ),
             Field(
                 "pause_after_failures",
@@ -280,17 +280,24 @@ GROUPS = (
         (
             Field(
                 "cost_budget_usd",
-                "List-price cost of the tokens an agent may use before it has to wrap up.",
+                "List-price cost of the tokens an agent may use before it has to wrap up. "
+                "Empty for no limit.",
+                placeholder="no limit",
             ),
-            Field("time_budget_s", "How long an agent may run before it has to wrap up."),
+            Field(
+                "time_budget_s",
+                "How long an agent may run before it has to wrap up. Empty for no limit.",
+                placeholder="no limit",
+            ),
             Field(
                 "grace_cost_usd",
-                "What an agent that ran out of budget may still spend on writing up its report.",
+                "What an agent that ran out of budget may still spend on writing up its report. "
+                "Only used with a cost budget.",
             ),
             Field(
                 "grace_time_s",
                 "How long an agent that ran out of budget has to write up its report "
-                "before it is stopped.",
+                "before it is stopped. Only used with a time budget.",
             ),
         ),
     ),
@@ -374,7 +381,8 @@ GROUPS = (
             Text(
                 "agent_instructions",
                 "The start of every agent's prompt. The research goal, the objective of the "
-                "agent's type, your message of an assignment and the budget follow it.",
+                "agent's type, your message of an assignment and the budget, if there is one, "
+                "follow it.",
                 rows=16,
             ),
             Text(
@@ -385,7 +393,7 @@ GROUPS = (
             Text(
                 "overview_prompt",
                 "The instructions of the overview agent. The research goal, your message for "
-                "the overview, the number of reports and the budget follow it.",
+                "the overview, the number of reports and the budget, if there is one, follow it.",
                 rows=16,
             ),
         ),

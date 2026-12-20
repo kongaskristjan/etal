@@ -35,7 +35,7 @@ async def run_session(
     log_path: Path,
     *,
     model: str,
-    deadline: float,
+    deadline: float | None,
     cost_limit: float | None = None,
     on_session_id: Callable[[str], None] | None = None,
     submitted: asyncio.Event | None = None,
@@ -44,7 +44,8 @@ async def run_session(
     """Run one start or resume command to its end and log its usage to `agent_id`.
 
     `deadline` is a time of the event loop's clock. `cost_limit` is compared with the agent's
-    total logged cost, so it also counts what others logged for the agent meanwhile. Once
+    total logged cost, so it also counts what others logged for the agent meanwhile. None is no
+    limit. Once
     `submitted` is set, the run has `end_after_submit_s` seconds to end by itself before it is
     interrupted.
     """

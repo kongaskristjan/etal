@@ -47,11 +47,11 @@
     {% endif %}
     <div class="fact">
       <dt>Cost <span class="dim">at list price</span></dt>
-      <dd>{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd, "Cost") }}</dd>
+      <dd>{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd if a.cost_budget_usd is not none, "Cost") }}</dd>
     </div>
     <div class="fact">
       <dt>Time</dt>
-      <dd>{{ am.meter(row.time, row.time.used | duration, a.time_budget_s | duration, "Time") }}</dd>
+      <dd>{{ am.meter(row.time, row.time.used | duration, a.time_budget_s | duration if a.time_budget_s is not none, "Time") }}</dd>
     </div>
     <div class="fact">
       <dt>GPU memory</dt>

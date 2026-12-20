@@ -50,7 +50,7 @@ def test_form_covers_every_setting_and_shows_the_values_in_effect(client):
     assert "The defaults are in effect" in page
     assert 'name="concurrency" value="2"' in page
     assert 'name="type_probabilities.compound" value="40"' in page
-    assert 'name="spend_cap_usd" value="" placeholder="no cap"' in page
+    assert 'name="cost_budget_usd" value="" placeholder="no limit"' in page
     assert '<option value="fake" selected>fake</option>' in page
     assert 'name="models.0.model" value="ok"' in page
     assert "Cost budget per agent</label>" in page
@@ -95,6 +95,19 @@ def test_save_creates_a_revision_that_is_in_effect(client):
     assert 'Saved as <a href="/settings/revisions/1">revision 1</a>, now in effect.' in page
     assert 'name="type_probabilities.criticize" value="50"' in page
     assert 'name="models.1.model" value="claude-opus-4-8"' in page
+
+
+def test_the_limits_are_set_and_removed_by_emptying_their_fields(client):
+    limits = {"cost_budget_usd": "2.5", "time_budget_s": "600", "spend_cap_usd": "40"}
+    assert save(client, **limits).status_code == 303
+    settings = current_settings(client.storage)[0]
+    assert (settings.cost_budget_usd, settings.time_budget_s, settings.spend_cap_usd) == (
+        2.5,
+        600,
+        40,
+    )
+    assert save(client, **dict.fromkeys(limits, "")).status_code == 303
+    assert current_settings(client.storage)[0] == Settings()
 
 
 def test_a_switch_is_off_when_its_checkbox_is_not_posted(client):
@@ -214,7 +227,7 @@ def test_revisions_show_what_changed(client):
     assert '<div class="line add">Use <mark>five</mark> seeds.</div>' in view
     assert '<a href="/agents?revision=2">1 agent</a> spawned under it' in view
     assert '<a href="/agents?revision=2">1</a>' in listing
-    assert "<dt>Time budget per agent</dt>" in view and "7200 s (2 h)" in view
+    assert "<dt>Time budget per agent</dt>" in view and "<dd>no limit</dd>" in view
     assert 'href="/settings?revision=2"' not in view
 
     first = client.get("/settings/revisions/1").text

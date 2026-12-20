@@ -13,7 +13,7 @@ make lint   # ruff check and format check
 ```
 
 1. Open `http://127.0.0.1:8000/settings`, enter the **research goal** and save.
-2. Check the models agents are drawn from, the budget per agent and the number of concurrent agents. The defaults run the scripted `fake` agent, which needs no LLM.
+2. Check the models agents are drawn from and the number of concurrent agents. The defaults run the scripted `fake` agent, which needs no LLM. Agents have no cost or time budget and the swarm no spend cap until you set them.
 3. Press **Start** in the top bar. **Pause** stops spawning; agents at work finish their report.
 
 Environment variables:
@@ -46,7 +46,7 @@ The interface is single-user, has no login and works offline. The top bar of eve
 
 What the swarm is doing right now, and what each agent did.
 
-- **List.** Every agent, newest first, refreshed every few seconds: status, type (and whether it fell back to Compound), model, accepted direction, cost and time against its budget, the GPU memory it holds or waits for, its report or the reason it failed, and the assignment it came from. Filter by active, done or failed and by type; the URL holds the filter.
+- **List.** Every agent, newest first, refreshed every few seconds: status, type (and whether it fell back to Compound), model, accepted direction, cost and time (against its budget, if it has one), the GPU memory it holds or waits for, its report or the reason it failed, and the assignment it came from. Filter by active, done or failed and by type; the URL holds the filter.
 - **GPU.** Above the list: per GPU the memory in use and who holds it, and the queue of agents waiting for memory.
 - **Follow.** The agent's id opens its page. The session log is shown as a transcript that keeps growing while the agent works: what it said, the tools it called, excerpts of their results, sub-agents, errors and usage. It follows the newest line until you scroll up; long logs open at their end and load earlier parts on demand. *raw log* gives the harness's own output.
 - **Understand.** Next to the log: the directions the agent proposed with the duplicate checker's verdict and note for each, the closest reports the checker named, the reports the agent was given with the reason, and the network hosts the Docker proxy denied it. Below it: the checker's own session log, the agent's prompt and the message it was resumed with. The header links the settings revision the agent was spawned under.
@@ -62,7 +62,7 @@ Steer the swarm directly: queue a number of agents of one type (independent, com
 
 ### Settings
 
-- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; budgets per agent; the models and harnesses agents are drawn from; GPU, network and storage limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
+- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; optional cost and time budgets per agent; the models and harnesses agents are drawn from; GPU, network and storage limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
 - **Apply.** A save takes effect for the agents spawned after it, without a restart. Agents at work keep the settings they started with.
 - **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and links the agents spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
 - **Restore.** *Load into the form* on an old revision fills the form with its values; saving puts them in effect as a new revision.

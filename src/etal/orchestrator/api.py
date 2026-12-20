@@ -3,7 +3,7 @@
 All routes are under `/agent-api/` and authenticated with the agent's bearer token. Agents
 reach them through the `etal` command (`agentkit/cli.py`), so every refusal is a
 `{"detail": text}` reply whose text names the command to run next. Successful replies carry
-`budget`, what is left of the agent's cost and time budget.
+`budget`, what is left of the agent's cost and time budget (None where it has none).
 
     GET  /agent-api/status                    who the agent is, its direction and report folder
     GET  /agent-api/reports                   the reports the agent has
@@ -122,18 +122,24 @@ def can_write(storage: Storage, agent: Agent) -> bool:
     )
 
 
-def remaining_budget(storage: Storage, agent: Agent) -> dict[str, float]:
-    """What is left of the agent's list-price cost budget and of its time budget."""
-    elapsed = 0.0
-    if agent.started_at:
-        started = datetime.fromisoformat(agent.started_at)
-        elapsed = (datetime.now(UTC) - started).total_seconds()
-    spent = storage.agent_usage(agent.id).cost_usd
+def remaining_budget(storage: Storage, agent: Agent) -> dict[str, float | None]:
+    """What is left of the agent's list-price cost budget and of its time budget; None for a
+    budget the agent does not have."""
+    cost_left = time_left = None
+    if agent.cost_budget_usd is not None:
+        spent = storage.agent_usage(agent.id).cost_usd
+        cost_left = round(max(0.0, agent.cost_budget_usd - spent), 4)
+    if agent.time_budget_s is not None:
+        elapsed = 0.0
+        if agent.started_at:
+            started = datetime.fromisoformat(agent.started_at)
+            elapsed = (datetime.now(UTC) - started).total_seconds()
+        time_left = round(max(0.0, agent.time_budget_s - elapsed))
     return {
         "cost_budget_usd": agent.cost_budget_usd,
-        "cost_left_usd": round(max(0.0, agent.cost_budget_usd - spent), 4),
+        "cost_left_usd": cost_left,
         "time_budget_s": agent.time_budget_s,
-        "time_left_s": round(max(0.0, agent.time_budget_s - elapsed)),
+        "time_left_s": time_left,
     }
 
 

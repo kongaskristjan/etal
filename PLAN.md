@@ -49,7 +49,7 @@ A regular agent will go through the following "life stages":
 - Once a direction is accepted, the agent experiments in this direction, investigating thoroughly any immediate questions that may arise during the experimentation
 - The agent writes a report and finishes
 
-A Criticize agent that sees a need to reproduce a result says so in its proposal, and the checker does not count that as a duplicate. Its report then cites the result as `reproduces`. Each agent has a token and time budget, and sees what remains of it. The token budget is counted in list-price dollars, so that it is comparable between models. When the budget runs out, the orchestrator interrupts the session and resumes it once with a short grace budget to write up what it has, then stops it.
+A Criticize agent that sees a need to reproduce a result says so in its proposal, and the checker does not count that as a duplicate. Its report then cites the result as `reproduces`. Each agent can have a token and time budget (none by default), and sees what remains of it. The token budget is counted in list-price dollars, so that it is comparable between models. When the budget runs out, the orchestrator interrupts the session and resumes it once with a short grace budget to write up what it has, then stops it.
 
 An agent runs as one continuous harness session, where proposing directions is a blocking call that returns the accepted one. Agents interrupted by an orchestrator restart are marked failed, not resumed.
 

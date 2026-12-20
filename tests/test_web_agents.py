@@ -83,7 +83,7 @@ def test_list_with_filters_and_gpu_summary(client):
     assert "No agents yet" in client.get("/agents").text
 
     assignment = storage.create_assignment(agent_type=AgentType.COMPOUND, count=1, message="m")
-    done = spawn(storage)
+    done = spawn(storage, cost_budget_usd=None, time_budget_s=None)
     report_id = write_report(storage, done, "Warmup helps")
     failed = spawn(
         storage, AgentType.CRITICIZE, AgentStatus.FAILED, failure_reason="crashed <script>"
@@ -112,6 +112,7 @@ def test_list_with_filters_and_gpu_summary(client):
     assert "crashed &lt;script&gt;" in page
     assert "meter meter-near" in page and "<b>$4.50</b> / $5.00" in page
     assert re.search(r"<b>\d+ s</b> / 2 h", page)  # the time meter, in the units of every page
+    assert 'title="Cost: $0.00, no limit"><span class="meter-text"><b>$0.00</b></span>' in page
     assert f'href="/assignments#assignment-{assignment.id}"' in page
     assert f'href="/reports/{report_id}">Warmup helps</a>' in page
 

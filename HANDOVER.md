@@ -51,6 +51,7 @@ Not built. Each is small; none blocks a first real swarm.
 - **Empty wrap-up reports.** An agent that runs out of budget before it has results still submits a report, which enters the library and is sampled like any other. One of the seven real agents produced such a stub. Undecided: keep them out of sampling, mark them, or leave it.
 - **Codex cost.** Usage arrives only at the end of a turn, so the cost budget cannot stop a Codex run early (the time budget can), and the usage of Codex's own sub-agents is not counted at all. Undecided: disable its sub-agents (`--no-subagents`).
 - **Claude sub-agent cost mid-run.** Exact for the main session; for Claude Code's sub-agents an estimate until the run ends (`harness/claude.py`), fitted on Haiku only. Check it against a larger model: `checks/test_claude_real.py` compares the streamed with the final cost.
+- **No limits by default.** Agents have no cost or time budget and the swarm no spend cap until they are set in Settings. An agent that never submits then runs until the human stops it, and its Docker container until the orchestrator removes it; set a time budget for unattended runs.
 - **One resume per agent.** An agent is resumed once, either to wrap up at the end of its budget or as a reminder when its session ended without a report. An agent that would need a second resume fails.
 - **Pages that go stale.**
   - The Reports list does not refresh while agents submit.

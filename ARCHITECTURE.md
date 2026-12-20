@@ -192,8 +192,8 @@ erDiagram
         text accepted_direction
         text session_id "harness session, for resuming"
         text api_token UK
-        float cost_budget_usd
-        real time_budget_s
+        float cost_budget_usd "null: no limit"
+        real time_budget_s "null: no limit"
         text created_at
         text started_at
         text finished_at
@@ -308,7 +308,7 @@ Rules (headings and links come from the markdown-it token stream, so code is ign
 
 ## Agent API
 
-`agent_api_router(storage, pool, checker, settings, on_submitted)` builds the router an agent talks to, with its bearer token (`agents.api_token`) on every request. `settings` is a callable returning the current settings; `max_report_mb` and `gpu_limit_mb` are read per request. `on_submitted(agent_id)` is called once a report is stored. Replies are JSON: a success carries `budget` (cost left in list-price dollars from the usage log, time left since `started_at`), a refusal is `{"detail": text}` whose text names the `etal` command to run next. All routes run on the event loop.
+`agent_api_router(storage, pool, checker, settings, on_submitted)` builds the router an agent talks to, with its bearer token (`agents.api_token`) on every request. `settings` is a callable returning the current settings; `max_report_mb` and `gpu_limit_mb` are read per request. `on_submitted(agent_id)` is called once a report is stored. Replies are JSON: a success carries `budget` (cost left in list-price dollars from the usage log, time left since `started_at`; null for a budget the agent does not have), a refusal is `{"detail": text}` whose text names the `etal` command to run next. All routes run on the event loop.
 
 | Route under `/agent-api` | Operation |
 |---|---|
@@ -371,7 +371,7 @@ For every agent, an overview report does not exist: it cannot be fetched and is 
 
 ## Agent kit
 
-`etal` (`agentkit/cli.py`) is a single standard-library file with no imports from the package. It reads `ETAL_URL` and `ETAL_TOKEN`, offers one subcommand per API operation (`status`, `reports`, `citations`, `fetch`, `propose`, `submit`) and renders the JSON replies as short plain text ending in the budget line. Its `--help` texts are the agent's manual: the lifecycle, the GPU helper import, the report format. `propose` has no timeout. Exit codes: 0 done, 1 refused (reason and next step on stderr), 2 usage, 3 orchestrator unreachable.
+`etal` (`agentkit/cli.py`) is a single standard-library file with no imports from the package. It reads `ETAL_URL` and `ETAL_TOKEN`, offers one subcommand per API operation (`status`, `reports`, `citations`, `fetch`, `propose`, `submit`) and renders the JSON replies as short plain text ending in the budget line, which is left out for an agent without a budget. Its `--help` texts are the agent's manual: the lifecycle, the GPU helper import, the report format. `propose` has no timeout. Exit codes: 0 done, 1 refused (reason and next step on stderr), 2 usage, 3 orchestrator unreachable.
 
 `install_kit(directory)` copies the kit into a directory as the executable `etal` and the module `etal_gpu.py`. A sandbox puts that directory on `PATH` and `PYTHONPATH`.
 
@@ -395,7 +395,7 @@ The directions are questions drawn from a pool by the agent id. An agent that wa
 
 ## Settings
 
-`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, the number of failed agents in a row that pauses the swarm, GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1, allowlist entries as lower-case host names).
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, the optional per-agent cost and time budgets and their wrap-up grace, the optional spend cap (all three empty, that is no limit, by default), the number of failed agents in a row that pauses the swarm, GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1, allowlist entries as lower-case host names).
 
 Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
 
@@ -444,7 +444,7 @@ The spawner looks at the current settings on every tick (1 s), when an agent end
 
 **Failures in a row.** When `pause_after_failures` agents in a row end `failed`, with no agent `done` in between, the orchestrator pauses the swarm itself: it saves a settings revision with `running` off, like the human's pause, and sets `pause_reason` ("Paused after 3 failed agents in a row. Last failure: ..."), which the spawner clears once it sees the swarm `running` again. This stops a swarm whose agents all fail at once (harness not installed or logged in, usage limit reached) from spawning forever. Agents stopped on purpose, by cancelling their task (shutdown), are not counted.
 
-The agent row records the settings revision, the budgets of that moment and the assignment. The prompt (`prompts.py`) is the `agent_instructions` setting followed by the goal, the type's objective, a sentence naming the seed reports it was given as its baseline, the assignment's message and the budget; it is kept in `logs/prompt.md`.
+The agent row records the settings revision, the budgets of that moment and the assignment. The prompt (`prompts.py`) is the `agent_instructions` setting followed by the goal, the type's objective, a sentence naming the seed reports it was given as its baseline, the assignment's message and, if the agent has one, the budget with what happens when it runs out; it is kept in `logs/prompt.md`.
 
 ### Agent run
 
@@ -465,15 +465,15 @@ stateDiagram-v2
     failed --> [*]
 ```
 
-`proposing`, `researching` and `done` are set by the agent API, the others by the agent's task. The task runs the harness session in the agent's sandbox (`ETAL_URL`, `ETAL_TOKEN`, the kit) with `run_session` (`sessions.py`), which stores the session id when it appears, turns the harness's running usage totals into usage log increments, and interrupts the run when the agent's logged cost reaches the cost limit or the deadline passes. Once the report is accepted (the API's `on_submitted` hook), the run gets `end_after_submit_s` (an `Orchestrator` option, 10 s) to end by itself and is then interrupted, so an agent that keeps talking or leaves a process running does not hold its slot; its usage up to then is logged and it stays `done`. A session is resumed at most once:
+`proposing`, `researching` and `done` are set by the agent API, the others by the agent's task. The task runs the harness session in the agent's sandbox (`ETAL_URL`, `ETAL_TOKEN`, the kit) with `run_session` (`sessions.py`), which stores the session id when it appears, turns the harness's running usage totals into usage log increments, and interrupts the run when the agent's logged cost reaches the cost limit or the deadline passes. Without a cost or time budget there is no such limit, and the sandbox has no time limit either. Once the report is accepted (the API's `on_submitted` hook), the run gets `end_after_submit_s` (an `Orchestrator` option, 10 s) to end by itself and is then interrupted, so an agent that keeps talking or leaves a process running does not hold its slot; its usage up to then is logged and it stays `done`. A session is resumed at most once:
 
 | The first run ends | Then |
 |---|---|
 | with the report submitted | `done` |
-| by reaching the cost or time budget, proposal decided | `wrapping_up`; resumed with the wrap-up message under `grace_cost_usd` and `grace_time_s` |
+| by reaching the cost or time budget, proposal decided | `wrapping_up`; resumed with the wrap-up message under `grace_cost_usd` (if it has a cost budget) and `grace_time_s` (if it has a time budget) |
 | by reaching the budget, proposal not decided | `failed` |
 | by itself without a result line, or with a harness error | `failed` (exit status and log path, or the error text) |
-| by itself, cleanly, without a report | resumed with a reminder to submit, on the rest of the budget plus the grace budgets |
+| by itself, cleanly, without a report | resumed with a reminder to submit, on the rest of the budget plus the grace budgets, or without a limit |
 
 After the resume the agent is `done` if its report is stored and `failed` otherwise. The sandbox is stopped in every case. Whether an agent succeeded is decided by its stored report alone, never by how the session ended.
 
@@ -580,7 +580,7 @@ classDiagram
     Session --> Harness : parser
 ```
 
-- **Sandbox** (`sandbox/base.py`): one per agent. `run` starts a command in the workspace and can be called repeatedly. `Process.interrupt` stops one command (terminate, then kill) and leaves the sandbox usable. `stop` kills everything that still runs in it. `time_limit` makes the sandbox stop by itself.
+- **Sandbox** (`sandbox/base.py`): one per agent. `run` starts a command in the workspace and can be called repeatedly. `Process.interrupt` stops one command (terminate, then kill) and leaves the sandbox usable. `stop` kills everything that still runs in it. `time_limit` makes the sandbox stop by itself; None is no limit.
 - **Harness** (`harness/base.py`): builds the command lines and creates a `Parser` per run, which turns one output line into events: `SessionStarted` (the harness's session id), `Usage` (the run's running token total, cost if reported) and `Result` (the harness finished by itself, with its error if any).
 - **Session** (`harness/session.py`): one run of a start or resume command. A background task parses every output line, appends it to the log file if `Harness.logs(line)` says so (by default every line), queues the events for the caller and keeps the latest of each for the `SessionOutcome` (exit status, session id, usage, result).
 
@@ -636,12 +636,12 @@ A session log is the harness CLI's raw output, plus one line of the orchestrator
 
 | Call | Command |
 |---|---|
-| `start` | `docker run --detach --rm --init --name etal-<random> --label etal.instance=<data dir> --network etal --user <workspace owner> --cap-drop ALL --security-opt no-new-privileges --shm-size 8g [--gpus all] --workdir <workspace> --volume ... --env ... <image> sleep <time limit>` |
+| `start` | `docker run --detach --rm --init --name etal-<random> --label etal.instance=<data dir> --network etal --user <workspace owner> --cap-drop ALL --security-opt no-new-privileges --shm-size 8g [--gpus all] --workdir <workspace> --volume ... --env ... <image> sleep <time limit or infinity>` |
 | `run` | `docker exec --workdir <workspace> <name> setsid --wait sh -c 'echo $$ > "$0" && exec "$@" < /dev/null' <pid file> <argv>` |
 | `interrupt` | `docker exec <name> sh -c 'kill -s "$1" -- -"$(cat "$0")"' <pid file> TERM`, after a grace period `KILL`, then the local `docker exec` client is killed |
 | `stop` | `docker rm --force <name>` |
 
-- **Time limit.** The container's main process is `sleep <time limit>` under Docker's init, so the container ends and removes itself (`--rm`) without the orchestrator.
+- **Time limit.** The container's main process is `sleep <time limit>` under Docker's init, so the container ends and removes itself (`--rm`) without the orchestrator. Without a time limit it is `sleep infinity`; the orchestrator removes it, or the next start's sweep of stale containers.
 - **Process tree.** Killing a `docker exec` client leaves its command running. `setsid` makes every command the leader of a process group whose id it writes to a file in the container, and `interrupt` signals that group. The output of a command is the client's, read like a local process's; the Docker daemon ends it within 2 s of the command's exit even if a background process holds the pipe.
 - **Mounts.** The workspace at its host path, so each agent has a working directory of its own name (the CLIs key their sessions and memory by it); the kit read-only at `/opt/etal/kit`, which the image has on `PATH` and the orchestrator puts on `PYTHONPATH` (its `kit_path` option); `fake_agent.py` at `/opt/etal/fake_agent.py`; `DATA_DIR/home` at `/home/agent`, and over it the host's Claude Code login file (see Credentials).
 - **User.** The workspace's owner, who is the user running the orchestrator. `make image` builds the image with that uid as its `agent` user.

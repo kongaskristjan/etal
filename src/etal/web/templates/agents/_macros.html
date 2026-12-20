@@ -8,12 +8,17 @@
 <span class="chip{{ look }}"{% if agent.failure_reason %} title="{{ agent.failure_reason }}"{% endif %}>{{ agent.status | replace("_", " ") }}</span>
 {%- endmacro %}
 
-{# A used amount against its limit, as text and a bar that warns when it is nearly used up. #}
+{# A used amount against its limit, as text and a bar that warns when it is nearly used up;
+   without a limit the amount alone. #}
 {% macro meter(meter, used, limit, what) -%}
+{% if meter.limit is none -%}
+<span class="meter" title="{{ what }}: {{ used }}, no limit"><span class="meter-text"><b>{{ used }}</b></span></span>
+{%- else -%}
 <span class="meter meter-{{ meter.level }}" role="meter" aria-label="{{ what }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ meter.percent }}" title="{{ what }}: {{ used }} of {{ limit }} ({{ (meter.share * 100) | round | int }}%)">
   <span class="meter-text"><b>{{ used }}</b> / {{ limit }}</span>
   <span class="meter-bar"><span style="width: {{ meter.percent }}%"></span></span>
 </span>
+{%- endif %}
 {%- endmacro %}
 
 {% macro type_change(agent) -%}

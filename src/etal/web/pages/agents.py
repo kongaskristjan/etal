@@ -67,13 +67,15 @@ REASONS = {
 
 @dataclass(frozen=True)
 class Meter:
-    """How much of a budget is used."""
+    """How much of a budget is used; without a limit (None) it only shows what is used."""
 
     used: float
-    limit: float
+    limit: float | None
 
     @property
     def share(self) -> float:
+        if self.limit is None:
+            return 0.0
         return self.used / self.limit if self.limit > 0 else 1.0
 
     @property

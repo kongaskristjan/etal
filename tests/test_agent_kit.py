@@ -102,6 +102,14 @@ def test_cli_prints_the_budget_and_explains_refusals(swarm, monkeypatch, capsys)
     assert f"Agent {agent.id}, type: compound" in out
     assert "Direction: none yet" in out
     assert "Budget left: $1.00 of $1.00, 10 min of 10 min." in out
+    time_only = make_agent(swarm.storage, cost_budget_usd=None)
+    unlimited = make_agent(swarm.storage, cost_budget_usd=None, time_budget_s=None)
+    for other, line in ((time_only, "Budget left: 10 min of 10 min."), (unlimited, "")):
+        monkeypatch.setenv("ETAL_TOKEN", other.api_token)
+        assert cli.main(["status"]) == 0
+        out = capsys.readouterr().out
+        assert line in out and ("Budget" in out) == bool(line)
+    monkeypatch.setenv("ETAL_TOKEN", agent.api_token)
 
     assert cli.main(["propose", "only one direction"]) == 1
     assert "etal: You gave 1 direction(s)" in capsys.readouterr().err

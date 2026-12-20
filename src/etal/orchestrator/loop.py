@@ -391,16 +391,18 @@ class Orchestrator:
         }
         clock = asyncio.get_running_loop().time
         storage.update_agent(agent.id, status=AgentStatus.STARTING)
-        deadline = clock() + agent.time_budget_s
-        await sandbox.start(
-            storage.workspace_dir(agent.id),
-            env,
-            agent.time_budget_s + settings.grace_time_s + SANDBOX_MARGIN_S,
-        )
+        limited_time = agent.time_budget_s is not None
+        deadline = sandbox_limit = None
+        if limited_time:
+            deadline = clock() + agent.time_budget_s
+            sandbox_limit = agent.time_budget_s + settings.grace_time_s + SANDBOX_MARGIN_S
+        await sandbox.start(storage.workspace_dir(agent.id), env, sandbox_limit)
         if overview:
             storage.update_agent(agent.id, status=AgentStatus.RESEARCHING)
 
-        async def session(command: list[str], cost_limit: float, deadline: float) -> RunEnd:
+        async def session(
+            command: list[str], cost_limit: float | None, deadline: float | None
+        ) -> RunEnd:
             return await run_session(
                 storage, agent.id, sandbox, harness, command, session_log(storage, agent.id),
                 model=agent.model, deadline=deadline, cost_limit=cost_limit,
@@ -409,6 +411,9 @@ class Orchestrator:
                 ),
                 submitted=self._submitted[agent.id], end_after_submit_s=self._end_after_submit_s,
             )  # fmt: skip
+
+        def plus_grace_cost(cost_usd: float) -> float | None:
+            return cost_usd + settings.grace_cost_usd if agent.cost_budget_usd is not None else None
 
         command = harness.start_command(prompt, agent.model)
         first = await session(command, agent.cost_budget_usd, deadline)
@@ -421,15 +426,15 @@ class Orchestrator:
                     "was nothing to write up."
                 )
             storage.update_agent(agent.id, status=AgentStatus.WRAPPING_UP)
-            message = wrap_up_message(settings)
-            cost_limit = storage.agent_usage(agent.id).cost_usd + settings.grace_cost_usd
-            deadline = clock() + settings.grace_time_s
+            message = wrap_up_message(settings, agent)
+            cost_limit = plus_grace_cost(storage.agent_usage(agent.id).cost_usd)
+            deadline = clock() + settings.grace_time_s if limited_time else None
         else:
             if failure := harness_failure(first.outcome):
                 return f"The {agent.harness} session {failure}; {log_hint}"
             message = NOT_SUBMITTED_MESSAGE
-            cost_limit = agent.cost_budget_usd + settings.grace_cost_usd
-            deadline += settings.grace_time_s
+            cost_limit = plus_grace_cost(agent.cost_budget_usd or 0.0)
+            deadline = deadline + settings.grace_time_s if limited_time else None
         session_id = first.outcome.session_id
         if not session_id:
             return (
