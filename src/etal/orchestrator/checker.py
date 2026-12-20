@@ -21,7 +21,13 @@ from etal.harness.base import Harness
 from etal.harness.credentials import Billing, MissingApiKey, credentials_env
 from etal.orchestrator.library import INDEX_FILE, write_library
 from etal.orchestrator.prompts import checker_prompt, checker_retry_message
-from etal.orchestrator.sessions import SANDBOX_MARGIN_S, harness_failure, run_session
+from etal.orchestrator.sessions import (
+    CHECKER_MODEL_FILE,
+    SANDBOX_MARGIN_S,
+    harness_failure,
+    log_model,
+    run_session,
+)
 from etal.sandbox.base import Sandbox
 from etal.settings import Settings
 from etal.storage import Agent, Report, Storage
@@ -199,20 +205,25 @@ class SessionChecker:
         """One session, resumed once if its verdict file is missing or invalid."""
         settings = self._settings()
         ref = settings.checker_model
+        logs = self._storage.logs_dir(agent.id)
+        log_model(logs / CHECKER_MODEL_FILE, ref)
         harness = self._harnesses.get(ref.harness)
         if harness is None:
             return _unchecked(f"there is no harness named `{ref.harness}`.")
         try:
-            env = {**self._sandbox_env, **credentials_env(ref.harness, settings.billing)}
+            env = {
+                **self._sandbox_env,
+                **credentials_env(ref.harness, settings.billing),
+                **harness.model_env(ref),
+            }
         except MissingApiKey as error:
             return _unchecked(str(error))
         workspace = self._prepare(agent, directions, reports)
-        logs = self._storage.logs_dir(agent.id)
         prompt = checker_prompt(settings, agent.type, directions)
         (logs / CHECKER_PROMPT_FILE).write_text(prompt)
         report_ids = {report.id for report in reports}
         deadline = asyncio.get_running_loop().time() + settings.checker_time_s
-        command = harness.start_command(prompt, ref.model)
+        command = harness.start_command(prompt, ref)
         sandbox = self._new_sandbox(settings.billing)
         try:
             await sandbox.start(workspace, env, settings.checker_time_s + SANDBOX_MARGIN_S)
@@ -236,7 +247,7 @@ class SessionChecker:
                 if last_try or not end.outcome.session_id:
                     return _unchecked(f"its {VERDICT_FILE} was not usable: {problem}")
                 message = checker_retry_message(problem, VERDICT_FILE)
-                command = harness.resume_command(end.outcome.session_id, message, ref.model)
+                command = harness.resume_command(end.outcome.session_id, message, ref)
         finally:
             await sandbox.stop()
             _keep_verdict(workspace / VERDICT_FILE, logs / VERDICT_FILE)

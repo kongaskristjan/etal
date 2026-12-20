@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from etal.harness import fake_agent
 from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Usage
 from etal.harness.transcript import Entry, Kind, cost, raw, tokens
+from etal.settings import ModelRef
 
 
 class FakeHarness(Harness):
@@ -17,11 +18,11 @@ class FakeHarness(Harness):
     def __init__(self, python: str = sys.executable, script: str = fake_agent.__file__) -> None:
         self._command = [python, script]
 
-    def start_command(self, prompt: str, model: str) -> list[str]:
-        return [*self._command, "--model", model, prompt]
+    def start_command(self, prompt: str, ref: ModelRef) -> list[str]:
+        return [*self._command, "--model", ref.model, prompt]
 
-    def resume_command(self, session_id: str, message: str, model: str) -> list[str]:
-        return [*self._command, "--model", model, "--resume", session_id, message]
+    def resume_command(self, session_id: str, message: str, ref: ModelRef) -> list[str]:
+        return [*self._command, "--model", ref.model, "--resume", session_id, message]
 
     def parser(self) -> Parser:
         return parse_line

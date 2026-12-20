@@ -1,5 +1,6 @@
 """Codex adapter on scrubbed CLI 0.179.0 streams from make check-codex, and OpenAI pricing."""
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from etal.harness.base import Result, SessionStarted, Usage
 from etal.harness.codex import CodexHarness
 from etal.harness.pricing import PRICES, prices_for, request_cost, summed_cost
+from etal.settings import ModelRef
 
 FIXTURES = Path(__file__).parent / "fixtures" / "codex"
 
@@ -18,13 +20,33 @@ def parse(harness: CodexHarness, name: str) -> list:
 
 def test_commands():
     harness = CodexHarness()
+    ref = ModelRef("codex", "gpt-6.2-sol")
     flags = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
-    assert harness.start_command("-go", "gpt-6.2-sol") == [
+    assert harness.start_command("-go", ref) == [
         "codex", "exec", "--model", "gpt-6.2-sol", *flags, "--", "-go",
     ]  # fmt: skip
-    assert harness.resume_command("t1", "report now", "gpt-6.2-sol") == [
+    assert harness.resume_command("t1", "report now", ref) == [
         "codex", "exec", "--model", "gpt-6.2-sol", *flags, "resume", "t1", "--", "report now",
     ]  # fmt: skip
+
+
+def test_model_config_is_local_to_start_and_resume_commands():
+    harness = CodexHarness()
+    ref = ModelRef(
+        "codex", "gpt-6.2-sol", effort="high", subagent_model='a"b\\c', subagent_effort="low"
+    )
+    for cmd in (harness.start_command("go", ref), harness.resume_command("t1", "finish", ref)):
+        flags = cmd[: cmd.index("resume")] if "resume" in cmd else cmd
+        config = tomllib.loads(
+            "\n".join(flags[i + 1] for i, flag in enumerate(flags) if flag == "-c")
+        )
+        assert config == {
+            "model_reasoning_effort": "high",
+            "agents": {
+                "default_subagent_model": ref.subagent_model,
+                "default_subagent_reasoning_effort": "low",
+            },
+        }
 
 
 def test_resumed_run_counts_only_its_own_usage():
