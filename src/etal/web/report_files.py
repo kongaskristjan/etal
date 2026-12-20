@@ -32,7 +32,8 @@ def resolve(storage: Storage, report_id: str, path: str) -> Path:
     """The existing file or folder at `path` inside a stored report; 404 for anything else.
 
     The resolved location must stay inside the report's folder, so `..`, absolute paths and
-    symlinks cannot reach other files.
+    symlinks cannot reach other files. `os.path` probes, since `Path.exists()` raises for some
+    errors (a name too long) before Python 3.14.
     """
     if storage.get_report(report_id) is None:
         raise HTTPException(404, "no such report")
@@ -41,7 +42,7 @@ def resolve(storage: Storage, report_id: str, path: str) -> Path:
         target = (root / path).resolve()
     except (OSError, ValueError):
         raise HTTPException(404, "no such file") from None
-    if not target.is_relative_to(root) or not target.exists():
+    if not target.is_relative_to(root) or not os.path.exists(target):
         raise HTTPException(404, "no such file")
     return target
 

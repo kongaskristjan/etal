@@ -243,12 +243,12 @@ def _check_link(
     report_id, _, rest = resolved.partition("/")
     if report_id == folder.name:
         base = folder
-    elif (reports_root / report_id).is_dir():
+    elif os.path.isdir(reports_root / report_id):  # os.path: never raises for odd names
         base = reports_root / report_id
     else:
         return f"{what} refers to report `{report_id}`, which does not exist.", None
     file = base / rest if rest else base
-    if not (file.is_file() if is_image else file.exists()):
+    if not (os.path.isfile(file) if is_image else os.path.exists(file)):
         return f"{what} points at `{resolved}`, which is not an existing file.", None
     if is_image or base == folder:
         return None, None

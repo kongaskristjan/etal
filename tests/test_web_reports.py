@@ -298,7 +298,8 @@ def test_seed_is_added_from_a_folder_once_its_problems_are_fixed(swarm, tmp_path
     assert refused.status_code == 422 and f'value="{folder}"' in refused.text
     assert "assets/curve.svg" in refused.text and "without a citation type" in refused.text
     assert "Enter the path" in swarm.post("/reports/seed", data={"path": " "}).text
-    assert "There is no folder" in swarm.post("/reports/seed", data={"path": "/no/such"}).text
+    for missing in ("/no/such", f"/{'a' * 300}"):
+        assert "There is no folder" in swarm.post("/reports/seed", data={"path": missing}).text
     assert "unknown user" in swarm.post("/reports/seed", data={"path": "~no-such-user/x"}).text
     (tmp_path / "locked").mkdir(mode=0)
     locked = swarm.post("/reports/seed", data={"path": str(tmp_path / "locked")})

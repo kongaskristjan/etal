@@ -26,11 +26,11 @@ def import_seed(
         return None, [f"`{folder}` starts with an unknown user's `~`; give the full path."]
     if not folder.is_absolute():
         return None, [f"`{folder}` is not an absolute path; give the full path of the folder."]
-    if not folder.is_dir():
+    if not os.path.isdir(folder):  # os.path: never raises for odd paths
         return None, [f"There is no folder `{folder}` on this machine."]
     if not os.access(folder, os.R_OK | os.X_OK):
         return None, [f"`{folder}` cannot be read; make it readable (`chmod -R u+rwX`)."]
-    if not (folder / "report.md").is_file():
+    if not os.path.isfile(folder / "report.md"):
         return None, [f"`{folder}` has no `report.md`; write the report there."]
     report_id = _new_id(storage)
     reports_root = storage.report_dir(report_id).parent
