@@ -40,7 +40,7 @@
           {% else %}<p class="direction dim">Has not proposed yet.</p>{% endif %}
           {% if row.report %}<p class="outcome"><a class="result" href="/reports/{{ row.report.id }}">{{ row.report.title }}</a></p>{% endif %}
           {% if a.status == "failed" and a.failure_reason %}<p class="failure" title="{{ a.failure_reason }}">{{ a.failure_reason }}</p>{% endif %}
-          {% if a.assignment_id is not none %}<p class="origin"><a href="/assignments#assignment-{{ a.assignment_id }}">assignment {{ a.assignment_id }}</a></p>{% endif %}
+          {% if assignment_ids.get(a.id) %}<p class="origin">{% for id in assignment_ids[a.id] %}<a href="/assignments#assignment-{{ id }}">assignment {{ id }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
         </td>
         <td class="col-cost">{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd if a.cost_budget_usd is not none, "Cost") }}</td>
         <td class="col-time">{{ am.meter(row.time, row.time.used | duration, a.time_budget_s | duration if a.time_budget_s is not none, "Time") }}</td>

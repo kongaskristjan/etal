@@ -42,7 +42,12 @@ from etal.orchestrator.prompts import (
     overview_prompt,
     wrap_up_message,
 )
-from etal.orchestrator.sampling import choose_model, choose_type, sample_reports
+from etal.orchestrator.sampling import (
+    choose_model,
+    choose_type,
+    roll_assignments,
+    sample_reports,
+)
 from etal.orchestrator.sessions import SANDBOX_MARGIN_S, RunEnd, harness_failure, run_session
 from etal.sandbox.base import Sandbox
 from etal.sandbox.subprocess import SubprocessSandbox
@@ -81,9 +86,9 @@ class Orchestrator:
     `sandbox_factory(billing)` makes a sandbox for a session billed that way. `gpus_mb` is
     the memory of the node's GPUs; without any, agents share the fake GPU of the settings.
     `kit_path` is where the sandboxes see the agent kit, if not at its host path. `tick_s` is
-    how often the settings and assignments are looked at when nothing else happens; `wake`
-    makes the next look immediate. `end_after_submit_s` is how long a session may go on after
-    its report was accepted before it is interrupted.
+    how often the settings are looked at when nothing else happens; `wake` makes the next
+    look immediate. `end_after_submit_s` is how long a session may go on after its report was
+    accepted before it is interrupted.
     """
 
     def __init__(
@@ -149,7 +154,7 @@ class Orchestrator:
         return list(self._runs)
 
     def wake(self) -> None:
-        """Look at the settings and assignments now instead of at the next tick."""
+        """Look at the settings now instead of at the next tick."""
         self._wake.set()
 
     async def stop_agent(self, agent_id: str) -> bool:
@@ -221,13 +226,10 @@ class Orchestrator:
                 and storage.total_usage().cost_usd >= settings.spend_cap_usd
             )
         ):
-            assignment = storage.take_assignment_slot()
             reports = storage.list_research_reports()
             model = choose_model(models, self._rng)
             agent = storage.create_agent(
-                type=assignment.agent_type
-                if assignment
-                else choose_type(
+                type=choose_type(
                     settings.type_probabilities,
                     len(reports),
                     settings.min_reports_for_prior_types,
@@ -238,13 +240,15 @@ class Orchestrator:
                 cost_budget_usd=settings.cost_budget_usd,
                 time_budget_s=settings.time_budget_s,
                 settings_revision_id=revision_id,
-                assignment_id=assignment.id if assignment else None,
-                human_message=(assignment.message or None) if assignment else None,
             )
+            received = roll_assignments(
+                storage.active_assignments(), agent.type, settings.several_assignments, self._rng
+            )
+            storage.record_received(agent.id, [assignment.id for assignment in received])
             subset = sample_reports(
                 agent.type,
                 reports,
-                selected=assignment.report_ids if assignment else (),
+                selected=[report_id for a in received for report_id in a.report_ids],
                 subset_size=settings.subset_size,
                 new_report_boost=settings.new_report_boost,
                 new_report_count=settings.new_report_count,
@@ -382,7 +386,8 @@ class Orchestrator:
             for report_id, reason in subset:
                 deliver_report(storage, agent.id, report_id, reason)
             seeds = [report_id for report_id, reason in subset if reason == DeliveryReason.SEED]
-            prompt = agent_prompt(settings, agent, seeds)
+            given = {report_id for report_id, _ in subset}
+            prompt = agent_prompt(settings, agent, seeds, storage.assignments_of(agent.id), given)
         logs = storage.logs_dir(agent.id)
         (logs / PROMPT_FILE).write_text(prompt)
         harness = self.harnesses[agent.harness]

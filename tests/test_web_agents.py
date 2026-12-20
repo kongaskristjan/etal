@@ -46,7 +46,7 @@ def client(tmp_path):
 
 def spawn(storage, kind=AgentType.INDEPENDENT, status=AgentStatus.RESEARCHING, **values):
     """An agent row as the orchestrator leaves it once the agent has started."""
-    created = {name: values.pop(name) for name in ("harness", "assignment_id") if name in values}
+    created = {name: values.pop(name) for name in ("harness",) if name in values}
     agent = storage.create_agent(
         type=kind,
         **{"harness": "fake", "model": "mocked", "cost_budget_usd": 5.0, "time_budget_s": 7200.0}
@@ -82,7 +82,7 @@ def test_list_with_filters_and_gpu_summary(client):
     storage, pool = client.storage, client.orchestrator.pool
     assert "No agents yet" in client.get("/agents").text
 
-    assignment = storage.create_assignment(agent_type=AgentType.COMPOUND, count=1, message="m")
+    assignments = [storage.create_assignment(instruction="m", probability=1) for _ in range(2)]
     done = spawn(storage, cost_budget_usd=None, time_budget_s=None)
     report_id = write_report(storage, done, "Warmup helps")
     failed = spawn(
@@ -92,8 +92,8 @@ def test_list_with_filters_and_gpu_summary(client):
         storage,
         type=AgentType.COMPOUND,
         accepted_direction="Vary the <b>batch</b> size",
-        assignment_id=assignment.id,
     )
+    storage.record_received(active.id, [a.id for a in assignments])
     storage.log_usage(active.id, Usage(cost_usd=4.5))
     storage.record_delivery(active.id, report_id, DeliveryReason.INITIAL)
     client.portal.call(pool.acquire, active.id, 4096, 8192)
@@ -113,7 +113,11 @@ def test_list_with_filters_and_gpu_summary(client):
     assert "meter meter-near" in page and "<b>$4.50</b> / $5.00" in page
     assert re.search(r"<b>\d+ s</b> / 2 h", page)  # the time meter, in the units of every page
     assert 'title="Cost: $0.00, no limit"><span class="meter-text"><b>$0.00</b></span>' in page
-    assert f'href="/assignments#assignment-{assignment.id}"' in page
+    first, second = (a.id for a in assignments)
+    assert (
+        f'<a href="/assignments#assignment-{first}">assignment {first}</a>, '
+        f'<a href="/assignments#assignment-{second}">assignment {second}</a>'
+    ) in page
     assert f'href="/reports/{report_id}">Warmup helps</a>' in page
 
     assert "<b>4 GB</b> of 16 GB" in page
@@ -147,16 +151,16 @@ def test_agent_view_with_proposals_deliveries_and_prompts(client):
     storage = client.storage
     settings = dataclasses.replace(current_settings(storage)[0], goal="Understand warmup.")
     revision = save_settings(storage, settings)
-    assignment = storage.create_assignment(agent_type=AgentType.CRITICIZE, count=1, message="m")
+    assignment = storage.create_assignment(instruction="Look <u>here</u>.", probability=0.5)
     reports = [write_report(storage, spawn(storage), f"Report {n}") for n in range(6)]
     agent = spawn(
         storage,
         AgentType.CRITICIZE,
-        assignment_id=assignment.id,
         settings_revision_id=revision,
         human_message="Check <i>this</i>.",
         accepted_direction="Second idea",
     )
+    storage.record_received(agent.id, [assignment.id])
     storage.add_proposals(agent.id, ["First <img src=x> idea", "Second idea", "Third idea"])
     storage.set_proposal_verdict(
         agent.id, 1, Verdict.DUPLICATE, note="Same as <b>that</b>.", closest_report_ids=reports[:1]
@@ -176,7 +180,11 @@ def test_agent_view_with_proposals_deliveries_and_prompts(client):
     )
     assert f'<a href="/settings/revisions/{revision}">settings revision {revision}</a>' in page
     assert client.get(f"/settings/revisions/{revision}").status_code == 200
-    assert f'href="/assignments#assignment-{assignment.id}"' in page
+    assert "<dt>Assignment received</dt>" in page
+    assert (
+        f'<a href="/assignments#assignment-{assignment.id}">Assignment {assignment.id}</a>: '
+        "Look &lt;u&gt;here&lt;/u&gt;."
+    ) in page
     assert "Check &lt;i&gt;this&lt;/i&gt;." in page
     assert "Stop agent" not in page  # a hand-made row holds no slot of the orchestrator
 

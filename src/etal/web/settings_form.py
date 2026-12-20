@@ -294,6 +294,16 @@ GROUPS = (
         ),
     ),
     Group(
+        "Assignments",
+        (
+            Switch(
+                "several_assignments",
+                "When the rolls of several assignments hit a new agent: on, it receives all of "
+                "them; off, one of them, chosen at random. Also switched on the Assignments page.",
+            ),
+        ),
+    ),
+    Group(
         "Budgets",
         (
             Field(
@@ -400,8 +410,8 @@ GROUPS = (
             Text(
                 "agent_instructions",
                 "The start of every agent's prompt. The research goal, the objective of the "
-                "agent's type, your message of an assignment and the budget, if there is one, "
-                "follow it.",
+                "agent's type, the instructions of the assignments it received and the budget, "
+                "if there is one, follow it.",
                 rows=16,
             ),
             Text(

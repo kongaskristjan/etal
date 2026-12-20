@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS agents (
     harness TEXT NOT NULL,
     model TEXT NOT NULL,
     settings_revision_id INTEGER REFERENCES settings_revisions(id),
-    assignment_id INTEGER REFERENCES assignments(id),
     human_message TEXT,
     accepted_direction TEXT,
     session_id TEXT,
@@ -44,7 +43,7 @@ class AgentType(StrEnum):
 
 
 REGULAR_TYPES = (AgentType.INDEPENDENT, AgentType.COMPOUND, AgentType.CRITICIZE)
-"""The researchers: the types that are spawned at random and that the human can assign. The
+"""The researchers: the types that are spawned at random and receive assignments. The
 other types are special agents, which the human launches."""
 
 
@@ -70,7 +69,6 @@ class Agent:
     harness: str
     model: str
     settings_revision_id: int | None
-    assignment_id: int | None
     human_message: str | None
     accepted_direction: str | None
     session_id: str | None
@@ -116,7 +114,6 @@ class AgentsStore(StoreBase):
         cost_budget_usd: float | None,
         time_budget_s: float | None,
         settings_revision_id: int | None = None,
-        assignment_id: int | None = None,
         human_message: str | None = None,
         status: AgentStatus = AgentStatus.QUEUED,
     ) -> Agent:
@@ -127,9 +124,9 @@ class AgentsStore(StoreBase):
         with self.db:
             self.db.execute(
                 "INSERT INTO agents (id, type, spawned_type, status, harness, model,"
-                " settings_revision_id, assignment_id, human_message, api_token,"
+                " settings_revision_id, human_message, api_token,"
                 " cost_budget_usd, time_budget_s, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent_id,
                     type,
@@ -138,7 +135,6 @@ class AgentsStore(StoreBase):
                     harness,
                     model,
                     settings_revision_id,
-                    assignment_id,
                     human_message,
                     secrets.token_urlsafe(32),
                     cost_budget_usd,
@@ -163,16 +159,6 @@ class AgentsStore(StoreBase):
         where = f"WHERE status IN ({', '.join('?' * len(statuses))})" if statuses else ""
         rows = self.db.execute(f"SELECT * FROM agents {where} ORDER BY rowid", statuses)
         return [_agent(row) for row in rows]
-
-    def agents_by_assignment(self) -> dict[int, list[Agent]]:
-        """The agents spawned for each assignment, in creation order."""
-        result: dict[int, list[Agent]] = {}
-        rows = self.db.execute(
-            "SELECT * FROM agents WHERE assignment_id IS NOT NULL ORDER BY rowid"
-        )
-        for row in rows:
-            result.setdefault(row["assignment_id"], []).append(_agent(row))
-        return result
 
     def update_agent(self, agent_id: str, **changes: Any) -> Agent:
         """Set the given columns of an agent.

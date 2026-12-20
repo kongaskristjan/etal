@@ -1,0 +1,4 @@
+<form id="several" class="several" method="post" action="/assignments/several" hx-post="/assignments/several" hx-trigger="change" hx-swap="outerHTML">
+  <label><input type="checkbox" name="several" value="on"{% if several %} checked{% endif %}> An agent can receive several assignments</label>
+  <span class="hint">{% if several %}A new agent receives every assignment whose roll hits.{% else %}When the rolls of several assignments hit a new agent, it receives one of them, chosen at random.{% endif %}</span>
+</form>

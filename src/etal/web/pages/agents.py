@@ -48,7 +48,7 @@ DOCUMENTS = (
 )
 REASONS = {
     DeliveryReason.INITIAL: ("initial subset", "Sampled for the agent when it was spawned"),
-    DeliveryReason.ASSIGNMENT: ("picked by the human", "Selected in the agent's assignment"),
+    DeliveryReason.ASSIGNMENT: ("picked by the human", "Picked for an assignment it received"),
     DeliveryReason.CITATION: (
         "requested through a citation",
         "Fetched by the agent: it cites, or is cited by, a report the agent had",
@@ -145,6 +145,7 @@ async def agent_list(
         "rows": rows if all else rows[:LIST_LIMIT],
         "matching": len(rows),
         "total": len(agents),
+        "assignment_ids": storage.assignment_ids_by_agent(),
         "counts": counts,
         "filters": filters,
         "refresh_url": f"{router.prefix}?{query}" if query else router.prefix,
@@ -187,9 +188,7 @@ async def agent_view(request: Request, agent_id: str) -> HTMLResponse:
         "row": row,
         "agent": agent,
         "live": live,
-        "assignment": storage.get_assignment(agent.assignment_id)
-        if agent.assignment_id is not None
-        else None,
+        "assignments": storage.assignments_of(agent.id),
         "leases": [
             (device["index"], holder["mb"])
             for device in gpu["devices"]

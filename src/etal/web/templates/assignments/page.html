@@ -9,64 +9,74 @@
 {% endblock %}
 {% block content %}
 {% macro field_problem(name) %}{% for problem in field_problems.get(name, []) %}<p class="field-problem">{{ problem }}</p>{% endfor %}{% endmacro %}
-{% if queued %}
+{% if created %}
 <p class="notice" role="status">
-  Queued {{ queued.count }} {{ queued.agent_type }} agent{{ "" if queued.count == 1 else "s" }}.
-  {% if running %}They are spawned before random agents as slots free up.
-  {% else %}The swarm is stopped; they are spawned first once it runs.{% endif %}
+  Created assignment {{ created.id }}: {{ percent(created.probability) }}% of the new {{ created.agent_type ~ " " if created.agent_type }}agents receive it{% if created.max_agents %}, {{ created.max_agents }} at most{% endif %}.
+  {% if not running %}The swarm is paused; no agent is spawned until it runs.{% endif %}
 </p>
 {% endif %}
 
-<form id="assign-form" class="assign-form" method="post" action="/assignments" data-subset="{{ subset_size }}" novalidate>
-  <h1>Queue agents</h1>
+<form id="assign-form" class="assign-form" method="post" action="/assignments" novalidate>
+  <h1>New assignment</h1>
   {% if problems %}
   <div class="notice notice-bad" role="alert">
-    <strong>Nothing was queued.</strong> {{ "This needs" if problems | length == 1 else "These need" }} fixing:
+    <strong>Nothing was created.</strong> {{ "This needs" if problems | length == 1 else "These need" }} fixing:
     <ul>{% for problem, field in problems %}<li><a href="#{{ anchors[field] }}">{{ problem }}</a></li>{% endfor %}</ul>
   </div>
   {% endif %}
   <div class="assign-grid">
     <div class="assign-main">
+      <div class="field{{ ' invalid' if 'instruction' in field_problems }}">
+        <label for="instruction">Instruction</label>
+        <textarea id="instruction" name="instruction" rows="6" required placeholder="A direction or idea worth pursuing, eg. Check whether the effect survives a different optimiser.">{{ draft.instruction }}</textarea>
+        {{ field_problem("instruction") }}
+        <p class="hint">Given to every agent that receives the assignment, after the research goal and its type's objective.</p>
+      </div>
+
+      <div class="field-row">
+        <div class="field{{ ' invalid' if 'probability' in field_problems }}">
+          <label for="probability">Probability</label>
+          <span class="unit-input"><input id="probability" type="number" name="probability" min="0" max="100" step="any" value="{{ draft.probability }}" required><span class="unit">%</span></span>
+          {{ field_problem("probability") }}
+          <p class="hint">The share of new agents that receive it.</p>
+        </div>
+        <div class="field{{ ' invalid' if 'max_agents' in field_problems }}">
+          <label for="max-agents">Maximum agents <span class="optional">optional</span></label>
+          <input id="max-agents" type="number" name="max_agents" min="1" step="1" value="{{ draft.max_agents }}" placeholder="no maximum">
+          {{ field_problem("max_agents") }}
+          <p class="hint">No agent receives it after this many have.</p>
+        </div>
+      </div>
+
       <fieldset class="field{{ ' invalid' if 'type' in field_problems }}" id="field-type">
-        <legend>Type</legend>
+        <legend>Agent type</legend>
         <div class="segments type-choice">
+          <label><input type="radio" name="type" value=""{% if not draft.type %} checked{% endif %}><span>any type</span></label>
           {% for type in types %}
           <label><input type="radio" name="type" value="{{ type }}"{% if draft.type == type %} checked{% endif %}><span>{{ m.type_tag(type) }}</span></label>
           {% endfor %}
         </div>
         {{ field_problem("type") }}
+        <p class="hint type-hint" data-type=""{% if draft.type %} hidden{% endif %}>Agents of every type can receive it; their type is drawn as always.</p>
         {% for type in types %}
-        <p class="hint type-hint" data-type="{{ type }}"{% if draft.type != type %} hidden{% endif %}>{{ objectives[type] }}</p>
+        <p class="hint type-hint" data-type="{{ type }}"{% if draft.type != type %} hidden{% endif %}>Only {{ type }} agents can receive it: {{ objectives[type] }}</p>
         {% endfor %}
       </fieldset>
-
-      <div class="field{{ ' invalid' if 'count' in field_problems }}">
-        <label for="count">Number of agents</label>
-        <input id="count" type="number" name="count" min="1" max="{{ max_count }}" value="{{ draft.count }}" required>
-        {{ field_problem("count") }}
-      </div>
-
-      <div class="field{{ ' invalid' if 'message' in field_problems }}">
-        <label for="message">Message</label>
-        <textarea id="message" name="message" rows="6" required placeholder="What should they look into? eg. Check whether the effect survives a different optimiser.">{{ draft.message }}</textarea>
-        {{ field_problem("message") }}
-        <p class="hint">Given to every agent of this assignment, along with the research goal.</p>
-      </div>
     </div>
 
     <div class="submit-row">
-      <button type="submit" class="primary" id="queue-button">Queue agents</button>
-      <span class="hint">Queued agents are spawned before random ones.</span>
+      <button type="submit" class="primary" id="create-button">Create assignment</button>
+      <span class="hint">Applies to agents spawned from now on.</span>
     </div>
 
-    <fieldset class="picker{{ ' invalid' if 'report' in field_problems }}" id="picker"{% if draft.type not in report_types %} disabled{% endif %}>
-      <legend>Reports to include <span class="optional">optional</span></legend>
+    <fieldset class="picker{{ ' invalid' if 'report' in field_problems }}" id="picker">
+      <legend>Reports to give <span class="optional">optional</span></legend>
       {{ field_problem("report") }}
-      <p class="picker-off">Independent agents start without prior reports.<br>Choose compound or criticize to give them reports.</p>
-      <div class="picker-on">
+      <div>
         <p class="hint">
-          Every agent of this assignment gets the selected reports. The rest of its usual
-          {{ subset_size }} prior report{{ "" if subset_size == 1 else "s" }} is sampled as for any agent.
+          Every agent that receives the assignment gets the selected reports, also one of a type
+          that is normally given none: limit the agent type to keep them from such agents. The
+          rest of an agent's usual prior reports is sampled as always.
         </p>
         <p class="pick-summary" id="pick-summary" aria-live="polite"></p>
         <div class="picked" id="picked"></div>
@@ -99,5 +109,6 @@
   </div>
 </form>
 
+{% include "assignments/_several.html" %}
 {% include "assignments/_list.html" %}
 {% endblock %}

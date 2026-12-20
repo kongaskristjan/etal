@@ -251,23 +251,36 @@ def test_proposals_and_checker_verdicts(storage, tmp_path):
         storage.set_proposal_verdict(agent.id, 9, Verdict.ACCEPTED)
 
 
-def test_assignment_slots_are_taken_oldest_first(storage):
-    first = storage.create_assignment(
-        agent_type=AgentType.CRITICIZE, count=2, message="check the baseline", report_ids=["r-1"]
+def test_assignments_count_their_agents_until_their_maximum_or_a_stop(storage):
+    capped = storage.create_assignment(
+        instruction="check the baseline", probability=1.0, max_agents=2, report_ids=["r-1"]
     )
-    second = storage.create_assignment(agent_type=AgentType.COMPOUND, count=1, message="go on")
-    assert (first.remaining, first.report_ids) == (2, ("r-1",))
+    open_ended = storage.create_assignment(
+        instruction="go on", probability=0.25, agent_type="compound"
+    )
+    assert (capped.received, capped.report_ids, capped.agent_type) == (0, ("r-1",), None)
+    first, second = make_agent(storage), make_agent(storage)
 
-    taken = [storage.take_assignment_slot() for _ in range(4)]
+    storage.record_received(first.id, [capped.id, open_ended.id])
+    storage.record_received(second.id, [capped.id])
 
-    assert [t and (t.id, t.remaining) for t in taken] == [
-        (first.id, 1),
-        (first.id, 0),
-        (second.id, 0),
-        None,
-    ]
-    assert [(a.count, a.remaining) for a in storage.list_assignments()] == [(2, 0), (1, 0)]
-    assert storage.get_assignment(second.id).agent_type is AgentType.COMPOUND
+    assert storage.get_assignment(capped.id).full
+    assert storage.active_assignments() == [storage.get_assignment(open_ended.id)]
+    assert storage.assignments_of(first.id) == storage.list_assignments()
+    assert storage.assignment_ids_by_agent() == {
+        first.id: [capped.id, open_ended.id],
+        second.id: [capped.id],
+    }
+    by_assignment = storage.agents_by_assignment()
+    assert [agent.id for agent in by_assignment[capped.id]] == [first.id, second.id]
+    assert [agent.id for agent in by_assignment[open_ended.id]] == [first.id]
+
+    raised = storage.change_assignment(capped.id, probability=0.5, max_agents=None)
+    assert (raised.probability, raised.max_agents, raised.active) == (0.5, None, True)
+    stopped = storage.stop_assignment(open_ended.id)
+    assert stopped.stopped_at and not stopped.active and stopped.received == 1
+    assert storage.stop_assignment(open_ended.id).stopped_at == stopped.stopped_at
+    assert storage.stop_assignment(99) is None
 
 
 def test_settings_revisions(storage):

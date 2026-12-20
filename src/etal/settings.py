@@ -233,6 +233,7 @@ LABELS = {
     "grace_time_s": "Wrap-up time budget (s)",
     "spend_cap_usd": "Swarm spend cap (USD)",
     "pause_after_failures": "Failed agents in a row before the swarm pauses",
+    "several_assignments": "An agent can receive several assignments",
     "gpu_limit_mb": "GPU memory per agent (MB)",
     "fake_gpu_mb": "Fake GPU memory (MB)",
     "max_report_mb": "Report size limit (MB)",
@@ -317,6 +318,7 @@ class Settings:
     grace_time_s: float = 600.0
     spend_cap_usd: float | None = None
     pause_after_failures: int = 3
+    several_assignments: bool = False
     gpu_limit_mb: int = 8192
     fake_gpu_mb: int = 16384
     max_report_mb: int = 200

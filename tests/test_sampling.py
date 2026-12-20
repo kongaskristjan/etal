@@ -1,12 +1,12 @@
-"""Tests for the random choices at spawn: agent type, model and report subset."""
+"""Tests for the random choices at spawn: agent type, model, assignments and report subset."""
 
 import dataclasses
 import random
 from collections import Counter
 
-from etal.orchestrator.sampling import choose_model, choose_type, sample_reports
+from etal.orchestrator.sampling import choose_model, choose_type, roll_assignments, sample_reports
 from etal.settings import DEFAULT_PROBABILITIES, ModelChoice
-from etal.storage import REGULAR_TYPES, DeliveryReason, Report, ReportType
+from etal.storage import REGULAR_TYPES, Assignment, DeliveryReason, Report, ReportType
 
 INDEPENDENT, COMPOUND, CRITICIZE = REGULAR_TYPES
 
@@ -33,6 +33,33 @@ def test_prior_types_are_only_drawn_once_enough_reports_exist():
     late = Counter(choose_type(DEFAULT_PROBABILITIES, 3, 3, rng) for _ in range(2000))
     assert [round(late[kind] / 2000, 1) for kind in REGULAR_TYPES] == [0.3, 0.4, 0.3]
     assert set(choose_type(only_prior, 3, 3, rng) for _ in range(50)) == {COMPOUND, CRITICIZE}
+
+
+class Scripted:
+    """A random source that returns the given numbers in turn, also to pick by `choice`."""
+
+    def __init__(self, *numbers):
+        self.numbers = list(numbers)
+
+    def random(self):
+        return self.numbers.pop(0)
+
+    def choice(self, items):
+        return items[int(self.random() * len(items))]
+
+
+def test_assignments_hit_with_their_probability_if_their_type_matches():
+    half, sure, never, gone = (
+        Assignment(n, "do it", p, None, kind, (), "t", None, 0)
+        for n, (p, kind) in enumerate([(0.5, None), (1.0, "compound"), (0.0, None), (1.0, "gone")])
+    )
+    every = [half, sure, never, gone]
+
+    assert roll_assignments(every, COMPOUND, True, Scripted(0.49, 0.99, 0.0)) == [half, sure]
+    assert roll_assignments(every, COMPOUND, False, Scripted(0.49, 0.99, 0.0, 0.5)) == [sure]
+    assert roll_assignments(every, COMPOUND, False, Scripted(0.5, 0.0, 0.0)) == [sure]
+    rng = Scripted(0.5, 0.0)
+    assert roll_assignments(every, INDEPENDENT, True, rng) == [] and not rng.numbers
 
 
 def test_models_are_drawn_by_weight():
