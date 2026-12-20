@@ -26,7 +26,8 @@
 .settings textarea { display: block; width: 100%; min-height: 4.4rem; padding: 0.45rem 0.65rem; line-height: 1.5; resize: vertical; field-sizing: content; }
 .settings input[type="number"] { width: 7.5rem; }
 
-.quantity, .model-ref { display: inline-flex; align-items: center; gap: 0.4rem; }
+.quantity, .model-ref, .model-pick { display: inline-flex; align-items: center; gap: 0.4rem; }
+.model-pick { flex-wrap: wrap; }
 .unit, .readout { color: var(--muted); }
 .readout:not(:empty)::before { content: "= "; }
 
@@ -48,7 +49,8 @@
 .models th { padding: 0 0.5rem 0.25rem 0; text-align: left; font-size: 0.86rem; font-weight: 600; color: var(--muted); }
 .models td { padding: 0 0.5rem 0.4rem 0; }
 .models .num { text-align: right; }
-.models input[type="text"], .model-ref input[type="text"] { width: 19rem; max-width: 100%; }
+.model-pick select { min-width: 12rem; }
+.model-pick input[type="text"] { width: 16rem; max-width: 100%; }
 .icon { width: 2rem; padding: 0; font-size: 1.15rem; line-height: 1; color: var(--muted); background: none; border-color: transparent; }
 .icon:hover { color: var(--bad); }
 
@@ -105,7 +107,7 @@ table.revisions td.chips .chip { margin: 0.1rem 0; vertical-align: top; white-sp
   .field > .label { padding-top: 0; }
   .values dd { margin-bottom: 0.4rem; }
   .type-text { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
-  .models input[type="text"] { width: 100%; min-width: 7rem; }
+  .models .model-pick, .model-pick select, .model-pick input[type="text"] { width: 100%; min-width: 7rem; }
   .models input[type="number"] { width: 3.5rem; }
   .models td:nth-child(2) { width: 100%; }
   .models select { padding: 0 0.2rem; }

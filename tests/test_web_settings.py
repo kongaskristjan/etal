@@ -131,6 +131,44 @@ def test_problems_are_shown_with_the_entered_values(client):
     assert "data-dirty" in page
 
 
+def test_model_controls_offer_the_models_of_their_harness(client):
+    models = (ModelChoice("claude", "claude-opus-5-5"), ModelChoice("codex", "gpt-6.2-sol-2026"))
+    save_settings(client.storage, dataclasses.replace(Settings(), models=models))
+    page = client.get("/settings").text
+    first, second = page.index('name="models.0.harness"'), page.index('name="models.1.harness"')
+    listed, custom = page[first:second], page[second : page.index("</tr>", second)]
+    assert '<option value="claude-opus-5-5" selected>claude-opus-5-5</option>' in listed
+    assert "gpt-" not in listed and "claude-opus-4-8" not in listed
+    assert 'name="models.0.model" value="claude-opus-5-5"' in listed
+    assert 'autocapitalize="off" hidden>' in listed
+    assert '<option value="" selected>other…</option>' in custom
+    assert 'name="models.1.model" value="gpt-6.2-sol-2026"' in custom
+    assert 'autocapitalize="off">' in custom
+
+
+def test_save_refuses_a_model_under_a_harness_that_cannot_run_it(client):
+    mismatched = {
+        "models.0.harness": "codex",
+        "models.0.model": "claude-opus-5-5",
+        "checker_model.harness": "claude",
+        "checker_model.model": "gpt-6.3-astra",
+    }
+    response = save(client, **mismatched)
+    assert response.status_code == 422
+    assert revisions(client) == []
+    assert (
+        '<a href="#models">Models: claude-opus-5-5 is a claude model; '
+        "choose the claude harness or a codex model.</a>" in response.text
+    )
+    assert (
+        '<a href="#checker_model">Duplicate checker model: gpt-6.3-astra is a codex model; '
+        "choose the codex harness or a claude model.</a>" in response.text
+    )
+
+    unknown = save(client, **{"models.0.harness": "codex", "models.0.model": "o9-preview"})
+    assert unknown.headers["location"] == "/settings?saved=1"
+
+
 def test_unchanged_save_creates_no_revision(client):
     assert save(client, goal=GOAL).headers["location"] == "/settings?saved=1"
     response = save(client)

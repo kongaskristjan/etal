@@ -64,6 +64,7 @@ src/etal/
     claude_transcript.py, codex_transcript.py   their output lines as transcript entries
     pricing.py     list prices per model, request_cost(), summed_cost(); a fallback price for
                    unknown models
+    models.py      CURRENT_MODELS: the models the Settings page offers per harness; harness_of()
     credentials.py credentials_env(harness, pass_api_keys): the subscription token and API key
                    variables passed into its sandboxes; api_keys_set() for the Settings page;
                    shared_login_volumes(): the host's Claude Code login for the Docker sandboxes
@@ -794,12 +795,12 @@ The button's form carries `hx-preserve` and an id that names the state, so a pol
 | Route | Does |
 |---|---|
 | `GET /settings` | The form with the settings in effect; `?revision=N` fills it with an old revision. |
-| `POST /settings` | Validates through `Settings`; problems re-render the form (422) with the entered values, a save redirects to `?saved=N`, a save without changes to `?unchanged=1`. |
+| `POST /settings` | Validates through `Settings`, and refuses a model under a harness its name says cannot run it (`Settings.model_mismatches`, not applied to stored revisions); problems re-render the form (422) with the entered values, a save redirects to `?saved=N`, a save without changes to `?unchanged=1`. |
 | `GET /settings/revisions` | Every revision: when, how long in effect, what changed, agents spawned under it (linked to the Agents list filtered by revision). |
 | `GET /settings/revisions/{id}` | One revision: its changes against the one before (the defaults for the first), and all its values. |
 | `GET`, `POST /settings/swarm` | The swarm control, see above. |
 
-The form is drawn from `settings_form.GROUPS`: groups of `Field`s, one per attribute of `Settings` except `running`. A field knows its widget (a macro in `settings/_widgets.html`), its label and unit (from `settings.LABELS`), its hint, and three translations; the harness choices are the orchestrator's `harnesses`:
+The form is drawn from `settings_form.GROUPS`: groups of `Field`s, one per attribute of `Settings` except `running`. A field knows its widget (a macro in `settings/_widgets.html`), its label and unit (from `settings.LABELS`), its hint, and three translations; the harness choices are the orchestrator's `harnesses`. A model control offers the `CURRENT_MODELS` of its harness and "other…" for any id; `settings.js` swaps the offered models when the harness changes:
 
 ```mermaid
 flowchart LR

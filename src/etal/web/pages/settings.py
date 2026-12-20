@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from etal.harness.credentials import api_keys_set
-from etal.harness.pricing import PRICES
+from etal.harness.models import CURRENT_MODELS
 from etal.settings import REGULAR_TYPES, Settings, SettingsError, current_settings
 from etal.storage import SettingsRevision, Storage
 from etal.web.settings_diff import Change, changes, grouped_leaves, line_diff
@@ -21,7 +21,6 @@ NAV = NavEntry("Settings", "/settings", order=40)
 router = APIRouter(prefix="/settings")
 
 RECENT_REVISIONS = 6
-MODEL_NAMES = sorted(PRICES)
 
 
 @dataclass(frozen=True)
@@ -88,7 +87,7 @@ def _form_page(
         "options": {
             "types": REGULAR_TYPES,
             "harnesses": tuple(request.app.state.orchestrator.harnesses),
-            "model_names": MODEL_NAMES,
+            "models": CURRENT_MODELS,
             "api_keys_set": api_keys_set(),
         },
     }
@@ -133,6 +132,8 @@ async def save(request: Request) -> Response:
     base = Settings.from_dict(revision.document) if revision else Settings()
     try:
         settings = Settings.from_dict(from_form(form, base) | {"running": current.running})
+        if mismatches := settings.model_mismatches():
+            raise SettingsError(mismatches)
         revision_id = save_checked(storage, settings)
         request.app.state.orchestrator.wake()
     except SettingsError as error:

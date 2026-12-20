@@ -4,6 +4,8 @@ import dataclasses
 
 import pytest
 
+from etal.harness.models import CURRENT_MODELS, harness_of
+from etal.harness.pricing import PRICES
 from etal.settings import (
     DEFAULT_OBJECTIVES,
     ModelChoice,
@@ -169,3 +171,10 @@ def test_network_allowlist_is_normalised_and_checked():
     assert problems(network_allowlist="pypi.org") == [
         "Network allowlist must be a list of host names."
     ]
+
+
+@pytest.mark.parametrize("harness", ["claude", "codex"])
+def test_current_models_are_priced_and_named_for_their_harness(harness):
+    for model in CURRENT_MODELS[harness]:
+        assert model in PRICES
+        assert harness_of(model) == harness

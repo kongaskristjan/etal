@@ -1,4 +1,5 @@
-/* Settings page behaviour: live shares of weights, unit readouts, model rows, unsaved changes. */
+/* Settings page behaviour: live shares of weights, unit readouts, model rows and the models
+   offered per harness, unsaved changes. */
 
 (function () {
   var form = document.querySelector("form.settings");
@@ -51,19 +52,58 @@
     output.textContent = text;
   }
 
+  var HARNESS = "select[name$='.harness']";
+  var harnessModels = JSON.parse(form.dataset.models);
+  /* Per model control, the model it last had under each harness, to restore when switching back. */
+  var earlier = new WeakMap();
+
+  function modelPick(harnessSelect) {
+    return harnessSelect.closest("tr, .model-ref").querySelector(".model-pick");
+  }
+
+  /* Offer the models of the harness just chosen, and set the model it last had under that
+     harness, or else the harness's first model. */
+  function switchHarness(harnessSelect) {
+    var pick = modelPick(harnessSelect);
+    var input = pick.querySelector("input");
+    var select = pick.querySelector("select");
+    var names = harnessModels[harnessSelect.value] || [];
+    var remembered = earlier.get(pick) || {};
+    remembered[pick.dataset.harness] = input.value;
+    earlier.set(pick, remembered);
+    pick.dataset.harness = harnessSelect.value;
+    input.value = remembered[harnessSelect.value] || names[0] || "";
+    select.replaceChildren(...names.map(function (name) { return new Option(name); }));
+    select.add(new Option("other…", ""));
+    select.value = names.includes(input.value) ? input.value : "";
+    input.hidden = select.value !== "";
+  }
+
+  /* A listed model goes into the model id field; "other…" opens that field for any id. */
+  function chooseModel(select) {
+    var input = select.nextElementSibling;
+    input.hidden = select.value !== "";
+    if (select.value) {
+      input.value = select.value;
+    } else {
+      input.focus();
+    }
+  }
+
   function addRow(button) {
     var body = button.closest(".control").querySelector("tbody");
-    var numbers = Array.from(body.querySelectorAll("select")).map(function (select) {
+    var numbers = Array.from(body.querySelectorAll(HARNESS)).map(function (select) {
       return Number(select.name.split(".")[1]);
     });
-    var last = body.querySelector("tr:last-child select");
+    var last = body.querySelector("tr:last-child " + HARNESS);
     var template = form.querySelector("[data-row-template]").innerHTML;
     body.insertAdjacentHTML("beforeend", template.replaceAll("__n__", Math.max(-1, ...numbers) + 1));
-    var row = body.lastElementChild;
+    var harness = body.lastElementChild.querySelector(HARNESS);
     if (last) {
-      row.querySelector("select").value = last.value;
+      harness.value = last.value;
     }
-    row.querySelector("input[type=text]").focus();
+    switchHarness(harness);
+    modelPick(harness).querySelector("select").focus();
     updateShares(body.closest("[data-shares]"));
   }
 
@@ -80,6 +120,14 @@
       return;
     }
     form.dataset.dirty = "";
+  });
+
+  form.addEventListener("change", function (event) {
+    if (event.target.matches(HARNESS)) {
+      switchHarness(event.target);
+    } else if (event.target.matches("[data-model-select]")) {
+      chooseModel(event.target);
+    }
   });
 
   form.addEventListener("input", function (event) {

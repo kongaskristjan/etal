@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass, field, fields
 from types import MappingProxyType
 from typing import Any
 
+from etal.harness.models import harness_of
 from etal.storage import REGULAR_TYPES, AgentType, Storage
 
 DEFAULT_OBJECTIVES = {
@@ -406,6 +407,18 @@ class Settings:
             elif host not in hosts:
                 hosts.append(host)
         return tuple(hosts)
+
+    def model_mismatches(self) -> list[str]:
+        """Problems of models set under a harness that evidently cannot run them, eg. a gpt
+        model under claude. Checked when the form is saved, not on stored settings."""
+        refs = [("models", m) for m in self.models]
+        refs += [(name, getattr(self, name)) for name in _MODEL_REFS]
+        return [
+            f"{LABELS[name]}: {ref.model} is a {owner} model; "
+            f"choose the {owner} harness or a {ref.harness} model."
+            for name, ref in refs
+            if (owner := harness_of(ref.model)) and owner != ref.harness
+        ]
 
     def to_dict(self) -> dict[str, Any]:
         """A JSON-serialisable document that `from_dict` reads back to equal settings."""
