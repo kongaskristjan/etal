@@ -5,7 +5,7 @@ A harness for autonomous research by a swarm of AI agents on a single GPU node.
 You set a research goal. Coding agents (Claude Code, Codex) each pick a direction, run experiments and write a report with code and figures. Later agents are given earlier reports to build on, reproduce and contradict, and cite them with the kind of relation. You read the growing library in a web interface and steer the swarm from there.
 
 ```mermaid
-flowchart LR
+flowchart TD
     You([You]) -- "goal, boosts, assignments, seeds" --> O[Orchestrator]
     O -- "a type, a model, a sample of reports" --> A["Agents, one sandbox each"]
     A -- "reports with code and citations" --> L[(Report library)]
