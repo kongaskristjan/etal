@@ -20,6 +20,7 @@ The prompt and the message are ignored. Behaviours (`--model`):
     linger      like `ok`, but does not end after submitting: goes on with a usage line every
                 tenth of a second
     checker     not a researcher: the scripted duplicate checker, see `check_duplicates`
+    overview    not a researcher: the scripted overview agent, see `write_overview`
 
 Every step is skipped or repeated safely when its result exists, so any behaviour can be
 resumed.
@@ -52,7 +53,7 @@ import sys
 import time
 from pathlib import Path
 
-BEHAVIOURS = ("ok", "slow", "crash", "bad-report", "linger", "checker")
+BEHAVIOURS = ("ok", "slow", "crash", "bad-report", "linger", "checker", "overview")
 SLOW_TICK_S = 0.1
 STEP_USAGE = {"input_tokens": 1000, "output_tokens": 200, "cost_usd": 0.006}
 CITATION_TYPES = ("builds upon", "relates", "reuses", "explains", "contradicts", "other")
@@ -72,8 +73,10 @@ REPRODUCE = "Reproduce the loss curve of {report} with a new seed"
 REPRODUCED = re.compile(r"Reproduce the loss curve of (\S+) with a new seed$")
 DIRECTION_HEADING = "## Direction\n\n"
 
-# The duplicate checker's workspace, as `orchestrator/checker.py` lays it out.
+# The duplicate checker's workspace, as `orchestrator/checker.py` lays it out. The overview
+# agent's workspace has the same index, with each report's citations.
 CHECK_PROPOSAL, CHECK_INDEX, CHECK_VERDICT = "proposal.json", "index.json", "verdict.json"
+OVERVIEW_CITES = 5
 
 TRAIN_CODE = '''\
 """Logistic regression on two generated Gaussian blobs, full-batch gradient descent."""
@@ -329,6 +332,48 @@ def check_duplicates() -> str:
     return f"accepted direction: {accepted}"
 
 
+def write_overview() -> str:
+    """Play the overview agent: read the index of all reports, fetch the newest one for its
+    figure, write an overview that cites the newest reports and reuses the figure, submit."""
+    status = etal("status").stdout
+    folder = Path(re.search(r"^Report folder: (\S+)$", status, flags=re.MULTILINE).group(1))
+    index = json.loads(Path(CHECK_INDEX).read_text())
+    newest = index[-OVERVIEW_CITES:][::-1]
+    etal("fetch", newest[0]["id"])
+    figures = sorted(Path("reports", newest[0]["id"], "assets").glob("*.svg"))
+
+    def link(entry: dict) -> str:
+        return f"[{entry['title']} (relates)](../{entry['id']}/report.md)"
+
+    def cited_as(entry: dict, kind: str) -> int:
+        return sum(citation["type"] == kind for citation in entry["cited_by"])
+
+    results = [
+        f"- {link(entry)}: {cited_as(entry, 'reproduces')} reproduction(s), "
+        f"{len(entry['cited_by'])} citing report(s)."
+        for entry in newest
+    ]
+    disputed = [f"- {link(entry)}" for entry in index if cited_as(entry, "contradicts")]
+    figure = [
+        f"![The figure of {newest[0]['id']}](../{newest[0]['id']}/assets/{path.name})\n"
+        for path in figures[:1]
+    ]
+    (folder / "report.md").write_text(
+        f"# Overview of {len(index)} reports\n\n"
+        "## Abstract\n\n"
+        f"The swarm has written {len(index)} reports, of which {len(disputed)} are "
+        "contradicted by another report. Written by the fake overview agent.\n\n"
+        "## Established results\n\nThe newest reports:\n\n"
+        + "\n".join(results)
+        + "\n\n"
+        + "\n".join(figure)
+        + "\n## Disagreements\n\n"
+        + ("\n".join(disputed[:OVERVIEW_CITES]) or "No report contradicts another.")
+        + "\n"
+    )
+    return etal("submit").stdout.splitlines()[0]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="The scripted fake research agent.")
     parser.add_argument("prompt")
@@ -339,6 +384,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.model == "checker":
             text = check_duplicates()
+        elif args.model == "overview":
+            text = write_overview()
         else:
             text = play(args.model, resumed=args.resume is not None)
     except StepFailed as e:

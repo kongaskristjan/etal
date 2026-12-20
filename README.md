@@ -36,6 +36,8 @@ The top bar of every page shows whether the swarm is running, how many agents ar
 - **Skim.** Click a row to unfold its abstract, or tick *Abstracts* to unfold all of them.
 - **Read.** The title opens the report: abstract, rendered text with figures, math and interactive figures, the reports it cites and is cited by, what its author read and who read it, and its code and asset files.
 - **Steer.** Set a report's boost between 0.25x and 4x, in the list or in the report, to make agents receive it less or more often.
+- **Seed.** *Add seed report* takes the path of a folder on this machine with a report you wrote yourself, typically a fast baseline implementation: `report.md` (a `# Title`, then a `## Abstract` section) and optionally `assets/` and `code/`, the format agents write. Problems with the folder are listed so you can fix it and add it again. With *Give to every agent* on (the default, changeable in the report), every new agent starts with the seed, Independent agents included; with it off, the seed is sampled like any other report.
+- **Overview.** *Write overview* starts an agent that reads all reports and writes a digest for you: what is established and how well it is supported, where reports disagree, the promising directions and the dead ends, each linked to the reports it rests on. You can add a message, eg. what to focus on. It starts at once, also while the swarm is paused or full, and the page shows its progress. *Latest overview* in the list opens the newest one. Overviews are for you only: agents are never given them.
 
 ### Assignments
 
@@ -47,7 +49,7 @@ Steer the swarm directly: queue a number of agents of one type (independent, com
 
 ### Settings
 
-- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; budgets per agent; the models and harnesses agents are drawn from; GPU and report limits; the instructions for the agents and for the duplicate checker. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
+- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; budgets per agent; the models and harnesses agents are drawn from; GPU and report limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
 - **Apply.** A save takes effect for the agents spawned after it, without a restart. Agents at work keep the settings they started with.
 - **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and how many agents were spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
 - **Restore.** *Load into the form* on an old revision fills the form with its values; saving puts them in effect as a new revision.

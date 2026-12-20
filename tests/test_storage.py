@@ -11,6 +11,7 @@ from etal.storage import (
     Citation,
     CitationType,
     DeliveryReason,
+    ReportType,
     Storage,
     Usage,
     Verdict,
@@ -87,7 +88,14 @@ def test_fail_interrupted_agents(storage):
 
 
 def test_store_report_and_citations_in_both_directions(storage, tmp_path):
-    seed = make_report(storage, tmp_path / "seed", report_id="independent-seed00", agent_id=None)
+    seed = make_report(
+        storage,
+        tmp_path / "seed",
+        report_id="seed-5eed00",
+        type=ReportType.SEED,
+        agent_id=None,
+        give_to_all=True,
+    )
     base = make_report(storage, tmp_path)
     author = make_agent(storage, type=AgentType.CRITICIZE)
     report = make_report(
@@ -101,8 +109,11 @@ def test_store_report_and_citations_in_both_directions(storage, tmp_path):
         ],
     )
 
-    assert seed.agent_id is None and seed.boost == 1.0
-    assert report.type is AgentType.CRITICIZE
+    assert seed.agent_id is None and seed.boost == 1.0 and seed.give_to_all
+    assert (seed.type, report.type) == (ReportType.SEED, ReportType.CRITICIZE)
+    assert report.type == AgentType.CRITICIZE and not report.give_to_all
+    assert not storage.set_report_give_to_all(seed.id, False).give_to_all
+    seed = storage.get_report(seed.id)
     assert (storage.report_dir(report.id) / "report.md").read_text() == "# Title\n"
     assert (storage.report_dir(report.id) / "assets").is_dir()
     assert (tmp_path / f"source-{author.id}").exists()
@@ -116,6 +127,10 @@ def test_store_report_and_citations_in_both_directions(storage, tmp_path):
     ]
     assert storage.citations_to(seed.id) == [Citation(report.id, seed.id, CitationType.RELATES)]
     assert storage.citations_to(report.id) == storage.citations_from(seed.id) == []
+
+    overview = make_report(storage, tmp_path, agent=make_agent(storage, type=AgentType.OVERVIEW))
+    assert storage.list_reports()[-1] == overview
+    assert storage.list_research_reports() == [seed, base, report]
 
 
 def test_store_report_can_move_the_source(storage, tmp_path):

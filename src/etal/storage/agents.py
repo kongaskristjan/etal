@@ -40,6 +40,12 @@ class AgentType(StrEnum):
     INDEPENDENT = "independent"
     COMPOUND = "compound"
     CRITICIZE = "criticize"
+    OVERVIEW = "overview"
+
+
+REGULAR_TYPES = (AgentType.INDEPENDENT, AgentType.COMPOUND, AgentType.CRITICIZE)
+"""The researchers: the types that are spawned at random and that the human can assign. The
+other types are special agents, which the human launches."""
 
 
 class AgentStatus(StrEnum):

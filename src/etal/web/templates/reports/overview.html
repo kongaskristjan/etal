@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block head %}{% include "reports/_head.html" %}{% endblock %}
+{% block content %}
+<div class="action-page">
+  <p class="crumbs"><a href="/reports">Reports</a> <span class="dim">/</span></p>
+  <h1>Write overview</h1>
+  <p class="lead">An overview agent reads {{ "the one report" if report_count == 1 else "all " ~ report_count ~ " reports" }} and writes a digest for you: what the swarm has established and how well it is supported, where reports disagree, the promising directions and the dead ends.</p>
+  {% if problem %}
+  <div class="notice notice-bad" role="alert"><strong>No overview was started.</strong> {{ problem }}</div>
+  {% elif launched %}
+  <p class="notice" role="status">Overview agent <code>{{ launched }}</code> was started. Its report appears below and in the list of reports once it is written.</p>
+  {% endif %}
+  <form class="action-form" method="post" action="/reports/overview">
+    <div class="field">
+      <label for="message">Message <span class="optional">optional</span></label>
+      <textarea id="message" name="message" rows="3" placeholder="What to focus on, eg. Which regularisation results are solid enough to build on?">{{ message }}</textarea>
+      <p class="hint">
+        Runs at once with {{ settings.overview_model.model }} <span class="dim">via {{ settings.overview_model.harness }}</span> on the budget of one agent ({{ settings.cost_budget_usd | usd }}, {{ settings.time_budget_s | duration }}), also while the swarm is paused or full.
+        Change the <a href="/settings#overview_model">model</a> or the <a href="/settings#overview_prompt">prompt</a> in the settings.
+      </p>
+    </div>
+    <p class="submit-row"><button type="submit" class="primary">Write overview</button></p>
+  </form>
+  {% include "reports/_overview_runs.html" %}
+</div>
+{% endblock %}

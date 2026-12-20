@@ -78,9 +78,6 @@
 
 .assignment-list h2 { margin: 0 0 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .assignment-list h2 .n { margin-left: 0.2rem; color: var(--text); }
-.live { margin-left: 0.4rem; color: var(--good); font-weight: 600; letter-spacing: 0.03em; text-transform: none; }
-.live::before { content: ""; display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.3rem; border-radius: 50%; background: currentColor; animation: pulse 2s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: 0.3; } }
 
 table.assignments .col-queued { width: 4.5rem; color: var(--muted); }
 table.assignments .col-type { width: 7rem; }
@@ -99,10 +96,6 @@ table.assignments .col-action { width: 1%; white-space: nowrap; text-align: righ
 .agent-list li { padding: 0.1rem 0; }
 .agent-list .result { font-weight: 500; }
 .agent-list .result::before { content: "→ "; color: var(--muted); font-weight: normal; }
-
-.status-starting, .status-proposing, .status-researching, .status-wrapping_up { color: var(--info); background: var(--info-bg); }
-.status-done { color: var(--good); background: var(--good-bg); }
-.status-failed { color: var(--bad); background: var(--bad-bg); }
 
 .just-queued > td { animation: flash 2.5s ease-out; }
 @keyframes flash { from { background: var(--info-bg); } }

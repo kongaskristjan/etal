@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from etal.settings import LABELS, Settings, SettingsError, current_settings, save_settings
-from etal.storage import TERMINAL_STATUSES, AgentStatus, Storage
+from etal.storage import REGULAR_TYPES, TERMINAL_STATUSES, AgentStatus, Storage
 from etal.web.ui import get_storage
 
 ACTIVE_STATUSES = tuple(sorted(set(AgentStatus) - TERMINAL_STATUSES))
@@ -16,6 +16,7 @@ ACTIVE_STATUSES = tuple(sorted(set(AgentStatus) - TERMINAL_STATUSES))
 class SwarmStatus:
     running: bool
     active: int
+    """The researchers at work; agents the human launched are outside the concurrency limit."""
     concurrency: int
     spent_usd: float
     cap_usd: float | None
@@ -31,9 +32,10 @@ class SwarmStatus:
 def swarm_status(request: Request) -> SwarmStatus:
     storage = get_storage(request)
     settings, _ = current_settings(storage)
+    at_work = storage.list_agents(*ACTIVE_STATUSES)
     return SwarmStatus(
         running=settings.running,
-        active=len(storage.list_agents(*ACTIVE_STATUSES)),
+        active=sum(agent.type in REGULAR_TYPES for agent in at_work),
         concurrency=settings.concurrency,
         spent_usd=storage.total_usage().cost_usd,
         cap_usd=settings.spend_cap_usd,

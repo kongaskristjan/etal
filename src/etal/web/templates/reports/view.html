@@ -3,6 +3,9 @@
 {% block title %}{{ report.title }}{% endblock %}
 {% block head %}{% include "reports/_head.html" %}{% endblock %}
 {% block content %}
+{% if added %}
+<p class="notice" role="status">Your seed report is stored as <code>{{ report.id }}</code>. <em>Visibility</em> says which agents are given it.</p>
+{% endif %}
 <div class="report-layout">
   <article class="report">
     <header class="report-header">
@@ -19,7 +22,7 @@
         <span title="{{ report.created_at | when }}">{{ report.created_at | when }} <span class="dim">({{ report.created_at | ago }})</span></span>
         {% if agent %}
         <span title="{{ usage.input_tokens }} input, {{ usage.output_tokens }} output, {{ usage.cache_read_tokens }} cache read, {{ usage.cache_write_tokens }} cache write tokens">{{ usage.cost_usd | usd }}</span>
-        <span title="GPU memory held over time">GPU {{ usage.gpu_mb_seconds | gpu_time }}</span>
+        {% if report.type != "overview" %}<span title="GPU memory held over time">GPU {{ usage.gpu_mb_seconds | gpu_time }}</span>{% endif %}
         {% endif %}
       </p>
       <p class="network">
@@ -40,8 +43,7 @@
   <aside class="side report-side">
     <section>
       <h2>Visibility</h2>
-      {% with compact = false %}{% include "reports/_boost.html" %}{% endwith %}
-      <p><a href="/assignments?report={{ report.id | urlencode }}">Assign agents to this report</a></p>
+      {% include "reports/_visibility.html" %}
     </section>
 
     <section id="cited-by">

@@ -2,8 +2,8 @@
 not duplicate existing research.
 
 `Checker` is the interface the propose route awaits. `SessionChecker` is the real one: an LLM
-session in its own sandbox, on a workspace holding every report's `report.md`, an index of
-them and the proposal, that writes its verdict as a small JSON file. A check never blocks
+session in its own sandbox, on a workspace holding the library of all research reports (see
+`library.py`) and the proposal, that writes its verdict as a small JSON file. A check never blocks
 research: whenever it fails, the agent's first direction is accepted.
 """
 
@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Protocol
 
 from etal.harness.base import Harness
+from etal.orchestrator.library import INDEX_FILE, write_library
 from etal.orchestrator.prompts import checker_prompt, checker_retry_message
 from etal.orchestrator.sessions import harness_failure, run_session
 from etal.sandbox.base import Sandbox
@@ -30,7 +31,6 @@ CHECKER_DIR = "checker"
 CHECKER_LOG = "checker.log"
 CHECKER_PROMPT_FILE = "checker-prompt.md"
 PROPOSAL_FILE = "proposal.json"
-INDEX_FILE = "index.json"
 VERDICT_FILE = "verdict.json"
 MAX_CLOSEST = 5
 SANDBOX_MARGIN_S = 60.0
@@ -148,7 +148,7 @@ class SessionChecker:
         self._tasks: set[asyncio.Task] = set()
 
     async def check(self, agent: Agent, directions: Sequence[str]) -> CheckResult:
-        reports = self._storage.list_reports()
+        reports = self._storage.list_research_reports()
         if not reports:
             return CheckResult(1, ("Accepted without a check: there are no reports yet.",))
         task = asyncio.current_task()
@@ -214,23 +214,10 @@ class SessionChecker:
             await sandbox.stop()
 
     def _prepare(self, agent: Agent, directions: Sequence[str], reports: Sequence[Report]) -> Path:
-        """Lay out a fresh checker workspace: the reports' texts, their index, the proposal."""
+        """Lay out a fresh checker workspace: the library of the reports and the proposal."""
         workspace = self._storage.agent_dir(agent.id) / CHECKER_DIR
         shutil.rmtree(workspace, ignore_errors=True)
-        index = []
-        for report in reports:
-            file = Path("reports", report.id, "report.md")
-            (workspace / file).parent.mkdir(parents=True)
-            shutil.copyfile(self._storage.report_dir(report.id) / "report.md", workspace / file)
-            index.append(
-                {
-                    "id": report.id,
-                    "title": report.title,
-                    "abstract": report.abstract,
-                    "file": str(file),
-                }
-            )
-        (workspace / INDEX_FILE).write_text(json.dumps(index, indent=1))
+        write_library(self._storage, workspace, reports)
         proposal = {"agent_type": agent.type, "directions": list(directions)}
         (workspace / PROPOSAL_FILE).write_text(json.dumps(proposal, indent=1))
         return workspace

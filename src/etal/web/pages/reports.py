@@ -1,15 +1,28 @@
-"""The Reports page: the filterable list, the report view, its files and the human boost."""
+"""The Reports page: the filterable list, the report view, its files and the human boost;
+adding a seed report from a folder, and asking for an overview of all reports."""
 
 import mimetypes
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
-from etal.storage import AgentType, CitationType, ReportSummary, Storage
+from etal.orchestrator.loop import LaunchError
+from etal.reports.seed import import_seed
+from etal.settings import current_settings
+from etal.storage import (
+    TERMINAL_STATUSES,
+    Agent,
+    AgentType,
+    CitationType,
+    ReportSummary,
+    ReportType,
+    Storage,
+)
 from etal.web import report_files
 from etal.web.markdown import IFRAME_SANDBOX, render_markdown, render_report
 from etal.web.ui import NavEntry, form_values, get_storage, render
@@ -111,6 +124,7 @@ async def report_list(
     descending = dir == "desc" if dir in ("asc", "desc") else column.descending
     rows.sort(key=column.sort_key, reverse=descending)
 
+    overviews = [summary for summary in summaries if summary.type == ReportType.OVERVIEW]
     filters = {"q": q, "type": type, "model": model, "abstracts": abstracts}
     filters = {name: value for name, value in filters.items() if value}
 
@@ -128,8 +142,13 @@ async def report_list(
         "descending": descending,
         "default_sort": column.key == DEFAULT_SORT and descending == column.descending,
         "sort_url": sort_url,
-        "types": list(AgentType),
+        "types": list(ReportType),
         "models": sorted({s.author_model for s in summaries if s.author_model}),
+        "latest_overview": overviews[-1] if overviews else None,
+        "overview_in_progress": any(
+            agent.type == AgentType.OVERVIEW and agent.status not in TERMINAL_STATUSES
+            for agent in storage.list_agents()
+        ),
         "cited_by_labels": CITED_BY_LABELS,
         "boost_steps": BOOST_STEPS,
     }
@@ -139,8 +158,72 @@ async def report_list(
     return response
 
 
+@router.get("/seed")
+async def seed_form(request: Request) -> HTMLResponse:
+    """The form that adds a seed report from a folder on this machine."""
+    return render(request, "reports/seed.html", {"path": "", "give_to_all": True, "problems": []})
+
+
+@router.post("/seed")
+async def add_seed(request: Request) -> Any:
+    """Import the folder as a seed report, or show the form again with what to fix in it."""
+    storage = get_storage(request)
+    form = await form_values(request)
+    path = form.get("path", "").strip()
+    give_to_all = "give_to_all" in form
+    report, problems = None, ["Enter the path of the folder that holds your report."]
+    if path:
+        max_bytes = int(current_settings(storage)[0].max_report_mb * 2**20)
+        report, problems = import_seed(
+            storage, Path(path), max_bytes=max_bytes, give_to_all=give_to_all
+        )
+    if report is None:
+        context = {"path": path, "give_to_all": give_to_all, "problems": problems}
+        response = render(request, "reports/seed.html", context)
+        response.status_code = 422
+        return response
+    return RedirectResponse(f"{router.prefix}/{report.id}?added=1", status_code=303)
+
+
+@dataclass(frozen=True)
+class OverviewRun:
+    """An overview agent with what it has cost and the report it wrote, if any."""
+
+    agent: Agent
+    report: ReportSummary | None
+    cost_usd: float
+
+    @property
+    def finished(self) -> bool:
+        return self.agent.status in TERMINAL_STATUSES
+
+
+@router.get("/overview")
+async def overview_page(request: Request, launched: str = "") -> HTMLResponse:
+    """The form that asks for an overview, and the overviews asked for so far."""
+    return _overview_page(request, launched=launched)
+
+
+@router.post("/overview")
+async def launch_overview(request: Request) -> Any:
+    """Start an overview agent now, or show the form again with why it cannot be started."""
+    message = (await form_values(request)).get("message", "").replace("\r\n", "\n").strip()
+    try:
+        agent = request.app.state.orchestrator.launch_overview(message)
+    except LaunchError as error:
+        return _overview_page(request, message=message, problem=str(error))
+    return RedirectResponse(f"{router.prefix}/overview?launched={agent.id}", status_code=303)
+
+
+@router.get("/overview/runs")
+async def overview_runs(request: Request) -> HTMLResponse:
+    """The list of overviews alone, polled by htmx while one is being written."""
+    runs = _overview_runs(get_storage(request))
+    return render(request, "reports/_overview_runs.html", {"runs": runs})
+
+
 @router.get("/{report_id}")
-async def report_view(request: Request, report_id: str) -> HTMLResponse:
+async def report_view(request: Request, report_id: str, added: str = "") -> HTMLResponse:
     storage = get_storage(request)
     summaries = {summary.id: summary for summary in storage.list_report_summaries()}
     report = summaries.get(report_id)
@@ -162,8 +245,25 @@ async def report_view(request: Request, report_id: str) -> HTMLResponse:
         "files": files,
         "files_left_out": files_left_out,
         "boost_steps": BOOST_STEPS,
+        "added": bool(added),
     }
     return render(request, "reports/view.html", context)
+
+
+@router.post("/{report_id}/give-to-all")
+async def set_give_to_all(request: Request, report_id: str) -> Any:
+    """Switch whether a seed report is given to every agent; returns the visibility controls."""
+    storage = get_storage(request)
+    report = storage.get_report(report_id)
+    if report is None:
+        raise HTTPException(404, "no such report")
+    if report.type != ReportType.SEED:
+        raise HTTPException(422, "only a seed report can be given to every agent")
+    report = storage.set_report_give_to_all(report_id, "on" in await form_values(request))
+    if not request.headers.get("hx-request"):
+        return RedirectResponse(f"{router.prefix}/{report_id}", status_code=303)
+    context = {"report": report, "boost_steps": BOOST_STEPS}
+    return render(request, "reports/_visibility.html", context)
 
 
 @router.post("/{report_id}/boost")
@@ -222,6 +322,39 @@ async def file_view(request: Request, report_id: str, path: str):
         "sandbox": IFRAME_SANDBOX,
     }
     return render(request, "reports/file.html", context)
+
+
+def _overview_runs(storage: Storage) -> list[OverviewRun]:
+    """Every overview agent, newest first."""
+    costs = storage.usage_by_agent()
+    reports = {summary.id: summary for summary in storage.list_report_summaries()}
+    return [
+        OverviewRun(
+            agent,
+            reports.get(agent.report_id or ""),
+            costs[agent.id].cost_usd if agent.id in costs else 0.0,
+        )
+        for agent in reversed(storage.list_agents())
+        if agent.type == AgentType.OVERVIEW
+    ]
+
+
+def _overview_page(
+    request: Request, launched: str = "", message: str = "", problem: str = ""
+) -> HTMLResponse:
+    storage = get_storage(request)
+    settings, _ = current_settings(storage)
+    context = {
+        "runs": _overview_runs(storage),
+        "launched": launched,
+        "message": message,
+        "problem": problem,
+        "settings": settings,
+        "report_count": len(storage.list_research_reports()),
+    }
+    response = render(request, "reports/overview.html", context)
+    response.status_code = 422 if problem else 200
+    return response
 
 
 def _relationships(

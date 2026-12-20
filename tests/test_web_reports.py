@@ -1,6 +1,9 @@
-"""Tests for the Reports page: list and filters, report view, sanitised rendering, files, boost."""
+"""Tests for the Reports page: list and filters, report view, sanitised rendering, files, boost,
+adding a seed report and asking for an overview."""
 
+import dataclasses
 import re
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -8,7 +11,8 @@ from fastapi.testclient import TestClient
 
 from etal.app import create_app
 from etal.config import Config
-from etal.storage import AgentType, CitationType, DeliveryReason, Storage, Usage
+from etal.settings import ModelRef, current_settings, save_settings
+from etal.storage import AgentStatus, AgentType, CitationType, DeliveryReason, Storage, Usage
 from etal.web import report_files
 from etal.web.markdown import render_markdown, rewrite_url
 
@@ -260,3 +264,97 @@ def test_boost_is_stored_and_guarded(swarm):
     for headers in ({"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}):
         assert swarm.post(url, data={"boost": "2"}, headers=headers).status_code == 403
     assert storage.get_report(swarm.warmup).boost == 0.25
+
+
+def test_seed_is_added_from_a_folder_once_its_problems_are_fixed(swarm, tmp_path):
+    storage = swarm.app.state.storage
+    folder = tmp_path / "my baseline"
+    (folder / "code").mkdir(parents=True)
+    (folder / "code" / "train.py").write_text("print('fast')\n")
+    report = "# Fast baseline\n\n## Abstract\n\nA fast loop.\n\n![curve](assets/curve.svg)\n"
+    (folder / "report.md").write_text(f"{report}See [the spikes](../{swarm.warmup}/report.md).\n")
+    assert "<code>report.md</code>" in swarm.get("/reports/seed").text
+
+    form = {"path": str(folder), "give_to_all": "1"}
+    refused = swarm.post("/reports/seed", data=form)
+    assert refused.status_code == 422 and f'value="{folder}"' in refused.text
+    assert "assets/curve.svg" in refused.text and "without a citation type" in refused.text
+    assert "Enter the path" in swarm.post("/reports/seed", data={"path": " "}).text
+    assert "There is no folder" in swarm.post("/reports/seed", data={"path": "/no/such"}).text
+    assert len(storage.list_reports()) == 2
+
+    (folder / "assets").mkdir()
+    (folder / "assets" / "curve.svg").write_text("<svg/>")
+    (folder / "report.md").write_text(
+        f"{report}[the spikes (reuses)](../{swarm.warmup}/report.md)\n"
+    )
+    added = swarm.post("/reports/seed", data=form)
+    seed = storage.list_reports()[-1]
+    assert added.headers["location"] == f"/reports/{seed.id}?added=1"
+    assert re.fullmatch("seed-[0-9a-f]{6}", seed.id)
+    assert (seed.title, seed.agent_id, seed.give_to_all) == ("Fast baseline", None, True)
+    assert (storage.report_dir(seed.id) / "code" / "train.py").is_file()
+    assert [c.target_id for c in storage.citations_from(seed.id)] == [swarm.warmup]
+
+    view = swarm.get(added.headers["location"]).text
+    assert "Your seed report is stored" in view and "written by the human" in view
+    assert f'<img src="/reports/{seed.id}/raw/assets/curve.svg"' in view
+    assert 'name="on" value="1" checked' in view and f"/reports/{seed.id}/boost" not in view
+    listed = swarm.get("/reports?type=seed").text
+    assert titles(listed) == ["Fast baseline"] and "every agent</span>" in listed
+
+    switch = f"/reports/{seed.id}/give-to-all"
+    off = swarm.post(switch, data={}, headers={"HX-Request": "true"})
+    assert 'name="on" value="1">' in off.text and f"/reports/{seed.id}/boost" in off.text
+    assert not storage.get_report(seed.id).give_to_all
+    assert swarm.post(switch, data={"on": "1"}).headers["location"] == f"/reports/{seed.id}"
+    assert storage.get_report(seed.id).give_to_all
+    assert swarm.post(f"/reports/{swarm.warmup}/give-to-all", data={"on": "1"}).status_code == 422
+
+
+def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):
+    storage = swarm.app.state.storage
+    orchestrator = swarm.app.state.orchestrator
+    assert "Latest overview" not in swarm.get("/reports").text
+    assert "No overview has been asked for yet" in swarm.get("/reports/overview").text
+
+    settings = current_settings(storage)[0]
+    save_settings(storage, dataclasses.replace(settings, overview_model=ModelRef("nope", "x")))
+    refused = swarm.post("/reports/overview", data={"message": "Mind the seeds."})
+    assert refused.status_code == 422 and "harness `nope`" in refused.text
+    assert "Mind the seeds.</textarea>" in refused.text
+
+    asked = []
+    launch = lambda message: asked.append(message) or SimpleNamespace(id="abc123")  # noqa: E731
+    monkeypatch.setattr(orchestrator, "launch_overview", launch)
+    launched = swarm.post("/reports/overview", data={"message": " Mind the seeds.\r\n"})
+    assert launched.headers["location"] == "/reports/overview?launched=abc123"
+    assert asked == ["Mind the seeds."]
+
+    overview = store(
+        storage,
+        AgentType.OVERVIEW,
+        "model-o",
+        "# Where we stand\n\n## Abstract\n\nIt holds.\n\n"
+        f"[warmup (relates)](../{swarm.warmup}/report.md)",
+        citations=[(swarm.warmup, CitationType.RELATES)],
+    )
+    writer = storage.get_report(overview).agent_id
+    storage.update_agent(writer, status=AgentStatus.DONE, human_message="Mind the seeds.")
+    failed = storage.create_agent(
+        type=AgentType.OVERVIEW, harness="fake", model="o", cost_budget_usd=1, time_budget_s=1
+    )
+    storage.update_agent(failed.id, status=AgentStatus.FAILED, failure_reason="It crashed.")
+
+    listed = swarm.get("/reports").text
+    assert f'<a class="latest-overview" href="/reports/{overview}"' in listed
+    assert f'action="/reports/{overview}/boost"' not in listed
+    assert f'href="/reports/{swarm.warmup}#cited-by">1</a>' in listed, "overviews do not count"
+    assert titles(swarm.get("/reports?type=overview").text) == ["Where we stand"]
+    view = swarm.get(f"/reports/{overview}").text
+    assert "Agents are never given it" in view and "Assign agents" not in view
+    runs = swarm.get("/reports/overview?launched=abc123").text
+    assert "Overview agent <code>abc123</code> was started" in runs
+    assert f'href="/reports/{overview}">Where we stand</a>' in runs and "It crashed." in runs
+    assert "hx-trigger" not in swarm.get("/reports/overview/runs").text
+    assert f'value="{overview}"' not in swarm.get("/assignments").text

@@ -1,5 +1,6 @@
-"""The texts sent to harness sessions: an agent's prompt, its resume messages and the checker's
-prompt. The human-editable parts are settings fields; this module adds the per-agent facts."""
+"""The texts sent to harness sessions: a researcher's prompt, the overview agent's prompt, the
+resume messages and the checker's prompt. The human-editable parts are settings fields; this
+module adds the per-agent facts."""
 
 from collections.abc import Sequence
 
@@ -21,26 +22,52 @@ def duration(seconds: float) -> str:
     return f"{seconds / 3600:.1f} hours"
 
 
-def agent_prompt(settings: Settings, agent: Agent) -> str:
-    """The prompt that starts an agent's session."""
-    sections = [settings.agent_instructions]
-    if settings.goal:
-        sections.append(f"## Research goal\n\n{settings.goal}")
+def agent_prompt(settings: Settings, agent: Agent, seeds: Sequence[str] = ()) -> str:
+    """The prompt that starts a researcher's session; `seeds` are the ids of the seed reports
+    it was given as a baseline."""
+    sections = [settings.agent_instructions, *_goal(settings)]
     sections.append(
         f"## Your objective\n\nYour agent type is {agent.type.capitalize()}. "
         f"{settings.type_objectives[agent.type]}"
     )
-    if agent.human_message:
+    if seeds:
+        folders = " and ".join(f"`reports/{seed}/`" for seed in seeds)
         sections.append(
-            "## Message from the human\n\n"
-            f"The human who steers the swarm asks this of you in particular:\n\n"
-            f"{agent.human_message}"
+            "## Baseline\n\nThe human has given you a baseline to build on instead of writing "
+            f"everything from scratch: the seed report{'s' if len(seeds) > 1 else ''} in "
+            f"{folders}, with the implementation in `code/`."
         )
+    sections += _message(agent, "The human who steers the swarm asks this of you in particular:")
+    sections.append(_budget(agent))
+    return "\n\n".join(sections) + "\n"
+
+
+def overview_prompt(settings: Settings, agent: Agent, report_count: int, folder: str) -> str:
+    """The prompt that starts the overview agent's session; `folder` is where it writes."""
+    sections = [settings.overview_prompt, *_goal(settings)]
+    sections += _message(agent, "The human who asked for this overview adds:")
     sections.append(
+        f"## Your task\n\nThere are {report_count} reports. Write the overview in `{folder}`."
+    )
+    sections.append(_budget(agent))
+    return "\n\n".join(sections) + "\n"
+
+
+def _goal(settings: Settings) -> list[str]:
+    return [f"## Research goal\n\n{settings.goal}"] if settings.goal else []
+
+
+def _message(agent: Agent, introduction: str) -> list[str]:
+    if not agent.human_message:
+        return []
+    return [f"## Message from the human\n\n{introduction}\n\n{agent.human_message}"]
+
+
+def _budget(agent: Agent) -> str:
+    return (
         f"## Your budget\n\n${agent.cost_budget_usd:.2f} of model usage at list price, your "
         f"sub-agents included, and {duration(agent.time_budget_s)} from now."
     )
-    return "\n\n".join(sections) + "\n"
 
 
 def wrap_up_message(settings: Settings) -> str:

@@ -11,9 +11,7 @@ from dataclasses import asdict, dataclass, field, fields
 from types import MappingProxyType
 from typing import Any
 
-from etal.storage import AgentType, Storage
-
-REGULAR_TYPES = (AgentType.INDEPENDENT, AgentType.COMPOUND, AgentType.CRITICIZE)
+from etal.storage import REGULAR_TYPES, AgentType, Storage
 
 DEFAULT_OBJECTIVES = {
     AgentType.INDEPENDENT: (
@@ -113,6 +111,79 @@ so name at least one whenever you call a direction a duplicate.
 
 Do nothing else: run no experiments and change no other file. Finish once the file is written."""
 
+DEFAULT_OVERVIEW_PROMPT = """\
+You are the overview writer of a research swarm. Many autonomous agents have worked in \
+parallel on the research goal below, and each has written one report. The human who steers \
+the swarm cannot read them all. Write one report for that human: a digest of what the swarm \
+has found, from which they can decide where to steer it next. You run no experiments; your \
+material is the reports.
+
+You work unattended: nobody answers questions, and when your session ends your work ends. Do \
+not stop, and do not wait for confirmation, before your report is accepted.
+
+What you have, in this directory:
+- `index.json` lists every report: its id, type, title, abstract, when it was written, the \
+path of its text, and its citations in both directions with their types (`cites`, \
+`cited_by`). A report of type `seed` was written by the human as a baseline.
+- `reports/<report id>/report.md` is the full text of every report. The figures and code a \
+report links to are not copied. When you need to look at them, `etal fetch <report id>` \
+copies the whole report folder (`assets/`, `code/`) to the same place; you may fetch any \
+report.
+- `etal status` names your report folder and shows what is left of your budget. \
+`etal submit --help` describes the report format.
+
+How to work:
+1. Read the whole index first. Group the reports by the question they address, not by their \
+author or type.
+2. Read the reports themselves, the important and the contested ones in full. An abstract \
+says what its author claims; the body says what was measured, and on how many seeds. Do not \
+pass on a claim that you have not checked against the body of its report. You may launch \
+sub-agents to read groups of reports; have them return the measured numbers, the seeds behind \
+them and their doubts, with the report ids.
+3. Use the citations to weigh the evidence. A `reproduces` citation means that another agent \
+has repeated a result, `contradicts` that one disputes it. Read both sides of every \
+contradiction, and say what differs between the two experiments if you can tell.
+4. Write `report.md` in your report folder and run `etal submit`. Fix the problems it lists \
+and submit again until the report is accepted. Then stop.
+
+After its title and abstract, the report has these sections:
+- **Established results.** What the swarm has found, the most important first. For each \
+result, say how well it is supported: reproduced independently (by which reports), one report \
+with several seeds, a single seed, or contradicted. Give the numbers that matter, with the \
+setting they were measured in.
+- **Disagreements.** Where reports contradict each other or cannot both be right: what each \
+side measured, and which experiment would settle it.
+- **Promising open directions.** The questions that the evidence makes worth pursuing next, \
+ranked, each with the reports that raise it and the reason it looks promising.
+- **Dead ends.** What was tried and did not work, and how firmly that is shown, so that the \
+swarm does not try it again without a new idea.
+- **Gaps and doubts.** Parts of the research goal that no report addresses, many reports \
+crowding on one narrow question, and results you do not trust, with the reason.
+
+Rules:
+- Every statement about a finding links to the reports it rests on, as a relative link whose \
+text ends in a citation type: `[warmup removes the early loss spike \
+(relates)](../compound-1a2b3c/report.md)`. The type says how your overview relates to the \
+cited report, so it is nearly always `relates`: you ran no experiments that could reproduce \
+or contradict anything. Say in the sentence itself how the reports relate to each other.
+- Report what the reports show, not what you expect to be true. Keep apart what was measured, \
+what a report's author concluded and what you conclude yourself. Do not smooth over weak \
+evidence: "one report, one seed" is what the human needs to know.
+- Be selective and short. The human reads this instead of all the reports: lead with what \
+changes their decisions, and leave out reports that add nothing rather than listing \
+everything. The abstract must carry the three to five most important points by itself.
+- Reuse the key figures of the reports instead of describing or redrawing them: \
+`![what to see in it](../compound-1a2b3c/assets/loss.png)`, with the path taken from the \
+report that shows the figure, and name that report in the caption. A table that puts the \
+numbers of several reports side by side is welcome.
+- Write for a reader who has not seen the reports: explain a term or an abbreviation that a \
+report made up before you use it.
+
+Your budget is limited, and every `etal` command prints what is left of it. When it is used \
+up you are interrupted, get one short chance to write up what you have, and are then stopped. \
+With many reports, do not read all of them in full before you write: start the report early \
+and fill it in as you read."""
+
 LABELS = {
     "running": "Running",
     "goal": "Research goal",
@@ -137,6 +208,8 @@ LABELS = {
     "checker_model": "Duplicate checker model",
     "checker_prompt": "Duplicate checker prompt",
     "checker_time_s": "Duplicate check time limit (s)",
+    "overview_model": "Overview model",
+    "overview_prompt": "Overview prompt",
 }
 _AT_LEAST = {
     "min_reports_for_prior_types": 0,
@@ -156,7 +229,8 @@ _POSITIVE = (
     "grace_time_s",
     "checker_time_s",
 )
-_REQUIRED_TEXT = ("agent_instructions", "checker_prompt")
+_REQUIRED_TEXT = ("agent_instructions", "checker_prompt", "overview_prompt")
+_MODEL_REFS = ("checker_model", "overview_model")
 
 
 class SettingsError(ValueError):
@@ -215,6 +289,8 @@ class Settings:
     checker_model: ModelRef = ModelRef("fake", "checker")
     checker_prompt: str = DEFAULT_CHECKER_PROMPT
     checker_time_s: float = 600.0
+    overview_model: ModelRef = ModelRef("fake", "overview")
+    overview_prompt: str = DEFAULT_OVERVIEW_PROMPT
 
     def __post_init__(self) -> None:
         problems: list[str] = []
@@ -227,7 +303,8 @@ class Settings:
         set_(self, "type_objectives", self._objectives(problems))
         set_(self, "type_probabilities", self._probabilities(problems))
         set_(self, "models", self._models(problems))
-        set_(self, "checker_model", _model_ref(self.checker_model, problems))
+        for name in _MODEL_REFS:
+            set_(self, name, _model_ref(name, getattr(self, name), problems))
         for name, minimum in _AT_LEAST.items():
             if getattr(self, name) < minimum:
                 problems.append(f"{LABELS[name]} must be at least {minimum}.")
@@ -278,7 +355,8 @@ class Settings:
         data["type_objectives"] = {str(k): v for k, v in self.type_objectives.items()}
         data["type_probabilities"] = {str(k): v for k, v in self.type_probabilities.items()}
         data["models"] = [asdict(m) for m in self.models]
-        data["checker_model"] = asdict(self.checker_model)
+        for name in _MODEL_REFS:
+            data[name] = asdict(getattr(self, name))
         return data
 
     @classmethod
@@ -328,10 +406,10 @@ def settings_at(storage: Storage, revision_id: int) -> Settings | None:
     return Settings.from_dict(revision.document) if revision else None
 
 
-def _model_ref(ref: ModelRef, problems: list[str]) -> ModelRef:
+def _model_ref(name: str, ref: ModelRef, problems: list[str]) -> ModelRef:
     ref = ModelRef(ref.harness.strip(), ref.model.strip())
     if not (ref.harness and ref.model):
-        problems.append(f"{LABELS['checker_model']} needs both a harness and a model name.")
+        problems.append(f"{LABELS[name]} needs both a harness and a model name.")
     return ref
 
 
@@ -404,8 +482,8 @@ _PARSERS: dict[str, Callable[[Any], Any]] = {
     ),
     "spend_cap_usd": _scalar("spend_cap_usd", float, optional=True),
     "models": _models,
-    "checker_model": lambda value: _model(value, weighted=False),
 }
+_PARSERS |= {name: lambda value: _model(value, weighted=False) for name in _MODEL_REFS}
 _PARSERS |= {
     f.name: _scalar(f.name, f.type) for f in fields(Settings) if f.type in (bool, str, int, float)
 }

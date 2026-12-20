@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS reports (
     title TEXT NOT NULL,
     abstract TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    boost REAL NOT NULL DEFAULT 1.0
+    boost REAL NOT NULL DEFAULT 1.0,
+    give_to_all INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS citations (
     source_id TEXT NOT NULL REFERENCES reports(id),
@@ -28,6 +29,12 @@ CREATE TABLE IF NOT EXISTS citations (
 );
 CREATE INDEX IF NOT EXISTS citations_target ON citations(target_id);
 """
+
+
+ReportType = StrEnum("ReportType", {kind.name: kind.value for kind in AgentType} | {"SEED": "seed"})
+"""The type of a report: its author agent's type, or `seed` for one written by the human.
+Overviews are digests for the human: they are never given to agents, and their citations do
+not count as citations of the reports they mention."""
 
 
 class CitationType(StrEnum):
@@ -40,15 +47,24 @@ class CitationType(StrEnum):
     OTHER = "other"
 
 
+_CITING = f"""(
+    SELECT c.rowid, c.* FROM citations c JOIN reports source ON source.id = c.source_id
+    WHERE source.type != '{ReportType.OVERVIEW}'
+)"""
+"""The citations that count for the cited report: all but those made by overviews."""
+
+
 @dataclass(frozen=True, slots=True)
 class Report:
     id: str
     agent_id: str | None
-    type: AgentType
+    type: ReportType
     title: str
     abstract: str
     created_at: str
     boost: float
+    give_to_all: bool
+    """A seed that every new researcher is given, instead of taking part in sampling."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +89,8 @@ class Citation:
 
 def _report_values(row: sqlite3.Row) -> dict:
     values = dict(row)
-    values["type"] = AgentType(values["type"])
+    values["type"] = ReportType(values["type"])
+    values["give_to_all"] = bool(values["give_to_all"])
     return values
 
 
@@ -90,11 +107,12 @@ class ReportsStore(StoreBase):
         source_dir: Path,
         *,
         report_id: str,
-        type: AgentType,
+        type: ReportType | AgentType,
         title: str,
         abstract: str,
         agent_id: str | None = None,
         citations: Iterable[tuple[str, CitationType]] = (),
+        give_to_all: bool = False,
         move: bool = False,
     ) -> Report:
         """Copy (or move) a finished report folder to `reports/<id>/` and index it.
@@ -108,9 +126,10 @@ class ReportsStore(StoreBase):
             raise FileExistsError(target)
         with self.db:
             self.db.execute(
-                "INSERT INTO reports (id, agent_id, type, title, abstract, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (report_id, agent_id, type, title, abstract, utc_now()),
+                "INSERT INTO reports"
+                " (id, agent_id, type, title, abstract, created_at, give_to_all)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (report_id, agent_id, ReportType(type), title, abstract, utc_now(), give_to_all),
             )
             self.db.executemany(
                 "INSERT INTO citations (source_id, target_id, type) VALUES (?, ?, ?)",
@@ -139,21 +158,26 @@ class ReportsStore(StoreBase):
         rows = self.db.execute("SELECT * FROM reports ORDER BY rowid")
         return [Report(**_report_values(row)) for row in rows]
 
+    def list_research_reports(self) -> list[Report]:
+        """The reports agents work with, oldest first: all but the overviews."""
+        return [report for report in self.list_reports() if report.type != ReportType.OVERVIEW]
+
     def list_report_summaries(self) -> list[ReportSummary]:
         """All reports, oldest first, each with its author and relationship counts.
 
-        `cites` and `cited_by` count distinct reports, `read` the reports delivered
-        to the author and `read_by` the agents this report was delivered to.
+        `cites` and `cited_by` count distinct reports (`cited_by` without the overviews),
+        `read` the reports delivered to the author and `read_by` the agents this report was
+        delivered to.
         """
         by_type: dict[str, dict[CitationType, int]] = {}
         for row in self.db.execute(
-            "SELECT target_id, type, COUNT(*) AS n FROM citations GROUP BY target_id, type"
+            f"SELECT target_id, type, COUNT(*) AS n FROM {_CITING} GROUP BY target_id, type"
         ):
             by_type.setdefault(row["target_id"], {})[CitationType(row["type"])] = row["n"]
         rows = self.db.execute(
             "SELECT r.*, a.model AS author_model, a.harness AS author_harness,"
             " (SELECT COUNT(DISTINCT target_id) FROM citations WHERE source_id = r.id) AS cites,"
-            " (SELECT COUNT(DISTINCT source_id) FROM citations WHERE target_id = r.id)"
+            f" (SELECT COUNT(DISTINCT source_id) FROM {_CITING} WHERE target_id = r.id)"
             "   AS cited_by,"
             " (SELECT COUNT(*) FROM deliveries WHERE agent_id = r.agent_id) AS read,"
             " (SELECT COUNT(*) FROM deliveries WHERE report_id = r.id) AS read_by"
@@ -170,6 +194,14 @@ class ReportsStore(StoreBase):
             self.db.execute("UPDATE reports SET boost = ? WHERE id = ?", (boost, report_id))
         return self._require_report(report_id)
 
+    def set_report_give_to_all(self, report_id: str, give_to_all: bool) -> Report:
+        """Switch whether a seed report is given to every new researcher."""
+        with self.db:
+            self.db.execute(
+                "UPDATE reports SET give_to_all = ? WHERE id = ?", (give_to_all, report_id)
+            )
+        return self._require_report(report_id)
+
     def citations_from(self, report_id: str) -> list[Citation]:
         """The citations this report makes."""
         rows = self.db.execute(
@@ -178,9 +210,9 @@ class ReportsStore(StoreBase):
         return [_citation(row) for row in rows]
 
     def citations_to(self, report_id: str) -> list[Citation]:
-        """The citations other reports make to this report."""
+        """The citations other reports make to this report, not counting overviews."""
         rows = self.db.execute(
-            "SELECT * FROM citations WHERE target_id = ? ORDER BY rowid", (report_id,)
+            f"SELECT * FROM {_CITING} WHERE target_id = ? ORDER BY rowid", (report_id,)
         )
         return [_citation(row) for row in rows]
 

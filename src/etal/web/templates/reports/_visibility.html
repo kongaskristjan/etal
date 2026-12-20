@@ -1,0 +1,20 @@
+{# Who is given a report: the seed switch, the boost and the link to assign agents. #}
+<div id="visibility" class="visibility">
+  {% if report.type == "overview" %}
+  <p class="hint">An overview is written for you. Agents are never given it.</p>
+  {% else %}
+  {% if report.type == "seed" %}
+  <form class="give-to-all" method="post" action="/reports/{{ report.id }}/give-to-all"
+        hx-post="/reports/{{ report.id }}/give-to-all" hx-trigger="change" hx-target="#visibility" hx-swap="outerHTML">
+    <label class="check"><input type="checkbox" name="on" value="1"{% if report.give_to_all %} checked{% endif %}> Give to every agent</label>
+    <noscript><button>Save</button></noscript>
+    <p class="hint">
+      {% if report.give_to_all %}Every new agent starts with this report as its baseline, Independent agents included.
+      {% else %}Off: agents are given this report like any other, by sampling and your boost.{% endif %}
+    </p>
+  </form>
+  {% endif %}
+  {% if not report.give_to_all %}{% with compact = false %}{% include "reports/_boost.html" %}{% endwith %}{% endif %}
+  <p><a href="/assignments?report={{ report.id | urlencode }}">Assign agents to this report</a></p>
+  {% endif %}
+</div>

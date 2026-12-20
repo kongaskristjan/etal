@@ -1,5 +1,5 @@
 /* Shared look of the human UI: colours, page frame with the swarm control, tables, form
-   controls, notices, side columns, tags and chips.
+   controls, notices, side columns, tags, chips, agent statuses and the live marker.
    Page-specific rules live in <page>.css, linked from the page's templates. */
 
 :root {
@@ -227,6 +227,10 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .tag-independent::before { background: var(--independent); }
 .tag-compound::before { background: var(--compound); }
 .tag-criticize::before { background: var(--criticize); }
+/* The types that are not researchers' reports are filled, so they stand out in a list. */
+.tag-seed { color: var(--good); background: var(--good-bg); border-color: transparent; font-weight: 600; }
+.tag-overview { color: var(--info); background: var(--info-bg); border-color: transparent; font-weight: 600; }
+.tag-seed::before, .tag-overview::before { background: currentColor; }
 
 .chip { color: var(--muted); background: var(--sunken); }
 .chip b { font-weight: 600; color: var(--text); }
@@ -235,3 +239,13 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .chip-warn { color: var(--warn); background: var(--warn-bg); font-weight: 600; }
 .chip-info, .chip-builds-upon { color: var(--info); background: var(--info-bg); }
 .chip-good b, .chip-bad b, .chip-warn b, .chip-info b, .chip-reproduces b, .chip-contradicts b, .chip-builds-upon b { color: inherit; }
+
+/* An agent's status as a chip, and the marker of a list that refreshes itself. */
+
+.status-starting, .status-proposing, .status-researching, .status-wrapping_up { color: var(--info); background: var(--info-bg); }
+.status-done { color: var(--good); background: var(--good-bg); }
+.status-failed { color: var(--bad); background: var(--bad-bg); }
+
+.live { margin-left: 0.4rem; color: var(--good); font-weight: 600; letter-spacing: 0.03em; text-transform: none; }
+.live::before { content: ""; display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.3rem; border-radius: 50%; background: currentColor; animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }

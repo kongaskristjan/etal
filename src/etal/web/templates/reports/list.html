@@ -2,6 +2,7 @@
 {% block title %}Reports{% endblock %}
 {% block head %}{% include "reports/_head.html" %}{% endblock %}
 {% block content %}
+<div class="list-head">
 <form id="filters" class="filters" action="/reports" method="get"
       hx-get="/reports" hx-target="#report-list" hx-push-url="true"
       hx-trigger="input delay:200ms, submit" hx-sync="this:replace">
@@ -21,6 +22,14 @@
   <label class="check"><input type="checkbox" name="abstracts" value="1"{% if filters.abstracts %} checked{% endif %}> Abstracts</label>
   <noscript><button>Filter</button></noscript>
 </form>
+<p class="list-actions">
+  {% if latest_overview %}
+  <a class="latest-overview" href="/reports/{{ latest_overview.id }}" title="{{ latest_overview.title }}">Latest overview <span class="dim">{{ latest_overview.created_at | ago }}</span></a>
+  {% endif %}
+  <a class="button" href="/reports/overview" title="Have an agent read all reports and write a digest for you">{{ "Overview in progress…" if overview_in_progress else "Write overview" }}</a>
+  <a class="button" href="/reports/seed" title="Add a report you wrote yourself, eg. a fast baseline implementation">Add seed report</a>
+</p>
+</div>
 <div id="report-list">
   {% include "reports/_table.html" %}
 </div>

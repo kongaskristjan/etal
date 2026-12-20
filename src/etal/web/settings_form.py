@@ -281,6 +281,11 @@ GROUPS = (
                 "A check that takes longer is given up, and the agent's first direction "
                 "is accepted unchecked.",
             ),
+            Model(
+                "overview_model",
+                "Writes the overview of all reports when you ask for one on the Reports page. "
+                "It has the budgets of any agent.",
+            ),
         ),
     ),
     Group(
@@ -315,6 +320,12 @@ GROUPS = (
             Text(
                 "checker_prompt",
                 "The instructions of the duplicate checker. The proposed directions follow it.",
+                rows=16,
+            ),
+            Text(
+                "overview_prompt",
+                "The instructions of the overview agent. The research goal, your message for "
+                "the overview, the number of reports and the budget follow it.",
                 rows=16,
             ),
         ),

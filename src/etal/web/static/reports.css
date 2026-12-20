@@ -1,10 +1,16 @@
-/* The Reports page: the list, the report view with rendered markdown, and the file viewer. */
+/* The Reports page: the list, the report view with rendered markdown, the file viewer, and
+   the forms that add a seed report and ask for an overview. */
 
 /* List */
 
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+.list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; margin-bottom: 0.5rem; }
+.filters { display: flex; flex: 1 1 30rem; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .filters input[type="search"] { flex: 1 1 16rem; max-width: 32rem; }
-.filters .check { display: flex; align-items: center; gap: 0.3rem; color: var(--muted); cursor: pointer; }
+.check { display: flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+.filters .check { color: var(--muted); }
+.list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0 auto; }
+.latest-overview { margin-right: 0.4rem; font-weight: 600; }
+.latest-overview .dim { font-weight: normal; }
 
 .count { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; }
 
@@ -17,6 +23,7 @@ table.reports .toggle { width: 1.6rem; padding-right: 0; }
 table.reports .col-title { min-width: 16rem; }
 table.reports td.col-title { font-weight: 500; }
 table.reports .col-title a { color: var(--text); }
+.narrow-only { display: none; }
 table.reports .col-model { color: var(--muted); white-space: nowrap; }
 table.reports .col-cited_by { min-width: 15rem; }
 table.reports .col-cited_by > a, table.reports .col-cited_by > .zero { display: inline-block; min-width: 1.2rem; font-variant-numeric: tabular-nums; }
@@ -50,9 +57,44 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 .segments label:hover span { background: var(--hover); }
 .segments input:checked + span { background: var(--accent); color: var(--surface); font-weight: 600; }
 .segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
-.boost .hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.88rem; }
 .boost-up .hint { color: var(--good); }
 .boost-down .hint { color: var(--warn); }
+
+/* Seed switch */
+
+.visibility > * + * { margin-top: 0.7rem; }
+.visibility p { margin-bottom: 0; }
+.give-to-all { margin: 0; }
+.give-to-all .check { font-weight: 600; }
+.hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.88rem; }
+
+/* Forms that add a seed report and ask for an overview */
+
+.action-page { max-width: 56rem; margin: 0 auto; }
+.action-page h1 { margin: 0 0 0.4rem; font-size: 1.5rem; }
+.lead { max-width: 46rem; margin: 0 0 1rem; color: var(--muted); font-size: 1.05rem; }
+.action-form { margin-bottom: 1.5rem; padding: 1rem 1.25rem 1.1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+.action-form .field + .field { margin-top: 1rem; }
+.action-form .field > label:not(.check) { display: block; margin-bottom: 0.3rem; font-weight: 600; }
+.action-form .check { font-weight: 600; }
+.action-form input[type="text"], .action-form textarea { display: block; width: 100%; }
+.action-form input[type="text"] { font-family: var(--mono); }
+.action-form textarea { min-height: 4.5rem; resize: vertical; line-height: 1.45; }
+.action-form .hint { font-size: 0.9rem; line-height: 1.5; }
+.optional { margin-left: 0.3rem; color: var(--muted); font-weight: normal; font-size: 0.9rem; }
+.submit-row { display: flex; align-items: center; gap: 1rem; margin: 1.1rem 0 0; }
+
+.overview-runs h2 { margin: 0 0 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.overview-runs h2 .n { margin-left: 0.2rem; color: var(--text); }
+.runs { margin: 0; padding: 0; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+.runs li { padding: 0.6rem 0.9rem; }
+.runs li + li { border-top: 1px solid var(--border); }
+.runs p { margin: 0; }
+.run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; }
+.run-title { font-size: 1.05rem; font-weight: 600; }
+.run-message { margin-top: 0.2rem !important; white-space: pre-line; overflow-wrap: anywhere; }
+.run-message::before { content: "Asked: "; color: var(--muted); }
+.run-failure { margin-top: 0.2rem !important; color: var(--bad); overflow-wrap: anywhere; }
 
 /* Report view */
 
@@ -151,6 +193,7 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 @media (max-width: 560px) {
   main { padding: 0.75rem 0.6rem 3rem; }
   table.reports .col-type, table.reports .col-cites, table.reports .col-created { display: none; }
+  .narrow-only { display: inline; }
   table.reports .col-title { min-width: 9rem; }
   table.data th, table.data td { padding: 0.4rem 0.35rem; }
   .prose { font-size: 1.05rem; }

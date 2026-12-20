@@ -15,6 +15,10 @@ reach them through the `etal` command (`agentkit/cli.py`), so every refusal is a
 
 Reports are never sent over HTTP: the workspace is a host directory mounted into the sandbox,
 and the orchestrator copies report folders into its `reports/` subfolder.
+
+An overview agent uses the same API under its own rules: it proposes nothing, has its report
+folder from the start, and may fetch and cite any report. Overview reports themselves do not
+exist for agents.
 """
 
 import asyncio
@@ -38,6 +42,7 @@ from etal.storage import (
     DeliveryReason,
     Proposal,
     Report,
+    ReportType,
     Storage,
     Usage,
     Verdict,
@@ -68,16 +73,35 @@ def deliver_report(storage: Storage, agent_id: str, report_id: str, reason: Deli
     """Copy a stored report into the agent's `workspace/reports/<report id>/` and record it.
 
     Returns False if the agent already had the report; a copy the agent deleted is restored.
+    The folder may exist with the report's text alone, as in an overview agent's workspace.
     """
     target = storage.workspace_dir(agent_id) / WORKSPACE_REPORTS / report_id
-    if not target.exists():
-        shutil.copytree(storage.report_dir(report_id), target)
+    had = any(d.report_id == report_id for d in storage.deliveries_to_agent(agent_id))
+    if not (had and target.exists()):
+        shutil.copytree(storage.report_dir(report_id), target, dirs_exist_ok=True)
     return storage.record_delivery(agent_id, report_id, reason)
 
 
 def own_report_id(agent: Agent) -> str:
     """The id of the report the agent writes; final once its proposal is decided."""
     return f"{agent.type}-{agent.id}"
+
+
+def create_report_folder(storage: Storage, agent: Agent) -> None:
+    """Create the folder in the agent's workspace that it writes its report to."""
+    folder = storage.workspace_dir(agent.id) / WORKSPACE_REPORTS / own_report_id(agent)
+    for part in ("assets", "code"):
+        (folder / part).mkdir(parents=True, exist_ok=True)
+
+
+def can_write(storage: Storage, agent: Agent) -> bool:
+    """Whether the agent has its report folder: an overview agent from the start, a researcher
+    once its proposal is decided."""
+    decided = ("accepted", "compound_fallback")
+    return (
+        agent.type == AgentType.OVERVIEW
+        or proposal_state(storage.list_proposals(agent.id)) in decided
+    )
 
 
 def remaining_budget(storage: Storage, agent: Agent) -> dict[str, float]:
@@ -161,9 +185,16 @@ def agent_api_router(
                 409, "Your report is already submitted. You are finished: stop working now."
             )
 
-    def require_report(agent: Agent, report_id: str) -> Report:
+    def visible(report_id: str) -> Report | None:
+        """The report, unless it is an overview: those do not exist for agents."""
         report = storage.get_report(report_id)
-        if report is None or report_id not in delivered_ids(agent.id):
+        return report if report and report.type != ReportType.OVERVIEW else None
+
+    def require_report(agent: Agent, report_id: str) -> Report:
+        """A report the agent has: one delivered to it, or any report for an overview agent."""
+        report = visible(report_id)
+        has_all = agent.type == AgentType.OVERVIEW
+        if report is None or not (has_all or report_id in delivered_ids(agent.id)):
             raise HTTPException(
                 404,
                 f"You do not have a report `{report_id}`. Run `etal reports` to list the "
@@ -178,16 +209,16 @@ def agent_api_router(
             storage.update_agent(agent_id, status=status)
 
     def situation(agent: Agent) -> dict[str, Any]:
-        state = proposal_state(storage.list_proposals(agent.id))
-        decided = state in ("accepted", "compound_fallback")
         return {
             "agent_id": agent.id,
             "type": agent.type,
             "status": agent.status,
             "failure_reason": agent.failure_reason,
-            "proposal": state,
+            "proposal": proposal_state(storage.list_proposals(agent.id)),
             "direction": agent.accepted_direction,
-            "report_folder": f"{WORKSPACE_REPORTS}/{own_report_id(agent)}/" if decided else None,
+            "report_folder": f"{WORKSPACE_REPORTS}/{own_report_id(agent)}/"
+            if can_write(storage, agent)
+            else None,
             "submitted_report": agent.report_id,
         }
 
@@ -209,10 +240,7 @@ def agent_api_router(
             changes["type"] = AgentType.COMPOUND
             for report_id in closest_report_ids:
                 deliver_report(storage, agent_id, report_id, DeliveryReason.COMPOUND_FALLBACK)
-        agent = storage.update_agent(agent_id, **changes)
-        folder = storage.workspace_dir(agent_id) / WORKSPACE_REPORTS / own_report_id(agent)
-        for part in ("assets", "code"):
-            (folder / part).mkdir(parents=True, exist_ok=True)
+        create_report_folder(storage, storage.update_agent(agent_id, **changes))
         advance(agent_id, AgentStatus.RESEARCHING)
         for rank, verdict in verdicts.items():
             storage.set_proposal_verdict(
@@ -272,6 +300,13 @@ def agent_api_router(
 
     @api.get("/reports")
     async def reports(agent: Caller) -> dict[str, Any]:
+        if agent.type == AgentType.OVERVIEW:
+            raise HTTPException(
+                409,
+                "As the overview agent you have every report: `index.json` lists them and "
+                f"`{WORKSPACE_REPORTS}/<report id>/report.md` is their text. "
+                "`etal fetch <report id>` adds a report's figures and code.",
+            )
         have = [storage.get_report(d.report_id) for d in storage.deliveries_to_agent(agent.id)]
         return reply(
             agent.id,
@@ -285,43 +320,42 @@ def agent_api_router(
         report = require_report(agent, report_id)
         have = delivered_ids(agent.id)
 
-        def entry(other_id: str, kind: str) -> dict[str, Any]:
-            other = storage.get_report(other_id)
-            return {
-                "report": other_id,
-                "type": kind,
-                "title": other.title,
-                "have": other_id in have,
-            }
+        def entries(pairs: list[tuple[str, str]]) -> list[dict[str, Any]]:
+            return [
+                {"report": other_id, "type": kind, "title": other.title, "have": other_id in have}
+                for other_id, kind in pairs
+                if (other := visible(other_id))
+            ]
 
         return reply(
             agent.id,
             report=report.id,
             title=report.title,
-            cites=[entry(c.target_id, c.type) for c in storage.citations_from(report_id)],
-            cited_by=[entry(c.source_id, c.type) for c in storage.citations_to(report_id)],
+            cites=entries([(c.target_id, c.type) for c in storage.citations_from(report_id)]),
+            cited_by=entries([(c.source_id, c.type) for c in storage.citations_to(report_id)]),
         )
 
     @api.post("/reports/{report_id}/fetch")
     async def fetch(report_id: str, agent: Caller) -> dict[str, Any]:
         require_running(agent)
-        report = storage.get_report(report_id)
+        report = visible(report_id)
+        any_report = agent.type == AgentType.OVERVIEW
         if report is None:
+            listed = "`index.json`" if any_report else "`etal citations <report>`"
             raise HTTPException(
-                404,
-                f"There is no report `{report_id}`. `etal citations <report>` lists the reports "
-                "you can fetch.",
+                404, f"There is no report `{report_id}`. {listed} lists the reports you can fetch."
             )
         have = delivered_ids(agent.id)
         linked = {c.target_id for c in storage.citations_from(report_id)}
         linked |= {c.source_id for c in storage.citations_to(report_id)}
-        if report_id not in have and not linked & have:
+        if not any_report and report_id not in have and not linked & have:
             raise HTTPException(
                 403,
                 f"Report `{report_id}` neither cites nor is cited by a report you have, so you "
                 "cannot fetch it. `etal citations <report>` lists the reports you can fetch.",
             )
-        new = deliver_report(storage, agent.id, report_id, DeliveryReason.CITATION)
+        reason = DeliveryReason.REQUEST if any_report else DeliveryReason.CITATION
+        new = deliver_report(storage, agent.id, report_id, reason)
         return reply(
             agent.id,
             report=report.id,
@@ -333,6 +367,12 @@ def agent_api_router(
     @api.post("/propose")
     async def propose(body: ProposeRequest, agent: Caller) -> dict[str, Any]:
         require_running(agent)
+        if agent.type == AgentType.OVERVIEW:
+            raise HTTPException(
+                409,
+                "An overview agent proposes no direction. Write the overview in "
+                f"{WORKSPACE_REPORTS}/{own_report_id(agent)}/ and run `etal submit`.",
+            )
         repeated = bool(storage.list_proposals(agent.id))
         if not repeated:
             store_directions(agent, [direction.strip() for direction in body.directions])
@@ -372,14 +412,13 @@ def agent_api_router(
                 agent.id, accepted=True, repeated=True, report=stored.id, title=stored.title
             )
         require_running(agent)
-        state = proposal_state(storage.list_proposals(agent.id))
-        if state == "not_proposed":
-            raise HTTPException(
-                409,
-                "You have no direction yet, so there is no report to submit. First run "
-                f"{_PROPOSE_HINT}",
-            )
-        if state == "checking":
+        if not can_write(storage, agent):
+            if not storage.list_proposals(agent.id):
+                raise HTTPException(
+                    409,
+                    "You have no direction yet, so there is no report to submit. First run "
+                    f"{_PROPOSE_HINT}",
+                )
             raise HTTPException(
                 409,
                 "Your proposal is still being checked. Run your `etal propose` command again to "
@@ -389,11 +428,13 @@ def agent_api_router(
         folder = storage.workspace_dir(agent.id) / WORKSPACE_REPORTS / report_id
         reports_root: Path = storage.report_dir(report_id).parent
         result = validate_report(folder, reports_root, int(settings().max_report_mb * 2**20))
+        overview = agent.type == AgentType.OVERVIEW
         cited = {citation.target for citation in result.citations}
+        not_given = set() if overview else cited - delivered_ids(agent.id)
         problems = result.problems + [
             f"report.md cites `{target}`, which you were not given. Run `etal fetch {target}` and "
             "read it before citing it, or remove the link."
-            for target in sorted(cited - delivered_ids(agent.id))
+            for target in sorted(not_given)
         ]
         if problems:
             return reply(
@@ -412,7 +453,7 @@ def agent_api_router(
             agent_id=agent.id,
             citations=[(citation.target, citation.type) for citation in result.citations],
         )
-        write_citations(reports_root, report_id, result.citations)
+        write_citations(reports_root, report_id, result.citations, one_way=overview)
         storage.update_agent(agent.id, status=AgentStatus.DONE)
         on_submitted(agent.id)
         return reply(agent.id, accepted=True, repeated=False, report=report_id, title=result.title)

@@ -19,7 +19,7 @@ The goal is to maximize the research efficiency, diversity and scalability. In o
   - Initial goal setting
   - Probabilistically injected "human insights", that are only given to a portion of agents
   - Ability for a human to "boost" certain research reports for improved visibility
-  - Optionally a seed report by the human with accompanying implementation, mainly to give a good baseline with high performance GPU usage
+  - Optionally a seed report by the human with accompanying implementation, mainly to give a good baseline with high performance GPU usage. A switch on the seed gives it to every agent, Independent ones included; with it off, the seed is sampled like any other report
 - `AI -> human` communication should be optimized - most important verified results and experiment results should reach human in a way that is optimized for human to digest, verify and analyze. Methods:
   - Data visualization is first-class priority
   - Hierarchical information presentation - title -> abstract -> report
@@ -84,6 +84,8 @@ The orchestrator spawns regular agents with a random type. The agent types are c
 | Duplication checker | every regular agent | Full | Picks the first of an agent's proposed directions that doesn't duplicate existing research, so agents don't waste time on identical research |
 | Full overview | human launched | Full | A summary of the most useful directions and results |
 
+A full overview is written for the human only: it is never given to another agent (not sampled, not fetchable, not shown to the duplication checker), and neither the overview nor its citations count as research.
+
 For improved diversity, different models and coding harnesses are sampled. Initially Claude Code and Codex will be supported, each as the vendor's unmodified CLI, authenticated with either a subscription login or an API key. Transferring the actual credentials into the sandbox is deferred.
 
 Note that the exact parameters and prompts of each of the researchers should be changeable during a swarm session.
@@ -100,7 +102,7 @@ The agents will have access to prior results in the following format:
 
 ```
 - reports/
-  - [independent|compound|criticize]-{id}/
+  - [independent|compound|criticize|seed]-{id}/
     - report.md
     - assets/
       - {figures and other generated artifacts}
@@ -135,7 +137,7 @@ So a typical reference could be like this: "This document is in full agreement w
 
 The human should have a good overview of the reports generated and have the ability to steer the swarm. The interface is single-user without login and only served on localhost. The frontend should include the following pages:
 
-- **Reports.** Show a filterable list with Title, Author model, Cites, Cited by, Read and Read by. *Read* counts the reports its author agent received, *Read by* the later agents that received this report. *Cited by* is broken down by citation type, so reproduced and contradicted reports stand out. Open the rendered report from its title and linked lists from relationship counts. Let the human boost or downgrade visibility.
+- **Reports.** Show a filterable list with Title, Author model, Cites, Cited by, Read and Read by. *Read* counts the reports its author agent received, *Read by* the later agents that received this report. *Cited by* is broken down by citation type, so reproduced and contradicted reports stand out. Open the rendered report from its title and linked lists from relationship counts. Let the human boost or downgrade visibility, add a seed report from a local folder and ask for a full overview.
 - **Agents.** Show running, queued, finished and failed agents with their type, model, accepted direction, used budget and GPU slot. Open an agent to see its proposals, the checker's verdict and a live tail of its session log.
 - **Assignments.** Queue N researchers of a chosen type with a specific message. For types with prior access, optionally select reports to include.
 - **Settings.** Control the central agent prompt, type probabilities, concurrency, budgets, models and coding harnesses. Keep timestamped revisions so the human can inspect the settings in effect at any point.

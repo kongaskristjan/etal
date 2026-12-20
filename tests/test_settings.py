@@ -41,6 +41,8 @@ def test_defaults_when_nothing_is_stored(storage):
     }
     assert settings.models == (ModelChoice("fake", "ok", 1.0),)
     assert settings.checker_model == ModelRef("fake", "checker")
+    assert settings.overview_model == ModelRef("fake", "overview")
+    assert "index.json" in settings.overview_prompt
     assert (
         "etal --help" in settings.agent_instructions and "verdict.json" in settings.checker_prompt
     )
@@ -140,6 +142,11 @@ def test_all_problems_are_reported_at_once():
         ({"type_probabilities": {"compound": -1}}, "Type probabilities must be 0 or greater."),
         ({"models": "fake"}, "Models must be a list of harness, model and weight."),
         ({"models": []}, "At least one model needs a weight greater than 0."),
+        (
+            {"overview_model": {"harness": "claude", "model": " "}},
+            "Overview model needs both a harness and a model name.",
+        ),
+        ({"overview_prompt": ""}, "Overview prompt must not be empty."),
         (
             {"models": [{"harness": "fake", "model": "ok"}, {"harness": "fake", "model": "ok"}]},
             "fake ok is listed more than once; keep one entry.",

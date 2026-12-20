@@ -23,6 +23,10 @@ class DeliveryReason(StrEnum):
     CITATION = "citation"
     COMPOUND_FALLBACK = "compound_fallback"
     ASSIGNMENT = "assignment"
+    SEED = "seed"
+    """A seed report the human gives to every agent."""
+    REQUEST = "request"
+    """Fetched by an agent that may fetch any report (the overview agent)."""
 
 
 @dataclass(frozen=True, slots=True)
