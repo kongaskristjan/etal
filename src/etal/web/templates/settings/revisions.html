@@ -26,7 +26,7 @@
       <td class="col-saved">{{ row.revision.created_at | when }} <span class="dim">({{ row.revision.created_at | ago }})</span></td>
       <td class="col-effect">{% if row.replaced_at %}{{ row.seconds_in_effect | duration }}{% else %}<span class="chip chip-good">now</span>{% endif %}</td>
       <td class="chips">{{ c.chips(row.changes) }}</td>
-      <td class="num">{% if row.agents %}{{ row.agents }}{% else %}<span class="zero">0</span>{% endif %}</td>
+      <td class="num">{% if row.agents %}<a href="/agents?revision={{ row.revision.id }}">{{ row.agents }}</a>{% else %}<span class="zero">0</span>{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

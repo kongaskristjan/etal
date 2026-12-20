@@ -122,6 +122,11 @@ def test_list_with_filters_and_gpu_summary(client):
     both = client.get("/agents?status=active&type=compound").text
     assert listed(both) == [("active", active.id)] and "1 of 3 agents" in both
     assert "No agent matches" in client.get("/agents?status=done&type=criticize").text
+    storage.update_agent(failed.id, settings_revision_id=None)
+    save_settings(storage, current_settings(storage)[0])
+    storage.update_agent(done.id, settings_revision_id=1)
+    under = client.get("/agents?revision=1").text
+    assert listed(under) == [("done", done.id)] and 'name="revision" value="1"' in under
 
     refreshed = client.get("/agents?status=done", headers={"HX-Target": "agent-list"}).text
     assert refreshed.lstrip().startswith(

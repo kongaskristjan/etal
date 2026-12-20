@@ -162,7 +162,8 @@ def test_revisions_show_what_changed(client):
     assert f'<div class="line same">{GOAL}</div>' in view
     assert '<div class="line del">Use <mark>three</mark> seeds.</div>' in view
     assert '<div class="line add">Use <mark>five</mark> seeds.</div>' in view
-    assert "1 agent spawned under it" in view
+    assert '<a href="/agents?revision=2">1 agent</a> spawned under it' in view
+    assert '<a href="/agents?revision=2">1</a>' in listing
     assert "<dt>Time budget per agent</dt>" in view and "7200 s (2 h)" in view
     assert 'href="/settings?revision=2"' not in view
 

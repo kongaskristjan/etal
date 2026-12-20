@@ -17,6 +17,10 @@
     <option value="{{ type }}"{% if filters.type == type %} selected{% endif %}>{{ type }}</option>
     {% endfor %}
   </select>
+  {% if filters.revision %}
+  <input type="hidden" name="revision" value="{{ filters.revision }}">
+  <span class="dim">spawned under <a href="/settings/revisions/{{ filters.revision }}">settings revision {{ filters.revision }}</a></span>
+  {% endif %}
   <noscript><button>Filter</button></noscript>
 </form>
 {% include "agents/_list.html" %}

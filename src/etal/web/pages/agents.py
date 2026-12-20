@@ -113,9 +113,10 @@ class Row:
 
 @router.get("")
 async def agent_list(
-    request: Request, status: str = "", type: str = "", all: str = ""
+    request: Request, status: str = "", type: str = "", revision: str = "", all: str = ""
 ) -> HTMLResponse:
-    """The list page, or the list with the GPU summary when htmx refreshes or filters it."""
+    """The list page, or the list with the GPU summary when htmx refreshes or filters it.
+    `revision` keeps the agents spawned under that settings revision."""
     storage = get_storage(request)
     gpu = _gpu(request)
     reports = {report.id: report for report in storage.list_reports()}
@@ -130,9 +131,12 @@ async def agent_list(
     rows = [
         row
         for row in rows
-        if (not status or row.group == status) and (not type or row.agent.type == type)
+        if (not status or row.group == status)
+        and (not type or row.agent.type == type)
+        and (not revision or str(row.agent.settings_revision_id) == revision)
     ]
-    filters = {name: value for name, value in (("status", status), ("type", type)) if value}
+    filters = {"status": status, "type": type, "revision": revision}
+    filters = {name: value for name, value in filters.items() if value}
     partial = request.headers.get("hx-target") == "agent-list"
     query = urlencode(filters | ({"all": "1"} if all else {}))
     context = {
