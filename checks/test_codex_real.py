@@ -1,8 +1,7 @@
 """Opt-in checks of the Codex adapter against the real `codex` CLI (`make check-codex`).
 
-The adapter (`src/etal/harness/codex.py`) was written from the Codex documentation and source
-without running the CLI. These checks run a few short real sessions through the subprocess sandbox
-(a few cents) and keep every run's raw output, so that it can become a recorded test fixture.
+These checks run a few short real sessions through the subprocess sandbox and keep their raw
+output. Scrub paths and thread ids before using the streams as test fixtures.
 
 How to run, on a machine with Codex CLI installed and logged in (`codex login`, or
 `CODEX_API_KEY` set: the sandbox passes it on):
@@ -12,18 +11,15 @@ How to run, on a machine with Codex CLI installed and logged in (`codex login`, 
 
 - `ETAL_CHECK_MODEL` picks the model (default: the cheapest, gpt-6-luna).
 - `ETAL_CHECK_DIR` is where the streams go (default: `codex-check/` in the current directory):
-  one folder per check holding `workspace/` and one `<run>.jsonl` per run, the raw output of
-  the CLI (stdout and stderr interleaved, as the orchestrator logs it).
+  one folder per check with one `<run>.jsonl` per run. Each check gets a fresh workspace.
 
-What to send back, whether the checks pass or fail: the output of `codex --version`, the full
-pytest output (run with `-s`, as the make target does, so it includes the printed usage lines),
-and the `codex-check/` folder. The streams may contain your home directory path and the session
-ids; nothing else private is expected, but look before sending.
+Use the printed turn totals to check usage across a resume.
 """
 
 import asyncio
 import json
 import os
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -59,9 +55,15 @@ def check_dir(request) -> Path:
 
 
 @pytest.fixture
-async def sandbox(check_dir):
+def workspace(check_dir):
+    with tempfile.TemporaryDirectory(dir=check_dir.resolve()) as path:
+        yield Path(path)
+
+
+@pytest.fixture
+async def sandbox(workspace):
     sandbox = SubprocessSandbox()
-    await sandbox.start(check_dir / "workspace", API_KEY, time_limit=600)
+    await sandbox.start(workspace, API_KEY, time_limit=180)
     yield sandbox
     await sandbox.stop()
 
@@ -135,14 +137,15 @@ async def test_start_then_resume(sandbox, harness, check_dir):
 
 
 async def test_interrupt_then_resume(sandbox, harness, check_dir):
-    """The adapter assumes that an interrupted run reports no usage at all."""
+    """Check that the original prompt survives a stop, even during a batch of tool calls."""
     log = check_dir / "interrupted.jsonl"
     prompt = (
-        "Count from 1 to 20. For every number run a separate shell command `echo <number>`, "
+        "Remember the word pistachio. Count from 1 to 20. "
+        "For every number run a separate shell command `echo <number>`, "
         "one command at a time, then reply with: counted"
     )
     session = await Session.start(sandbox, harness, harness.start_command(prompt, MODEL), log)
-    async with asyncio.timeout(300):
+    async with asyncio.timeout(120):
         while not log.exists() or len(items(log, "command_execution")) < 3:
             await asyncio.sleep(0.5)
     await session.interrupt()
@@ -153,16 +156,16 @@ async def test_interrupt_then_resume(sandbox, harness, check_dir):
     assert interrupted.usage == Usage()
 
     log = check_dir / "resume.jsonl"
-    message = "You were stopped. Reply with only the last number you echoed."
+    message = "You were stopped. Reply with just the word I asked you to remember."
     command = harness.resume_command(interrupted.session_id, message, MODEL)
     resume = await run(sandbox, harness, command, log)
     show("resume", resume, log)
     assert_finished(resume)
     assert resume.session_id == interrupted.session_id
-    print("resume answer:", answer(log))
+    assert "pistachio" in answer(log).lower()
 
 
-async def test_file_written_with_a_tool(sandbox, harness, check_dir):
+async def test_file_written_with_a_tool(sandbox, harness, check_dir, workspace):
     log = check_dir / "start.jsonl"
     prompt = (
         "Create the file hello.txt in the current directory with the content `hello from etal`. "
@@ -171,10 +174,10 @@ async def test_file_written_with_a_tool(sandbox, harness, check_dir):
     outcome = await run(sandbox, harness, harness.start_command(prompt, MODEL), log)
     show("file", outcome, log)
     assert_finished(outcome)
-    assert (check_dir / "workspace" / "hello.txt").read_text().strip() == "hello from etal"
+    assert (workspace / "hello.txt").read_text().strip() == "hello from etal"
 
 
-async def test_sub_agent(sandbox, harness, check_dir):
+async def test_sub_agent(sandbox, harness, check_dir, workspace):
     """Records how a sub-agent shows in the stream; the adapter assumes its usage does not."""
     log = check_dir / "start.jsonl"
     prompt = (
@@ -184,13 +187,14 @@ async def test_sub_agent(sandbox, harness, check_dir):
     outcome = await run(sandbox, harness, harness.start_command(prompt, MODEL), log)
     show("sub-agent", outcome, log)
     assert_finished(outcome)
-    print("collab tool calls:", [item.get("tool") for item in items(log, "collab_tool_call")])
-    print("sub.txt written:", (check_dir / "workspace" / "sub.txt").exists())
+    tools = [item.get("tool") for item in items(log, "collab_tool_call")]
+    assert tools.count("spawn_agent") == 1
+    assert (workspace / "sub.txt").read_text().strip() == "hello from a sub-agent"
 
 
-async def test_not_logged_in_fails(harness, check_dir):
+async def test_not_logged_in_fails(harness, check_dir, workspace):
     sandbox = SubprocessSandbox()
-    await sandbox.start(check_dir / "workspace", {"HOME": str(check_dir / "empty-home")}, 60)
+    await sandbox.start(workspace, {"HOME": str(workspace / "empty-home")}, 60)
     try:
         log = check_dir / "start.jsonl"
         command = harness.start_command("Reply with: ready", MODEL)
@@ -200,5 +204,5 @@ async def test_not_logged_in_fails(harness, check_dir):
     show("not logged in", outcome, log)
     print("output:", log.read_text()[-500:])
     assert outcome.exit_code != 0
-    assert outcome.result is None or outcome.result.error
+    assert outcome.result and "not logged in" in (outcome.result.error or "").lower()
     assert outcome.usage == Usage()

@@ -1,11 +1,6 @@
-"""Credentials for the harness CLIs: which variables of the orchestrator's own environment are
-passed into the sandboxes of a harness, and which login files of the host's user the Docker
-sandboxes share.
-
-The `billing` setting decides. With subscription billing, the subscription token is passed and
-the Docker sandboxes share the host's Claude Code login; API keys are never passed. With API
-billing, only the harness's API key is passed and no login is shared; an agent whose key is not
-set fails before it starts, instead of falling back to a login it finds in its home.
+"""Credential variables for the harness CLIs. Subscription billing passes the optional
+subscription token, API billing requires the harness's key. Docker handles login files
+separately by mounting the agents' home only for subscription billing.
 """
 
 import os
@@ -64,29 +59,3 @@ def missing_api_keys(harnesses: Iterable[str]) -> list[str]:
         for name in API_KEY_VARIABLES.get(harness, ())
         if not os.environ.get(name)
     ]
-
-
-def host_claude_login() -> Path:
-    """The Claude Code login file of the orchestrator's user, in `CLAUDE_CONFIG_DIR` if set."""
-    config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
-    base = Path(config_dir) if config_dir else Path.home() / CLAUDE_LOGIN.parent
-    return (base / CLAUDE_LOGIN.name).absolute()
-
-
-def shared_login_volumes(share: bool, host_login: Path, home: Path, mounted_home: str) -> list[str]:
-    """The `--volume` values that mount `host_login` over the Claude Code login of the agents'
-    home `home` (mounted at `mounted_home`): one if `share` and the host has a login, else none.
-
-    The mount point is made in `home` beforehand, as the orchestrator's user: Docker would make
-    it as root. Without a mount, an empty placeholder left from an earlier one is removed, so
-    that it does not stand in the way of `make login-claude`.
-    """
-    placeholder = home / CLAUDE_LOGIN
-    if share and host_login.is_file():
-        placeholder.parent.mkdir(parents=True, exist_ok=True)
-        if not placeholder.exists():
-            placeholder.touch(mode=0o600)
-        return [f"{host_login}:{mounted_home}/{CLAUDE_LOGIN}"]
-    if placeholder.is_file() and placeholder.stat().st_size == 0:
-        placeholder.unlink()
-    return []

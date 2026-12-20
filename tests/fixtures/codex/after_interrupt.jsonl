@@ -1,0 +1,5 @@
+Reading additional input from stdin. Close stdin to start the turn.
+{"type":"thread.started","thread_id":"thread-2"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"pistachio","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":46947,"cached_input_tokens":44654,"cache_write_input_tokens":0,"output_tokens":141,"reasoning_output_tokens":0}}

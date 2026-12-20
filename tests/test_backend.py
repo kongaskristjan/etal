@@ -19,9 +19,7 @@ from etal.harness.credentials import (
     Billing,
     MissingApiKey,
     credentials_env,
-    host_claude_login,
     missing_api_keys,
-    shared_login_volumes,
 )
 from etal.settings import current_settings, save_settings
 from etal.storage import AgentStatus, Storage
@@ -33,17 +31,11 @@ def test_sandbox_backend_comes_from_the_environment(monkeypatch):
     monkeypatch.delenv("SANDBOX", raising=False)
     assert Config.from_env().sandbox == "subprocess"
 
-    monkeypatch.delenv("SHARE_HOST_LOGINS", raising=False)
-    assert Config.from_env().share_host_logins
-
     monkeypatch.setattr("sys.platform", "linux")
     monkeypatch.setenv("SANDBOX", "docker")
     monkeypatch.setenv("DOCKER_IMAGE", "my-image")
-    monkeypatch.setenv("SHARE_HOST_LOGINS", "0")
     config = Config.from_env()
-    assert (config.sandbox, config.docker_image, config.share_host_logins) == (
-        "docker", "my-image", False,
-    )  # fmt: skip
+    assert (config.sandbox, config.docker_image) == ("docker", "my-image")
 
     monkeypatch.setenv("SANDBOX", "podman")
     with pytest.raises(ValueError, match="SANDBOX must be one of subprocess, docker"):
@@ -78,33 +70,6 @@ def test_billing_decides_between_subscription_token_and_api_key(monkeypatch):
     assert missing_api_keys(["codex", "fake", "claude", "codex"]) == ["CODEX_API_KEY"]
     with pytest.raises(MissingApiKey, match="but CODEX_API_KEY is not set"):
         credentials_env("codex", api)
-
-
-def test_host_claude_login_follows_claude_config_dir(monkeypatch, tmp_path):
-    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
-    assert host_claude_login() == Path.home() / ".claude/.credentials.json"
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
-    assert host_claude_login() == tmp_path / ".credentials.json"
-
-
-def test_host_login_is_mounted_over_a_placeholder_only_while_shared(tmp_path):
-    host_login, home = tmp_path / "host.json", tmp_path / "home"
-    placeholder = home / ".claude/.credentials.json"
-    assert shared_login_volumes(True, host_login, home, "/h") == []  # the host has no login
-    assert not placeholder.parent.exists()
-
-    host_login.write_text("{}")
-    volumes = shared_login_volumes(True, host_login, home, "/h")
-    assert volumes == [f"{host_login}:/h/.claude/.credentials.json"]
-    assert placeholder.read_text() == "" and placeholder.stat().st_mode & 0o777 == 0o600
-
-    assert shared_login_volumes(False, host_login, home, "/h") == []
-    assert not placeholder.exists()
-
-    placeholder.write_text("own login")  # by `make login-claude`
-    assert shared_login_volumes(True, host_login, home, "/h") == volumes
-    assert shared_login_volumes(False, host_login, home, "/h") == []
-    assert placeholder.read_text() == "own login"
 
 
 def test_denied_hosts_are_logged_per_agent(tmp_path):
@@ -149,7 +114,7 @@ async def test_fake_swarm_runs_in_docker_sandboxes(tmp_path, fake_docker, monkey
         [agent] = storage.list_agents()
         assert (agent.status, agent.failure_reason) == (AgentStatus.DONE, None)
         api = app.state.orchestrator._new_sandbox(Billing.API)
-        assert all(".credentials.json" not in volume for volume in api._volumes)
+        assert all(":/home/agent" not in volume for volume in api._volumes)
 
         run = next(call for call in fake_docker.calls() if call[0] == "run")
         env = dict(
@@ -174,9 +139,9 @@ async def test_fake_swarm_runs_in_docker_sandboxes(tmp_path, fake_docker, monkey
         f"{data_dir}/kit:/opt/etal/kit:ro",
         f"{Path('src/etal/harness/fake_agent.py').resolve()}:/opt/etal/fake_agent.py:ro",
         f"{data_dir}/home:/home/agent",
-        f"{host_login}:/home/agent/.claude/.credentials.json",
     ]
-    assert (data_dir / "home/.claude/.credentials.json").is_file() and "--gpus" not in run
+    assert not (data_dir / "home/.claude/.credentials.json").exists()
+    assert "--gpus" not in run
     assert env == {
         "HOME": "/home/agent",
         **dict.fromkeys(("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"), proxy),

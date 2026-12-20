@@ -1,16 +1,8 @@
 """The Codex adapter: the unmodified OpenAI `codex` CLI in non-interactive mode, with JSON events.
 
-Written from the source and documentation of Codex CLI rust-v0.179.0 (2026-12-17), not checked
-against the real CLI yet (`make check-codex` does that):
-
-- codex-rs/exec/src/exec_events.rs: the JSONL event types.
-- codex-rs/exec/src/event_processor_with_jsonl_output.rs: when each event is written.
-- codex-rs/exec/src/cli.rs, codex-rs/utils/cli/src/shared_options.rs: the flags.
-- https://learn.chatgpt.com/docs/non-interactive-mode, .../docs/cli/reference, .../docs/auth
-  (developers.openai.com/codex/* redirects there).
-
-Each stdout line is one JSON event; stderr (merged into the same output by the sandbox) carries
-progress text, which is ignored. The parser reads:
+Recorded streams of Codex CLI 0.179.0 from `make check-codex` are in tests/fixtures/codex/.
+Each stdout line is one JSON event. The sandbox merges stderr, where startup errors including a
+missing login appear before a thread exists, into the same stream. The parser reads:
 
 - `thread.started`: the thread id, which `codex exec resume` takes. Also written on a resume.
 - `turn.completed`: the usage of the turn. It is the only usage in the stream, so a run's usage is
@@ -94,6 +86,8 @@ class CodexParser:
         self._first_turn = True
 
     def __call__(self, line: str) -> Iterable[Event]:
+        if self._thread_id is None and line.startswith("Error: "):
+            return [Result(line.removeprefix("Error: "))]
         try:
             data = json.loads(line)
         except ValueError:

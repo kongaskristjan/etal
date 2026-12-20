@@ -31,7 +31,7 @@ Makefile         run, test, test-min-python (the suite on Python 3.12), lint, fo
 docker/Dockerfile  the image of the Docker sandboxes
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data), SANDBOX
-                 (subprocess, or docker on Linux only), DOCKER_IMAGE, SHARE_HOST_LOGINS; plus the
+                 (subprocess, or docker on Linux only), DOCKER_IMAGE; plus the
                  detected GPUs
   app.py         create_app(config): FastAPI app with /healthz and the human UI; its lifespan
                  owns the storage, the sandbox backend and the orchestrator
@@ -72,8 +72,7 @@ src/etal/
     models.py      CURRENT_MODELS: the models the Settings page offers per harness; harness_of()
     credentials.py Billing (subscription or api); credentials_env(harness, billing): the
                    subscription token or the API key passed into its sandboxes, MissingApiKey;
-                   missing_api_keys() for the Settings page; shared_login_volumes(): the host's
-                   Claude Code login for the Docker sandboxes
+                   missing_api_keys() for the Settings page
     fake.py        FakeHarness: runs fake_agent.py; the model name is its behaviour
     fake_agent.py  scripted agent, duplicate checker and overview agent without an LLM
   orchestrator/
@@ -133,8 +132,7 @@ src/etal/
       <page>.css, <page>.js   a page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
 tests/           pytest suite; conftest.py has the fake swarm fixtures and QuickServer;
-                 fixtures/claude/ holds recorded (scrubbed) Claude Code streams,
-                 fixtures/codex/constructed/ Codex streams written by hand from its documentation;
+                 fixtures/claude/ and fixtures/codex/ hold scrubbed CLI streams;
                  fake_docker.py stands in for the docker CLI;
                  schemas/v<N>.json records each data directory version (tables, settings fields,
                  sample rows), written by schema_record.py (`make schema`)
@@ -676,7 +674,7 @@ A session log is the harness CLI's raw output, plus one line of the orchestrator
 | Harness | Shown |
 |---|---|
 | Claude Code | text and thinking blocks, tool calls with their main argument, tool results, sub-agent lines (`parent_tool_use_id`, `task_*`; the `task_*` lines of Bash commands only for background ones, as commands), API errors, the usage of each `result` line; bookkeeping lines are dropped |
-| Codex | messages, reasoning, commands (when they start) with their output and exit status, file changes, errors, the usage of each completed turn |
+| Codex | messages, reasoning, commands with output and exit status, file changes, sub-agent activity, errors and the usage of each completed turn |
 | fake | session, running usage, result |
 | any other, and every line that is not understood | the line as it is |
 
@@ -702,7 +700,7 @@ A session log is the harness CLI's raw output, plus one line of the orchestrator
 
 - **Time limit.** The container's main process is `sleep <time limit>` under Docker's init, so the container ends and removes itself (`--rm`) without the orchestrator. Without a time limit it is `sleep infinity`; the orchestrator removes it, or the next start's sweep of stale containers.
 - **Process tree.** Killing a `docker exec` client leaves its command running. `setsid` makes every command the leader of a process group whose id it writes to a file in the container, and `interrupt` signals that group. The output of a command is the client's, read like a local process's; the Docker daemon ends it within 2 s of the command's exit even if a background process holds the pipe.
-- **Mounts.** The workspace at its host path, so each agent has a working directory of its own name (the CLIs key their sessions and memory by it); the kit read-only at `/opt/etal/kit`, which the image has on `PATH` and the orchestrator puts on `PYTHONPATH` (its `kit_path` option); `fake_agent.py` at `/opt/etal/fake_agent.py`; `DATA_DIR/home` at `/home/agent`, and over it the host's Claude Code login file with subscription billing (see Credentials). The backend's sandbox factory takes the billing of the agent's settings, so a change applies to the sandboxes created after it.
+- **Mounts.** The workspace at its host path, so each agent has a working directory of its own name (the CLIs key their sessions and memory by it); the kit read-only at `/opt/etal/kit`, which the image has on `PATH` and the orchestrator puts on `PYTHONPATH` (its `kit_path` option); `fake_agent.py` at `/opt/etal/fake_agent.py`; with subscription billing, `DATA_DIR/home` at `/home/agent` (see Credentials). The backend's sandbox factory takes the billing of the agent's settings, so a change applies to the sandboxes created after it.
 - **User.** The workspace's owner, who is the user running the orchestrator. `make image` builds the image with that uid as its `agent` user.
 - **Stale containers.** Containers carry the label `etal.instance=<data dir>`; those found at startup were left by a crashed orchestrator and are removed.
 - **Image** (`docker/Dockerfile`): a PyTorch + CUDA base, the research Python stack, uv, git and build tools, Node with the Claude Code and Codex CLIs from npm. `PYTHONUSERBASE` points into the container, so an agent's `pip install` does not land in the shared home.
@@ -767,9 +765,8 @@ The LLM provider's server-side tools (eg. web search) do not pass the proxy.
 
 - **Tokens and keys.** `credentials_env(harness, billing)` picks the harness's variables out of the orchestrator's environment, and they go into the sandboxes of that harness's agents and checks, with either backend. The CLIs prefer them to a login. With `subscription` billing (the default) only the subscription token (`CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token`) is passed; with `api` only the API key (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`), billed per token. A missing key with `api` billing raises `MissingApiKey`: the agent fails before its sandbox starts with that message as its reason, a duplicate check is given up, so that no agent falls back to a login in its home. The Settings page names the keys missing for the harnesses of its form (`missing_api_keys`).
 - **Logins, subprocess backend.** The sandbox passes `HOME`, so the CLIs use the logins of the user running the orchestrator.
-- **Logins, Docker backend.** `DATA_DIR/home` is the home of every container; `make login-claude` and `make login-codex` run the CLIs' interactive logins in the image on that directory. It holds the logins (`.claude/.credentials.json`, `.codex/auth.json`) and the sessions, so a resume finds its session and a refreshed token reaches every container. Claude Code coordinates token renewal between parallel sessions of one saved login. Codex renews under a lock file in `CODEX_HOME` and reads `auth.json` again first, so containers sharing the directory should coordinate as well (read from its source, unverified). Its documentation's warning against one `auth.json` for concurrent jobs is about separate copies of the file, which this is not.
-- **Shared host login (Claude Code).** With `subscription` billing and unless `SHARE_HOST_LOGINS` is off, `shared_login_volumes` bind-mounts the host user's own `.credentials.json` (`host_claude_login`: `CLAUDE_CONFIG_DIR` or `~/.claude`) read-write as a single file over the one in `DATA_DIR/home`, shadowing a `make login-claude` login there. The mount point is created beforehand as an empty placeholder (Docker would create it as root), and an empty placeholder is removed again when a subscription sandbox mounts nothing; API billing leaves it alone, since unlinking a mount point also unmounts it in running containers. `make agent-shell` mounts the same. A file mounted on its own cannot be replaced by rename: Claude Code saves by temp file and rename with an in-place fallback, so a container's renewal reaches the host's file; the host CLI's own renewal replaces the file, which reaches only containers started after it. Its renewal lock is in each side's own `.claude` directory, so the host's sessions and the containers do not share it. (Both inferred from the CLI's strings and issue reports, unverified on Docker.) Codex saves `auth.json` only by rename, so it is not shared.
-- The home is shared and writable, so it also carries the package and dataset caches from one agent to the next.
+- **Logins, Docker backend.** API-key agents use a private home in the container, including during a resume. Removing the container discards it. Subscription containers share `DATA_DIR/home`, independent of the host CLI logins. `make login-claude` and `make login-codex` run the CLIs' interactive logins in the image on that directory. It holds the logins (`.claude/.credentials.json`, `.codex/auth.json`) and the sessions, so a resume finds its session and a refreshed token reaches every container. Claude Code coordinates token renewal between parallel sessions of one saved login. Codex renews under a lock file in `CODEX_HOME` and reads `auth.json` again first, so containers sharing the directory should coordinate as well (read from its source, unverified). Its documentation's warning against one `auth.json` for concurrent jobs is about separate copies of the file, which this is not.
+- The subscription home is shared and writable, so it also carries the package and dataset caches from one agent to the next.
 
 ### Claude Code adapter
 
@@ -789,9 +786,10 @@ The run's `Usage` = what the result lines reported + what was streamed since the
 
 ### Codex adapter
 
-`CodexHarness` runs `codex exec --model <model> --json --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -- <prompt>`, and `codex exec ... resume <thread id> -- <message>` for a resume. Threads live under `$CODEX_HOME/sessions` (default `$HOME/.codex`) next to the login's `auth.json`; `CODEX_API_KEY` in the sandbox env takes precedence. Written from the CLI's source and docs, unverified until `make check-codex` has run (see the module docstring).
+`CodexHarness` runs `codex exec --model <model> --json --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -- <prompt>`, and `codex exec ... resume <thread id> -- <message>` for a resume. Threads live under `$CODEX_HOME/sessions` (default `$HOME/.codex`) next to the login's `auth.json`. `CODEX_API_KEY` in the sandbox env takes precedence. `make check-codex` exercises the adapter with the real CLI.
 
-- `thread.started` carries the thread id, on a resume too.
+- `thread.started` carries the thread id, on a resume too. Startup failures such as a missing login arrive as plain `Error:` lines before any thread exists.
+- `collab_tool_call` and `sub_agent_activity` report sub-agent activity. The sub-agents' own turns and their token counts stay in their separate threads.
 - `turn.completed` is the only line with usage, so a run's usage (and cost limit) is known only when it ends; the deadline still interrupts it. Its `input_tokens` include cached input and cache writes.
 - `turn.failed` gives the `Result` error. An interrupted run writes neither line.
 - A resumed thread's first `turn.completed` also counts the thread's earlier usage. The harness remembers per thread what it has reported and subtracts it, so the usage of an interrupted run is logged with its resume.

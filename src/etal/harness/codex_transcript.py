@@ -1,10 +1,6 @@
 """Codex CLI's `--json` events as transcript entries.
 
-Written from the documented event format (see `codex.py`), not from recorded output. Shown:
-what the agent wrote and its reasoning summaries, each command as it starts and an excerpt of
-its output with the exit status when it ends, file changes, tool calls, errors, and the usage
-of a completed turn (the thread's running total on the first turn of a resume). Sub-agents
-run as threads of their own, which this stream does not show.
+Sub-agents run as threads of their own. The parent sees their lifecycle but no detailed logs.
 """
 
 import json
@@ -24,6 +20,10 @@ from etal.harness.transcript import (
 
 
 def transcribe(line: str) -> list[Entry]:
+    if line == "Reading additional input from stdin. Close stdin to start the turn.":
+        return []
+    if line.startswith("Error: "):
+        return [Entry(Kind.ERROR, shorten(line, SAID_LIMIT))]
     try:
         data = json.loads(line)
     except ValueError:
@@ -62,6 +62,9 @@ def _started(item: dict) -> list[Entry]:
             name = ".".join(str(item[key]) for key in ("server", "tool") if item.get(key))
             arguments = item.get("arguments")
             return [Entry(Kind.TOOL, compact_json(arguments) if arguments else "", name or "tool")]
+        case "collab_tool_call":
+            tool = str(item.get("tool") or "sub-agent")
+            return [Entry(Kind.TOOL, shorten(str(item.get("prompt") or ""), ARGUMENT_LIMIT), tool)]
     return []
 
 
@@ -93,7 +96,14 @@ def _completed(item: dict, line: str) -> list[Entry]:
             ]
         case "error":
             return [Entry(Kind.ERROR, shorten(text, SAID_LIMIT))]
-        case "mcp_tool_call" | "todo_list":
+        case "sub_agent_activity":
+            return [Entry(Kind.EVENT, str(item.get("kind") or ""), "Sub-agent")]
+        case "collab_tool_call" if item.get("status") == "failed":
+            return [Entry(Kind.ERROR, text or "Failed", str(item.get("tool") or "sub-agent"))]
+        case "tool_call" if item.get("tool") == "exec":
+            # The wrapper around one or more command_execution events.
+            return []
+        case "mcp_tool_call" | "todo_list" | "collab_tool_call":
             return []
     return raw(line)
 
