@@ -25,7 +25,8 @@ flowchart LR
 
 ```
 pyproject.toml   uv project, ruff and pytest config
-Makefile         run, test, lint, format; check-claude, check-codex (opt-in real CLI sessions);
+Makefile         run, test, test-min-python (the suite on Python 3.12), lint, format;
+                 check-claude, check-codex (opt-in real CLI sessions);
                  image, login-claude, login-codex, agent-shell (the Docker sandboxes)
 docker/Dockerfile  the image of the Docker sandboxes
 src/etal/

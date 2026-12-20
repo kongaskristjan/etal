@@ -1,4 +1,4 @@
-.PHONY: run test lint format schema check-claude check-codex image login-claude login-codex \
+.PHONY: run test test-min-python lint format schema check-claude check-codex image login-claude login-codex \
 	agent-shell
 
 DATA_DIR ?= data
@@ -18,6 +18,10 @@ run:
 
 test:
 	uv run pytest -q
+
+# The test suite on the oldest supported Python, in an environment of its own.
+test-min-python:
+	UV_PROJECT_ENVIRONMENT=.venv-py3.12 uv run --python 3.12 pytest -q
 
 lint:
 	uv run ruff check

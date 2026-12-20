@@ -1,5 +1,6 @@
 .venv/
 .venv-container/
+.venv-py3.12/
 data/
 __pycache__/
 *.py[cod]
