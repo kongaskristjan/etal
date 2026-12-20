@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Agents{% endblock %}
+{% block head %}{% include "agents/_head.html" %}{% endblock %}
+{% block content %}
+{% include "agents/_gpu.html" %}
+<form id="filters" class="filters" action="/agents" method="get"
+      hx-get="/agents" hx-target="#agent-list" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change">
+  <div class="segments" role="radiogroup" aria-label="Status">
+    <label><input type="radio" name="status" value=""{% if not filters.status %} checked{% endif %}><span>All</span></label>
+    {% for group in groups %}
+    <label><input type="radio" name="status" value="{{ group }}"{% if filters.status == group %} checked{% endif %}><span>{{ group | capitalize }}</span></label>
+    {% endfor %}
+  </div>
+  <select name="type" aria-label="Agent type">
+    <option value="">All types</option>
+    {% for type in types %}
+    <option value="{{ type }}"{% if filters.type == type %} selected{% endif %}>{{ type }}</option>
+    {% endfor %}
+  </select>
+  <noscript><button>Filter</button></noscript>
+</form>
+{% include "agents/_list.html" %}
+{% endblock %}

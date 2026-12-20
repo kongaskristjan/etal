@@ -46,6 +46,16 @@ The top bar of every page shows whether the swarm is running, how many agents ar
 - **Read.** The title opens the report: abstract, rendered text with figures, math and interactive figures, the reports it cites and is cited by, what its author read and who read it, and its code and asset files.
 - **Steer.** Set a report's boost between 0.25x and 4x, in the list or in the report, to make agents receive it less or more often.
 
+### Agents
+
+What the swarm is doing right now, and what each agent did.
+
+- **List.** Every agent, newest first, refreshed every few seconds: status, type (and whether it fell back to Compound), model, accepted direction, cost and time against its budget, the GPU memory it holds or waits for, its report or the reason it failed, and the assignment it came from. Filter by active, done or failed and by type; the URL holds the filter.
+- **GPU.** Above the list: per GPU the memory in use and who holds it, and the queue of agents waiting for memory.
+- **Follow.** The agent's id opens its page. The session log is shown as a transcript that keeps growing while the agent works: what it said, the tools it called, excerpts of their results, sub-agents, errors and usage. It follows the newest line until you scroll up; long logs open at their end and load earlier parts on demand. *raw log* gives the harness's own output.
+- **Understand.** Next to the log: the directions the agent proposed with the duplicate checker's verdict and note for each, the closest reports the checker named, and the reports the agent was given with the reason. Below it: the checker's own session log, the agent's prompt and the message it was resumed with. The header links the settings revision the agent was spawned under.
+- **Stop.** *Stop agent* ends an active agent's session and sandbox and marks it as failed with the reason "stopped by the human". It does not count towards the automatic pause after failed agents.
+
 ### Assignments
 
 Steer the swarm directly: queue a number of agents of one type (independent, compound or criticize) with a message for them, eg. "3 criticize agents: check whether the effect survives a different optimiser". Queued agents are spawned before random ones, as slots free up.

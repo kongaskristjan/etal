@@ -1,0 +1,72 @@
+{% import "reports/_macros.html" as m %}
+{% import "agents/_macros.html" as am %}
+{% set a = agent %}
+<header id="agent-facts" class="agent-header"{% if live %} hx-get="/agents/{{ a.id }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <p class="crumbs"><a href="/agents">Agents</a> /</p>
+  <div class="agent-title">
+    <h1>Agent <code>{{ a.id }}</code></h1>
+    {{ am.status_chip(a) }}
+    {{ m.type_tag(a.type) }} {{ am.type_change(a) }}
+    {% if row.running %}
+    <form class="stop" method="post" action="/agents/{{ a.id }}/stop" hx-post="/agents/{{ a.id }}/stop" hx-swap="none"
+          hx-confirm="Stop agent {{ a.id }}? Its session and sandbox are stopped and it is marked as failed. Work it has not submitted is lost.">
+      <button type="submit" class="danger" title="Stop the agent's session and sandbox, and mark it as failed">Stop agent</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="meta">
+    <span>{{ a.model }} <span class="dim">via {{ a.harness }}</span></span>
+    <span>spawned {{ a.created_at | when }} <span class="dim">({{ a.created_at | ago }})</span></span>
+    {% if a.finished_at %}<span>ended {{ a.finished_at | when }}</span>{% endif %}
+    {% if a.settings_revision_id is not none %}<span>under <a href="/settings/revisions/{{ a.settings_revision_id }}">settings revision {{ a.settings_revision_id }}</a></span>{% endif %}
+    {% if assignment %}<span>for <a href="/assignments#assignment-{{ assignment.id }}">assignment {{ assignment.id }}</a></span>{% endif %}
+  </p>
+  {% if a.status == "failed" %}
+  <p class="notice notice-bad"><b>Failed:</b> {{ a.failure_reason or "no reason was recorded." }}</p>
+  {% endif %}
+  {% if row.report %}
+  <p class="notice">Report: <a href="/reports/{{ row.report.id }}">{{ row.report.title }}</a></p>
+  {% endif %}
+  <dl class="facts">
+    <div class="fact fact-wide">
+      <dt>Accepted direction</dt>
+      <dd>
+        {% if a.accepted_direction %}{{ a.accepted_direction }}
+        {% elif proposal_state == "compound_fallback" %}<span class="dim">None: every proposed direction was a duplicate, so the agent compounds on the closest reports.</span>
+        {% elif proposal_state == "checking" and live %}<span class="dim">The duplicate checker is judging the proposal.</span>
+        {% elif live %}<span class="dim">Has not proposed yet.</span>
+        {% else %}<span class="dim">None.</span>{% endif %}
+      </dd>
+    </div>
+    {% if a.human_message %}
+    <div class="fact fact-wide">
+      <dt>Message from the human</dt>
+      <dd class="message">{{ a.human_message }}</dd>
+    </div>
+    {% endif %}
+    <div class="fact">
+      <dt>Cost <span class="dim">at list price</span></dt>
+      <dd>{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd, "Cost") }}</dd>
+    </div>
+    <div class="fact">
+      <dt>Time</dt>
+      <dd>{{ am.meter(row.time, row.time.used | span, a.time_budget_s | span, "Time") }}</dd>
+    </div>
+    <div class="fact">
+      <dt>GPU memory</dt>
+      <dd>
+        {% for device, mb in leases %}<span class="gpu-held"><b>{{ mb | memory }}</b> held on GPU {{ device }}</span>{% endfor %}
+        {% if row.gpu_waiting_mb %}<span class="gpu-waiting">waits for <b>{{ row.gpu_waiting_mb | memory }}</b></span>{% endif %}
+        {% if not leases and not row.gpu_waiting_mb %}<span class="dim">none now</span>{% endif %}
+        {% if row.gpu_time %}<span class="fact-more" title="GPU memory held over time">{{ row.gpu_time }} so far</span>{% endif %}
+      </dd>
+    </div>
+    <div class="fact">
+      <dt>Tokens</dt>
+      <dd>
+        <b>{{ row.usage.input_tokens | tokens }}</b> input · <b>{{ row.usage.output_tokens | tokens }}</b> output
+        <span class="fact-more">{{ row.usage.cache_read_tokens | tokens }} cache read · {{ row.usage.cache_write_tokens | tokens }} cache write</span>
+      </dd>
+    </div>
+  </dl>
+</header>

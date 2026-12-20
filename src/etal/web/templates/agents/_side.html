@@ -1,0 +1,45 @@
+{% import "reports/_macros.html" as m %}
+<aside id="agent-side" class="side agent-side"{% if partial %} hx-swap-oob="true"{% endif %}>
+  <section id="proposals">
+    <h2>Proposals <span class="n">{{ proposals | length }}</span></h2>
+    {% if proposals %}
+    <ol class="proposals">
+      {% for proposal in proposals %}
+      <li class="proposal{{ ' proposal-accepted' if proposal.verdict == 'accepted' }}">
+        <p class="direction">{{ proposal.direction }}</p>
+        <p class="verdict">
+          {% if proposal.verdict == "accepted" %}<span class="chip chip-good">accepted</span>
+          {% elif proposal.verdict == "duplicate" %}<span class="chip chip-bad">duplicate</span>
+          {% elif proposal_state == "checking" and live %}<span class="chip chip-info chip-live">being checked</span>
+          {% elif proposal_state == "checking" %}<span class="chip">not checked</span>
+          {% else %}<span class="chip" title="The checker stops at the first direction that is not a duplicate">not judged</span>{% endif %}
+          {% if proposal.checker_note %}<span class="note">{{ proposal.checker_note }}</span>{% endif %}
+        </p>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if proposal_state == "compound_fallback" %}
+    <p class="note">Every direction was a duplicate, so the agent continues as a Compound agent on the closest reports.</p>
+    {% endif %}
+    {% if closest %}
+    <h3>Closest reports named by the checker</h3>
+    <ul class="entries">
+      {% for report in closest %}<li>{{ m.report_link(report) }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% else %}
+    <p class="none">{{ "Has not proposed yet." if live else "Did not propose any direction." }}</p>
+    {% endif %}
+  </section>
+
+  <section id="given">
+    <h2 title="Reports the agent received">Reports given <span class="n">{{ deliveries | length }}</span></h2>
+    <ul class="entries">
+      {% for report, reason, hint in deliveries %}
+      <li>{{ m.report_link(report) }} <span class="chip" title="{{ hint }}">{{ reason }}</span></li>
+      {% else %}
+      <li class="none">Was given no reports.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</aside>

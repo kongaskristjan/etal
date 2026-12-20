@@ -45,9 +45,11 @@ src/etal/
     subprocess.py  SubprocessSandbox: local processes with a small environment
   harness/
     base.py        Harness interface, the events SessionStarted/Usage/Result, Parser
+    transcript.py  Entry and Kind: the human-readable transcript of a session log; its helpers
     session.py     Session (runs one harness command, logs and parses its output), SessionOutcome
     claude.py      ClaudeHarness: the Claude Code CLI (`claude -p`, stream-json) and its parser
     codex.py       CodexHarness: the Codex CLI (`codex exec --json`) and its parser
+    claude_transcript.py, codex_transcript.py   their output lines as transcript entries
     pricing.py     list prices per model, request_cost(), summed_cost(); a fallback price for
                    unknown models
     fake.py        FakeHarness: runs fake_agent.py; the model name is its behaviour
@@ -74,20 +76,26 @@ src/etal/
     settings_diff.py a revision's displayed values, changes between two revisions, line_diff()
     markdown.py      render_markdown, render_report: report markdown to sanitised HTML; rewrite_url
     report_files.py  resolve (safe paths inside a report folder), list_files, raw_response
+    agent_logs.py    read (whole lines of a log by byte range), the agent files a page may serve
     pages/
       reports.py     the Reports page: list, report view, file viewer, raw files, boost
+      agents.py      the Agents page: live list with the GPU summary, agent view, logs, stop
       assignments.py the Assignments page: queue form with report picker, live list, cancel
       settings.py    the Settings page: form, revisions, and the swarm start/pause routes
     templates/
       base.html      page frame, top navigation and the swarm control
       _swarm.html    the swarm control: state, live numbers, start/pause button
       reports/       templates of the Reports page (partials start with `_`)
+      agents/        templates of the Agents page; `_macros.html` has the agent link and the
+                     status chip that other pages use too
       assignments/   templates of the Assignments page
       settings/      templates of the Settings page; `_widgets.html` has a macro per field type
     static/
       app.css        shared look: colours (light and dark), frame with the swarm control,
-                     tables, controls, notices, side columns, tags, chips
+                     tables, controls, filters, notices, side columns, tags, chips
+      filters.js     keeps empty filters out of the URLs of filter forms
       reports.css, reports.js   the Reports page's own styles and behaviour
+      agents.css, agents.js     the Agents page's own styles and behaviour
       assignments.css, assignments.js   the Assignments page's own styles and behaviour
       settings.css, settings.js the Settings page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
@@ -355,6 +363,7 @@ classDiagram
         pause_reason
         settings()
         wake()
+        stop_agent(agent id)
         start()
         stop()
     }
@@ -366,7 +375,7 @@ classDiagram
     SessionChecker --> Sandbox
 ```
 
-It runs one spawner task and one task per active agent; these tasks are the concurrency slots. Duplicate checks run inside the propose request's check task and hold no slot. The kit is installed once into `DATA_DIR/kit`. `stop()` cancels all tasks: every sandbox is stopped and agents without a report are failed.
+It runs one spawner task and one task per active agent; these tasks are the concurrency slots. Duplicate checks run inside the propose request's check task and hold no slot. The kit is installed once into `DATA_DIR/kit`. `stop()` cancels all tasks: every sandbox is stopped and agents without a report are failed. `stop_agent()` cancels one agent's task the same way for the human; the agent fails as "stopped by the human". A duplicate check that is running for it runs to its end.
 
 ### Spawning
 
@@ -482,6 +491,7 @@ classDiagram
         start_command(prompt, model) argv
         resume_command(session_id, message, model) argv
         parser() Parser
+        transcribe(line) entries
     }
     class Session {
         start(sandbox, harness, command, log_path)$
@@ -524,6 +534,17 @@ sequenceDiagram
     end
     L->>X: stop()
 ```
+
+### Session transcript
+
+A session log is the harness CLI's raw output. `Harness.transcribe(line)` turns one line into `Entry` items (`harness/transcript.py`) for the human: a `Kind` (`said`, `thinking`, `tool`, `result`, `error`, `usage`, `event`, `raw`), a text, a label such as the tool's name, the sub-agent that did it, and the line's time if it has one. It depends on that line alone, so any part of a log can be translated without the lines before it. Texts are shortened (a tool result to its first and last lines); the raw log keeps everything.
+
+| Harness | Shown |
+|---|---|
+| Claude Code | text and thinking blocks, tool calls with their main argument, tool results, sub-agent lines (`parent_tool_use_id`, `task_*`), API errors, the usage of each `result` line; bookkeeping lines are dropped |
+| Codex | messages, reasoning, commands (when they start) with their output and exit status, file changes, errors, the usage of each completed turn |
+| fake | session, running usage, result |
+| any other, and every line that is not understood | the line as it is |
 
 ### Subprocess sandbox
 
@@ -674,3 +695,45 @@ flowchart LR
 | `POST /assignments/{id}/cancel` | Sets `remaining` to 0; spawned agents keep running. |
 
 The report picker holds every report in the page and filters it in the browser (search, chips for the selection, abstracts on demand), which is enough for a few hundred reports. It is disabled for Independent agents, so their form posts no reports. Each listed assignment shows its agents from `agents_by_assignment()`; the agents not spawned when `remaining` is 0 are counted as cancelled.
+
+### Agents page
+
+| Route | Does |
+|---|---|
+| `GET /agents` | The GPU summary and the list, newest first, the newest 100 unless `all` is set. `status` (`active`, `done`, `failed`) and `type` filter it. The list replaces itself every 3 s with its current filters, and brings the GPU summary along as an out-of-band swap. |
+| `GET /agents/{id}` | The agent: facts with budget meters, session log, checker log, prompts, proposals with verdicts, the reports it was given with the reason. |
+| `GET /agents/{id}/log/{session\|checker}` | A part of a log as transcript entries (see below). |
+| `GET /agents/{id}/raw/{file}` | One of the agent's log files as plain text: `session.log`, `checker.log`, `prompt.md`, `resume.md`, `checker-prompt.md`, `verdict.json`. |
+| `POST /agents/{id}/stop` | `Orchestrator.stop_agent`, then the page reloads. |
+
+The list and the view are built from the agent rows, the usage totals and `GpuPool.snapshot()`. An agent counts as live while its status is not terminal, while it still holds a slot, and for a few seconds after it ended, so that the last log lines are fetched. While it is live, the view's header polls `GET /agents/{id}`, which answers with the header and, out of band, the side column and the prompts; an opened prompt is kept across these swaps (`hx-preserve`).
+
+Everything an agent or the checker wrote (directions, notes, messages, log lines) is rendered as escaped text only.
+
+#### Following a log
+
+A log is never sent whole. `agent_logs.read` returns complete lines for a byte range, and each reply of the log route carries the htmx elements that fetch its neighbours:
+
+```mermaid
+sequenceDiagram
+    participant B as browser (htmx)
+    participant R as log route
+    participant F as session.log
+    B->>R: GET log
+    R->>F: the last 256 kB, from a line start
+    R-->>B: [Load earlier: before=start] entries [next: offset=end]
+    loop every 2 s while the agent is live
+        B->>R: GET log?offset=end
+        R->>F: complete lines from the offset
+        alt nothing new
+            R-->>B: 204, the element asks again
+        else
+            R-->>B: entries [next: offset=new end]
+        end
+    end
+    Note over B,R: once the agent has ended: the rest, an unterminated<br/>last line included, and no next element
+    B->>R: GET log?before=start (Load earlier)
+    R-->>B: [Load earlier: before=new start] entries
+```
+
+A line that is still being written is left for the next request. The route translates the lines with the agent's harness, the checker log with the harness of `checker_model` in the settings the agent was spawned under. In the browser, `agents.js` sizes the log to reach the bottom of the window, scrolls to the end after new entries unless the reader has scrolled up, and keeps the view in place when earlier entries are put above it.

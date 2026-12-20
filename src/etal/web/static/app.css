@@ -1,5 +1,5 @@
 /* Shared look of the human UI: colours, page frame with the swarm control, tables, form
-   controls, notices, side columns, tags and chips.
+   controls, filters, notices, side columns, tags and chips.
    Page-specific rules live in <page>.css, linked from the page's templates. */
 
 :root {
@@ -110,13 +110,13 @@ main { max-width: 100rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
 .swarm-state { display: inline-flex; align-items: center; gap: 0.45rem; height: 1.7rem; padding: 0 0.7rem 0 0.6rem; font-weight: 600; border-radius: 999px; }
 .swarm-state::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: currentColor; }
 .swarm-running .swarm-state { color: var(--good); background: var(--good-bg); }
-.swarm-running .swarm-state::before { animation: swarm-pulse 2s ease-in-out infinite; }
+.swarm-running .swarm-state::before { animation: pulse 2s ease-in-out infinite; }
 .swarm-paused .swarm-state { color: var(--warn); background: var(--warn-bg); }
 .swarm-paused .swarm-state::before { height: 0.65rem; border: solid currentColor; border-width: 0 0.19rem; border-radius: 0; background: none; }
 .swarm-capped .swarm-state { color: var(--bad); background: var(--bad-bg); }
 
-@keyframes swarm-pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .swarm-state::before { animation: none !important; } }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .swarm-state::before, .live::before, .chip-live::before { animation: none !important; } }
 
 .swarm-stat { color: var(--muted); font-variant-numeric: tabular-nums; }
 .swarm-reason { max-width: min(28rem, 100vw - 2.5rem); overflow: hidden; text-overflow: ellipsis; color: var(--bad); }
@@ -166,6 +166,25 @@ button.primary { padding: 0 1.1rem; font-weight: 600; color: var(--surface); bac
 button.primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* A row of filters above a list, the line that counts what is listed, and a segmented choice */
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+.count { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; }
+
+.segments { display: inline-flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; background: var(--surface); }
+.segments label { cursor: pointer; }
+.segments label + label { border-left: 1px solid var(--border); }
+.segments input { position: absolute; opacity: 0; pointer-events: none; }
+.segments span { display: block; min-width: 3rem; padding: 0.25rem 0.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+.segments label:hover span { background: var(--hover); }
+.segments input:checked + span { background: var(--accent); color: var(--surface); font-weight: 600; }
+.segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Marks content that refreshes itself */
+
+.live { margin-left: 0.4rem; color: var(--good); font-weight: 600; letter-spacing: 0.03em; text-transform: none; }
+.live::before { content: ""; display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.3rem; border-radius: 50%; background: currentColor; animation: pulse 2s ease-in-out infinite; }
 
 /* Notices: the outcome of an action, or a pointer to the next step */
 
@@ -234,4 +253,5 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .chip-bad, .chip-contradicts { color: var(--bad); background: var(--bad-bg); font-weight: 600; }
 .chip-warn { color: var(--warn); background: var(--warn-bg); font-weight: 600; }
 .chip-info, .chip-builds-upon { color: var(--info); background: var(--info-bg); }
+.chip-live::before { content: ""; display: inline-block; width: 0.45em; height: 0.45em; margin-right: 0.4em; vertical-align: 0.08em; border-radius: 50%; background: currentColor; animation: pulse 2s ease-in-out infinite; }
 .chip-good b, .chip-bad b, .chip-warn b, .chip-info b, .chip-reproduces b, .chip-contradicts b, .chip-builds-upon b { color: inherit; }

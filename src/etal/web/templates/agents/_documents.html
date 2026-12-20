@@ -1,0 +1,10 @@
+{# The texts the agent's sessions were started with. An opened one stays as it is across
+   refreshes (hx-preserve); the texts do not change once written. #}
+<section id="agent-documents" class="documents"{% if partial %} hx-swap-oob="true"{% endif %}>
+  {% for name, title, text in documents %}
+  <details class="panel" id="document-{{ name | replace('.', '-') }}" hx-preserve>
+    <summary><h2>{{ title }}</h2> <span class="dim">{{ text | length | file_size }}</span> <a href="/agents/{{ agent.id }}/raw/{{ name }}">raw</a></summary>
+    <pre class="document">{{ text }}</pre>
+  </details>
+  {% endfor %}
+</section>
