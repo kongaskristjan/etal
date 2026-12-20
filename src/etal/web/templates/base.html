@@ -20,9 +20,9 @@
       {% endfor %}
     </nav>
     {% block swarm %}{% include "_swarm.html" %}{% endblock %}
-    <p id="swarm-message" class="swarm-message" role="alert" hidden></p>
     <div id="request-error" class="request-error" role="alert" hidden><span></span> <button type="button" aria-label="Dismiss">×</button></div>
   </header>
+  <dialog id="start-confirmation" aria-labelledby="start-title"></dialog>
   <main>
     {% block content %}{% endblock %}
   </main>

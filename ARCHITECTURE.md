@@ -862,15 +862,17 @@ sequenceDiagram
         B->>S: GET /settings/swarm
         S-->>B: the control, swapped in
     end
-    B->>S: POST /settings/swarm running=1
-    alt goal is set
-        S-->>B: the control, now running (a new settings revision)
-    else no goal
-        S-->>B: 422: the control, plus a message linking to /settings#goal
+    B->>S: GET /settings/swarm/start
+    S-->>B: the saved settings and their revision in a confirmation dialog
+    B->>S: POST /settings/swarm running=1, revision=N
+    alt goal is set and revision matches
+        S-->>B: close the dialog, update the control (a new settings revision)
+    else settings changed or the goal is missing
+        S-->>B: confirmation with the current settings
     end
 ```
 
-The button's form carries `hx-preserve` and an id that names the state, so a poll keeps the very element while the state is unchanged and a click is never lost to a refresh. The refusal message is swapped out of band into an element outside the polled one. `save_checked` is the one rule both ways of changing settings go through: a running swarm needs a goal. Both wake the orchestrator, so a start or a save takes effect without waiting for the spawner's tick.
+The button's form carries `hx-preserve` and an id that names the state, so a poll keeps the very element while the state is unchanged and a click is never lost to a refresh. The start dialog is outside the polled control and fetches the saved settings when opened, including an API billing warning when applicable. Confirmation sends the reviewed revision id, so a change requires reviewing and confirming again. With no goal, the confirmation links to Settings. The same confirmation is a regular page without htmx. Pause takes effect immediately. `save_checked` is the one rule both ways of changing settings go through: a running swarm needs a goal. Both wake the orchestrator, so a start or a save takes effect without waiting for the spawner's tick.
 
 ### Settings page
 
@@ -881,6 +883,7 @@ The button's form carries `hx-preserve` and an id that names the state, so a pol
 | `GET /settings/revisions` | Every revision: when, how long in effect, what changed, agents spawned under it (linked to the Agents list filtered by revision). |
 | `GET /settings/revisions/{id}` | One revision: its changes against the one before (the defaults for the first), and all its values. |
 | `GET`, `POST /settings/swarm` | The swarm control, see above. |
+| `GET /settings/swarm/start` | Confirm the saved settings before starting. |
 
 The form is drawn from `settings_form.GROUPS`: groups of `Field`s, one per attribute of `Settings` except `running`. A field knows its widget (a macro in `settings/_widgets.html`), its label and unit (from `settings.LABELS`), its tooltip text (`hint`; a list field also has one per part), and three translations; the harness choices are the orchestrator's `harnesses`. A model control offers the `CURRENT_MODELS` of its harness and "other…" for any id; `settings.js` swaps the offered models when the harness changes:
 

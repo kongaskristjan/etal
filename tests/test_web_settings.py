@@ -329,7 +329,7 @@ def test_revisions_show_what_changed(client):
 def test_an_old_revision_is_loaded_into_the_form_and_saved_as_a_new_one(client):
     save(client, goal=GOAL, concurrency="3")
     save(client, concurrency="5")
-    client.post("/settings/swarm", data={"running": "1"})
+    client.post("/settings/swarm", data={"running": "1", "revision": "2"})
 
     page = client.get("/settings?revision=1").text
     assert 'name="concurrency" value="3"' in page
@@ -407,40 +407,88 @@ def test_header_shows_why_the_orchestrator_paused_the_swarm_or_spawns_nothing(cl
     assert f'<span class="swarm-reason" title="{idle}">{idle}</span>' in control
 
 
-def test_start_and_pause_flip_running_as_revisions(client):
+def test_start_confirmation_reviews_saved_settings(client):
+    save(client, goal=GOAL, concurrency="4", spend_cap_usd="75")
+    htmx = {"HX-Request": "true"}
+    page = client.get("/reports").text
+    assert 'hx-get="/settings/swarm/start" hx-target="#start-confirmation"' in page
+    confirmation = client.get("/settings/swarm/start", headers=htmx)
+    assert confirmation.headers["Cache-Control"] == "no-store"
+    assert GOAL in confirmation.text
+    assert '<p class="start-billing">Subscription</p>' in confirmation.text
+    assert "start-warning" not in confirmation.text
+    assert "fake / mocked" in confirmation.text and "fake / checker" in confirmation.text
+    assert "fake / overview" not in confirmation.text
+    assert "<dd>4</dd>" in confirmation.text and "<dd>$75.00</dd>" in confirmation.text
+    assert 'name="revision" value="1"' in confirmation.text
+    assert not current_settings(client.storage)[0].running
+
+    # A click alone, without a confirmation revision, still cannot start the swarm.
+    unconfirmed = client.post("/settings/swarm", data={"running": "1"}, headers=htmx)
+    assert "Start the swarm?" in unconfirmed.text
+    assert not current_settings(client.storage)[0].running
+    assert len(revisions(client)) == 1
+
+
+def test_start_requires_confirmation_again_after_settings_change(client):
     save(client, goal=GOAL)
     htmx = {"HX-Request": "true"}
-
-    started = client.post("/settings/swarm", data={"running": "1"}, headers=htmx)
-    assert started.status_code == 200
-    assert 'class="swarm swarm-running"' in started.text
-    assert (
-        '<p id="swarm-message" class="swarm-message" role="alert" hx-swap-oob="true" hidden>'
-        in (started.text)
+    client.get("/settings/swarm/start", headers=htmx)
+    save_settings(
+        client.storage,
+        Settings(
+            goal="<new> goal",
+            billing="api",
+            models=(ModelChoice("fake", "mocked"), ModelChoice("fake", "unused", weight=0)),
+        ),
     )
+    stale = client.post("/settings/swarm", data={"running": "1", "revision": "1"}, headers=htmx)
+    assert "Settings have changed" in stale.text
+    assert "&lt;new&gt; goal" in stale.text
+    assert '<p class="start-billing">API key</p>' in stale.text
+    assert 'class="start-warning"' in stale.text and "real money" in stale.text
+    assert "fake / unused" not in stale.text
+    assert "<dd>No limit</dd>" in stale.text
+    assert 'name="revision" value="2"' in stale.text
+    assert not current_settings(client.storage)[0].running
+    assert len(revisions(client)) == 2
+
+    started = client.post("/settings/swarm", data={"running": "1", "revision": "2"}, headers=htmx)
+    assert 'class="swarm swarm-running"' in started.text
+    assert 'hx-swap-oob="true"' in started.text
     assert current_settings(client.storage)[0].running and client.wakes
     assert '<span class="chip chip-good">Started</span>' in client.get("/settings/revisions").text
 
     paused = client.post("/settings/swarm", data={"running": "0"}, headers=htmx)
     assert 'class="swarm swarm-paused"' in paused.text
     settings, revision_id = current_settings(client.storage)
-    assert (settings.running, settings.goal, revision_id) == (False, GOAL, 3)
-
-    # Without htmx the browser is sent back to a page.
-    plain = client.post("/settings/swarm", data={"running": "1"})
-    assert (plain.status_code, plain.headers["location"]) == (303, "/settings")
+    assert (settings.running, settings.goal, revision_id) == (False, "<new> goal", 4)
     assert client.post("/settings/swarm", data={"running": "maybe"}).status_code == 422
 
 
+def test_start_confirmation_without_htmx(client):
+    save(client, goal=GOAL)
+    page = client.get("/settings/swarm/start").text
+    assert '<section class="start-panel"' in page
+    assert 'name="revision" value="1"' in page
+    unconfirmed = client.post("/settings/swarm", data={"running": "1"})
+    assert "Start the swarm?" in unconfirmed.text
+    assert not current_settings(client.storage)[0].running
+    plain = client.post("/settings/swarm", data={"running": "1", "revision": "1"})
+    assert (plain.status_code, plain.headers["location"]) == (303, "/settings")
+    assert current_settings(client.storage)[0].running
+
+
 def test_swarm_does_not_run_without_a_goal(client):
-    refused = client.post("/settings/swarm", data={"running": "1"}, headers={"HX-Request": "true"})
-    assert refused.status_code == 422
-    assert 'class="swarm swarm-paused"' in refused.text
-    assert 'hx-swap-oob="true">' in refused.text
-    assert '<a href="/settings#goal">Set the goal</a>' in refused.text
+    htmx = {"HX-Request": "true"}
+    for response in (
+        client.get("/settings/swarm/start", headers=htmx),
+        client.post("/settings/swarm", data={"running": "1"}, headers=htmx),
+        client.post("/settings/swarm", data={"running": "1"}),
+    ):
+        assert '<a href="/settings#goal"' in response.text and "Set the goal</a>" in response.text
+        assert 'name="running" value="1"' not in response.text
     assert revisions(client) == []
-    plain = client.post("/settings/swarm", data={"running": "1"})
-    assert plain.headers["location"] == "/settings#goal"
 
     save_settings(client.storage, dataclasses.replace(Settings(), goal=GOAL, running=True))
     cleared = save(client, goal="")
