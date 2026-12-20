@@ -351,28 +351,9 @@ def _row(
     )
 
 
-def span(seconds: float) -> str:
-    """A time span in its two largest units, short: `45s`, `2m 30s`, `1h 05m`, `2d 3h`."""
-    seconds = int(seconds)
-    for unit, size, smaller, part in (
-        ("d", 86400, "h", 3600),
-        ("h", 3600, "m", 60),
-        ("m", 60, "s", 1),
-    ):
-        if seconds >= size:
-            rest = seconds % size // part
-            pad = "" if unit == "d" else "02"
-            return (
-                f"{seconds // size}{unit} {rest:{pad}}{smaller}"
-                if rest
-                else f"{seconds // size}{unit}"
-            )
-    return f"{seconds}s"
-
-
 def memory(mb: float) -> str:
     """GPU memory: `512 MB`, `4 GB`, `7.5 GB`."""
     return f"{mb:,.0f} MB" if mb < 1024 else f"{mb / 1024:.1f}".removesuffix(".0") + " GB"
 
 
-templates.env.filters.update(span=span, memory=memory, tokens=transcript.tokens)
+templates.env.filters.update(memory=memory, tokens=transcript.tokens)

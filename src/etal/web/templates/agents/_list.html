@@ -43,7 +43,7 @@
           {% if a.assignment_id is not none %}<p class="origin"><a href="/assignments#assignment-{{ a.assignment_id }}">assignment {{ a.assignment_id }}</a></p>{% endif %}
         </td>
         <td class="col-cost">{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd, "Cost") }}</td>
-        <td class="col-time">{{ am.meter(row.time, row.time.used | span, a.time_budget_s | span, "Time") }}</td>
+        <td class="col-time">{{ am.meter(row.time, row.time.used | duration, a.time_budget_s | duration, "Time") }}</td>
         <td class="col-gpu">{{ am.gpu_now(row) }}</td>
         <td class="col-age num" title="Spawned {{ a.created_at | when }}">{{ a.created_at | age }}</td>
       </tr>

@@ -21,7 +21,7 @@
   <p class="gpu-queue">
     <span class="gpu-name">Queue</span>
     {% for lease in gpu.queue %}
-    <span class="gpu-holder gpu-waiting" title="Waiting since {{ lease.since | when }}">{{ am.agent_link(lease.agent_id) }} waits for {{ lease.mb | memory }} <span class="dim">· {{ lease.waited_s | span }}</span></span>
+    <span class="gpu-holder gpu-waiting" title="Waiting since {{ lease.since | when }}">{{ am.agent_link(lease.agent_id) }} waits for {{ lease.mb | memory }} <span class="dim">· {{ lease.waited_s | duration }}</span></span>
     {% else %}
     <span class="dim">nobody waits for GPU memory</span>
     {% endfor %}

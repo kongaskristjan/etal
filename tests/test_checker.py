@@ -19,6 +19,7 @@ from etal.orchestrator.checker import (
     VerdictError,
     parse_verdict,
 )
+from etal.orchestrator.sessions import SANDBOX_MARGIN_S
 from etal.sandbox.subprocess import SubprocessSandbox
 from etal.settings import ModelRef, Settings
 from etal.storage import AgentStatus, AgentType, Storage
@@ -90,12 +91,21 @@ def add_report(storage, tmp_path, text):
     return report_id
 
 
+TIME_LIMITS = []
+
+
+class RecordingSandbox(SubprocessSandbox):
+    async def start(self, workspace, env, time_limit):
+        TIME_LIMITS.append(time_limit)
+        await super().start(workspace, env, time_limit)
+
+
 def make_checker(storage, harness, **settings):
     settings = dataclasses.replace(Settings(), **settings)
     return SessionChecker(
         storage,
         {"fake": FakeHarness(), "script": harness},
-        lambda: SubprocessSandbox(interrupt_grace=0.05),
+        lambda: RecordingSandbox(interrupt_grace=0.05),
         lambda: settings,
     )
 
@@ -149,6 +159,7 @@ async def test_fake_checker_accepts_rejects_and_falls_back(storage, tmp_path):
 
     assert storage.agent_usage(agent.id).cost_usd == pytest.approx(3 * 0.006)
     assert (storage.logs_dir(agent.id) / CHECKER_LOG).read_text().count('"result"') == 3
+    assert TIME_LIMITS[-1] == Settings().checker_time_s + SANDBOX_MARGIN_S
 
 
 async def test_reproduction_by_a_criticize_agent_is_not_a_duplicate(storage, tmp_path):

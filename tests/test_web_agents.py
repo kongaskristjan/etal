@@ -111,6 +111,7 @@ def test_list_with_filters_and_gpu_summary(client):
     assert "Vary the &lt;b&gt;batch&lt;/b&gt; size" in page and "<b>batch" not in page
     assert "crashed &lt;script&gt;" in page
     assert "meter meter-near" in page and "<b>$4.50</b> / $5.00" in page
+    assert re.search(r"<b>\d+ s</b> / 2 h", page)  # the time meter, in the units of every page
     assert f'href="/assignments#assignment-{assignment.id}"' in page
     assert f'href="/reports/{report_id}">Warmup helps</a>' in page
 

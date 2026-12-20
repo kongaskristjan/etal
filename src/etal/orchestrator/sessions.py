@@ -15,6 +15,8 @@ from etal.sandbox.base import Sandbox
 from etal.storage import Storage, Usage
 
 ERROR_TEXT_LIMIT = 500
+SANDBOX_MARGIN_S = 120.0
+"""How much later than the deadlines of the runs in a sandbox its own safety time limit is."""
 
 
 @dataclass(frozen=True)

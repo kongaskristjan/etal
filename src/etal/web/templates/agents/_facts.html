@@ -51,7 +51,7 @@
     </div>
     <div class="fact">
       <dt>Time</dt>
-      <dd>{{ am.meter(row.time, row.time.used | span, a.time_budget_s | span, "Time") }}</dd>
+      <dd>{{ am.meter(row.time, row.time.used | duration, a.time_budget_s | duration, "Time") }}</dd>
     </div>
     <div class="fact">
       <dt>GPU memory</dt>

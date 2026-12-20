@@ -21,7 +21,7 @@ from etal.harness.base import Harness
 from etal.harness.credentials import credentials_env
 from etal.orchestrator.library import INDEX_FILE, write_library
 from etal.orchestrator.prompts import checker_prompt, checker_retry_message
-from etal.orchestrator.sessions import harness_failure, run_session
+from etal.orchestrator.sessions import SANDBOX_MARGIN_S, harness_failure, run_session
 from etal.sandbox.base import Sandbox
 from etal.settings import Settings
 from etal.storage import Agent, Report, Storage
@@ -36,7 +36,6 @@ CHECKER_PROMPT_FILE = "checker-prompt.md"
 PROPOSAL_FILE = "proposal.json"
 VERDICT_FILE = "verdict.json"
 MAX_CLOSEST = 5
-SANDBOX_MARGIN_S = 60.0
 
 
 @dataclass(frozen=True)

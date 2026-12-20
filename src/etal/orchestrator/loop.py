@@ -43,7 +43,7 @@ from etal.orchestrator.prompts import (
     wrap_up_message,
 )
 from etal.orchestrator.sampling import choose_model, choose_type, sample_reports
-from etal.orchestrator.sessions import RunEnd, harness_failure, run_session
+from etal.orchestrator.sessions import SANDBOX_MARGIN_S, RunEnd, harness_failure, run_session
 from etal.sandbox.base import Sandbox
 from etal.sandbox.subprocess import SubprocessSandbox
 from etal.settings import Settings, current_settings, save_settings
@@ -55,8 +55,6 @@ KIT_DIR = "kit"
 SESSION_LOG = "session.log"
 PROMPT_FILE = "prompt.md"
 RESUME_FILE = "resume.md"
-SANDBOX_MARGIN_S = 120.0
-"""How much later than the agent's own deadlines the sandbox's safety time limit is."""
 SHUTDOWN_REASON = "The orchestrator was shut down while the agent was running."
 STOPPED_REASON = "stopped by the human"
 
