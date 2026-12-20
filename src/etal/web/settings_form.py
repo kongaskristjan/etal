@@ -269,10 +269,10 @@ class Group:
 AGENT_TYPES = AgentTypes(
     "agent_types",
     "Each new agent is given one of these types, drawn in proportion to the weights among the "
-    "types whose minimum the number of reports has reached; a type of weight 0 is only spawned "
-    "for assignments. The instruction is the agent's objective, after the agent instructions. "
-    "Its prior reports are sampled (fewer if there are fewer), and it can fetch more along "
-    "their citations. The name starts the ids of the type's reports.",
+    "types whose minimum the number of reports has reached; a type of weight 0 is not spawned. "
+    "The instruction is the agent's objective, after the agent instructions. Its prior reports "
+    "are sampled (fewer if there are fewer), and it can fetch more along their citations. The "
+    "name starts the ids of the type's reports.",
     rows=3,
     mentions=("at least one agent type",),
 )
@@ -320,6 +320,16 @@ GROUPS = (
                 "on top of your own boost of a report. 1 treats new and old alike.",
             ),
             Field("new_report_count", "How many of the newest reports get the new report boost."),
+        ),
+    ),
+    Group(
+        "Assignments",
+        (
+            Switch(
+                "several_assignments",
+                "When the rolls of several assignments hit a new agent: on, it receives all of "
+                "them; off, one of them, chosen at random. Also switched on the Assignments page.",
+            ),
         ),
     ),
     Group(
@@ -429,8 +439,8 @@ GROUPS = (
             Text(
                 "agent_instructions",
                 "The start of every agent's prompt. The research goal, the instruction of the "
-                "agent's type, your message of an assignment and the budget, if there is one, "
-                "follow it.",
+                "agent's type, the instructions of the assignments it received and the budget, "
+                "if there is one, follow it.",
                 rows=16,
             ),
             Text(

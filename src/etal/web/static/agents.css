@@ -75,6 +75,7 @@ button.danger:hover { background: var(--bad-bg); }
 .fact dd { margin: 0; overflow-wrap: anywhere; }
 .fact dd b { font-weight: 600; }
 .fact .message { white-space: pre-line; }
+.fact .received { margin: 0.2rem 0 0; }
 .fact .meter-text { font-size: 1rem; }
 .fact .meter-bar { height: 0.4rem; }
 .fact .gpu-held, .fact .gpu-waiting { display: block; }

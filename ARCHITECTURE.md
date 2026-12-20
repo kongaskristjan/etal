@@ -47,7 +47,8 @@ src/etal/
     proposals.py           ProposalsStore: ranked directions and checker verdicts; Verdict
     deliveries.py          DeliveriesStore: reports given to agents; DeliveryReason
     usage.py               UsageStore: append-only usage log and its totals
-    assignments.py         AssignmentsStore: human-queued work, taken oldest first, cancellable
+    assignments.py         AssignmentsStore: instructions new agents receive with a probability,
+                           and which agents received them
     settings_revisions.py  SettingsRevisionsStore: opaque JSON revisions
   sandbox/
     base.py        Sandbox and Process interfaces
@@ -74,7 +75,8 @@ src/etal/
   orchestrator/
     loop.py      Orchestrator: spawns agents and runs each through its life, launches the
                  overview agent; session_log()
-    sampling.py  choose_type, choose_model, sample_reports: the random choices at spawn
+    sampling.py  choose_type, choose_model, roll_assignments, sample_reports: the random
+                 choices at spawn
     prompts.py   agent_prompt, overview_prompt, the resume messages, checker_prompt
     sessions.py  run_session: one harness run with usage logging, cost limit and deadline
     api.py       agent_api_router: the agent-facing HTTP API; deliver_report, clear_workspace,
@@ -106,7 +108,8 @@ src/etal/
       reports.py     the Reports page: list, report view, file viewer, raw files, boost,
                      adding a seed report, asking for an overview
       agents.py      the Agents page: live list with the GPU summary, agent view, logs, stop
-      assignments.py the Assignments page: queue form with report picker, live list, cancel
+      assignments.py the Assignments page: form with report picker, live list, change, stop,
+                     the switch for several assignments per agent
       settings.py    the Settings page: form, revisions, and the swarm start/pause routes
     templates/
       base.html      page frame, top navigation and the swarm control (`_swarm.html`)
@@ -160,7 +163,7 @@ Rows are returned as frozen dataclasses; timestamps are ISO 8601 UTC text; close
 
 | | Values | Meaning |
 |---|---|---|
-| `REGULAR_TYPES` | `independent`, `compound`, `criticize` | The researchers: spawned at random, assignable, with an objective and a probability in the settings. |
+| `REGULAR_TYPES` | `independent`, `compound`, `criticize` | The researchers: spawned at random, receive assignments, with an objective and a probability in the settings. |
 | `AgentType` | the regular types + `overview` | An agent row's type. `overview` is a special agent, launched by the human. The duplicate checker is a session on behalf of an agent, not an agent row. |
 | `ReportType` | the agent types + `seed` | A report has its author's type; a `seed` is written by the human and has no author. |
 
@@ -171,7 +174,8 @@ Research reports are all but the overviews (`list_research_reports`): only they 
 ```mermaid
 erDiagram
     settings_revisions ||--o{ agents : "spawned under"
-    assignments ||--o{ agents : "spawned for"
+    assignments ||--o{ received_assignments : "received as"
+    agents ||--o{ received_assignments : "receives"
     agents |o--o| reports : "writes"
     agents ||--o{ proposals : "proposes"
     agents ||--o{ deliveries : "receives"
@@ -188,8 +192,7 @@ erDiagram
         text harness
         text model
         int settings_revision_id FK
-        int assignment_id FK
-        text human_message
+        text human_message "the overview agent's"
         text accepted_direction
         text session_id "harness session, for resuming"
         text api_token UK
@@ -244,13 +247,17 @@ erDiagram
     }
     assignments {
         int id PK
-        text agent_type
-        int count
-        int remaining "still to be spawned"
-        int cancelled "will not be spawned"
-        text message
+        text instruction
+        real probability "0 to 1"
+        int max_agents "null: no maximum"
+        text agent_type "null: any type"
         text report_ids "JSON list"
         text created_at
+        text stopped_at
+    }
+    received_assignments {
+        text agent_id PK, FK
+        int assignment_id PK, FK
     }
     settings_revisions {
         int id PK
@@ -396,7 +403,7 @@ The directions are questions drawn from a pool by the agent id. An agent that wa
 
 ## Settings
 
-`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, the optional per-agent cost and time budgets and their wrap-up grace, the optional spend cap (all three empty, that is no limit, by default), the number of failed agents in a row that pauses the swarm, GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the `billing` (subscription or API key), the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1, allowlist entries as lower-case host names).
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, the optional per-agent cost and time budgets and their wrap-up grace, the optional spend cap (all three empty, that is no limit, by default), the number of failed agents in a row that pauses the swarm, whether an agent can receive several assignments (`several_assignments`), GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the `billing` (subscription or API key), the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1, allowlist entries as lower-case host names).
 
 Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
 
@@ -439,13 +446,28 @@ It runs one spawner task and one task per active agent; these tasks are the conc
 
 The spawner looks at the current settings on every tick (1 s), when an agent ends and on `wake()`. It spawns while `running`, while fewer than `concurrency` agents are active, and while the swarm's total logged cost is below `spend_cap_usd`. Per agent (`sampling.py`, all with one random generator):
 
-- **Type:** the oldest assignment with agents left decides it (and adds its message and selected reports); otherwise it is drawn from `type_probabilities`, leaving out Compound and Criticize until `min_reports_for_prior_types` research reports exist.
+- **Type:** drawn from `type_probabilities`, leaving out Compound and Criticize until `min_reports_for_prior_types` research reports exist.
 - **Model:** drawn by weight from the `models` whose harness is known.
-- **Reports:** from the research reports. First every seed with `give_to_all` (reason `seed`), for every type; then the assignment's selected reports (reason `assignment`); then for Compound and Criticize agents a fill up to `subset_size`, the selected ones counted (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`) among the other reports, where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A report with `w` = 0 is never sampled, and when fewer reports have `w` > 0 than the fill asks for, the agent gets fewer; seeds, assignments, the checker's closest reports and fetched citations still deliver it. A seed without `give_to_all` is sampled like any report.
+- **Assignments** (`roll_assignments`): see below.
+- **Reports:** from the research reports. First every seed with `give_to_all` (reason `seed`), for every type; then the selected reports of its assignments (reason `assignment`), also for every type; then for Compound and Criticize agents a fill up to `subset_size`, the selected ones counted (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`) among the other reports, where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A report with `w` = 0 is never sampled, and when fewer reports have `w` > 0 than the fill asks for, the agent gets fewer; seeds, assignments, the checker's closest reports and fetched citations still deliver it. A seed without `give_to_all` is sampled like any report.
 
 **Failures in a row.** When `pause_after_failures` agents in a row end `failed`, with no agent `done` in between, the orchestrator pauses the swarm itself: it saves a settings revision with `running` off, like the human's pause, and sets `pause_reason` ("Paused after 3 failed agents in a row. Last failure: ..."), which the spawner clears once it sees the swarm `running` again. This stops a swarm whose agents all fail at once (harness not installed or logged in, usage limit reached) from spawning forever. Agents stopped on purpose, by cancelling their task (shutdown), are not counted.
 
-The agent row records the settings revision, the budgets of that moment and the assignment. The prompt (`prompts.py`) is the `agent_instructions` setting followed by the goal, the type's objective, a sentence naming the seed reports it was given as its baseline, the assignment's message and, if the agent has one, the budget with what happens when it runs out; it is kept in `logs/prompt.md`.
+**Assignments.** An assignment is active until `max_agents` agents have received it or the human stopped it. Each active one whose `agent_type` is empty or the new agent's type is rolled with its probability (an `agent_type` no longer among the types never matches). With `several_assignments` off, one of the hits is chosen at random; on, the agent receives all of them. They are recorded in `received_assignments` before the agent starts. Overview agents and duplicate checks never receive assignments.
+
+```mermaid
+flowchart LR
+    active["active assignments<br/>(not stopped, under max_agents)"] --> match{"agent_type empty<br/>or the agent's type?"}
+    match -->|yes| roll{"random() &lt; probability"}
+    match -->|no| skip["not received"]
+    roll -->|no| skip
+    roll -->|yes| hits["hits"]
+    hits --> several{"several_assignments"}
+    several -->|on| all["all hits"]
+    several -->|off| one["one hit at random"]
+```
+
+The agent row records the settings revision and the budgets of that moment. The prompt (`prompts.py`) is the `agent_instructions` setting followed by the goal, the type's objective, a sentence naming the seed reports it was given as its baseline, the instructions of its assignments, each with the reports picked for it, and, if the agent has one, the budget with what happens when it runs out; it is kept in `logs/prompt.md`.
 
 ### Agent run
 
@@ -858,19 +880,21 @@ flowchart LR
 
 | Route | Does |
 |---|---|
-| `GET /assignments` | The queue form and the list. `report` (repeatable) preselects reports, eg. from the report view's "Assign agents to this report" link. |
-| `POST /assignments` | Validates type, count (1 to 50), message and the picked reports; queues the assignment and redirects, or shows the form again (422) with the entered values and each problem in the summary and at its field, as on the Settings page. |
-| `GET /assignments/list` | The list alone. While an assignment has agents waiting or running, the list carries `hx-trigger="every 3s"` and replaces itself, so polling stops by itself. |
-| `POST /assignments/{id}/cancel` | Moves `remaining` to `cancelled`; spawned agents keep running. |
+| `GET /assignments` | The form, the switch for several assignments per agent, and the list. `report` (repeatable) preselects reports, eg. from the report view's "Assign agents to this report" link. |
+| `POST /assignments` | Validates the instruction, the probability (a percentage, 0 to 100), the maximum (empty or 1 or more), the type (one of `type_names`) and the picked reports; creates the assignment and redirects, or shows the form again (422) with the entered values and each problem in the summary and at its field, as on the Settings page. |
+| `GET /assignments/list` | The list alone. While an assignment is active or one of its agents works, the list carries `hx-trigger="every 3s"` and replaces itself. `assignments.js` cancels a poll while a `details` element of the list is open (a change form, the earlier agents of an assignment), so it is not folded up. |
+| `POST /assignments/{id}` | Changes the probability and the maximum of an assignment that is not stopped; a maximum below the agents that received it is refused. Returns the list, with the problems in the open change form (422). |
+| `POST /assignments/{id}/stop` | No further agent receives it. |
+| `POST /assignments/several` | Saves `several_assignments` as a new settings revision. |
 
-The report picker holds every research report in the page and filters it in the browser (search, chips for the selection, abstracts on demand), which is enough for a few hundred reports. It is disabled for Independent agents, so their form posts no reports. Each listed assignment shows its agents from `agents_by_assignment()`.
+`type_names(settings)` is the one place that lists the types an assignment can be limited to. The report picker holds every research report in the page and filters it in the browser (search, chips for the selection, abstracts on demand), which is enough for a few hundred reports. Each listed assignment shows the newest five agents that received it from `agents_by_assignment()`, the others folded.
 
 ### Agents page
 
 | Route | Does |
 |---|---|
 | `GET /agents` | The GPU summary and the list, newest first, the newest 100 unless `all` is set. `status` (`active`, `done`, `failed`), `type` and `revision` (the settings revision spawned under) filter it. The list replaces itself every 3 s with its current filters, and brings the GPU summary along as an out-of-band swap. |
-| `GET /agents/{id}` | The agent: facts with budget meters, session log, checker log (not for an overview agent), prompts, proposals with verdicts, the reports it was given with the reason, and the hosts of `denied-hosts.log` with their counts if the file exists. |
+| `GET /agents/{id}` | The agent: facts with budget meters and the assignments it received, session log, checker log (not for an overview agent), prompts, proposals with verdicts, the reports it was given with the reason, and the hosts of `denied-hosts.log` with their counts if the file exists. |
 | `GET /agents/{id}/log/{session\|checker}` | A part of a log as transcript entries (see below). |
 | `GET /agents/{id}/raw/{file}` | One of the agent's log files as plain text: `session.log`, `checker.log`, `prompt.md`, `resume.md`, `checker-prompt.md`, `verdict.json`, `denied-hosts.log`. |
 | `POST /agents/{id}/stop` | `Orchestrator.stop_agent`, then the page reloads. |

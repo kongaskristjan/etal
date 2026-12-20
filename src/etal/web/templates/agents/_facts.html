@@ -19,7 +19,6 @@
     <span>spawned {{ a.created_at | when }} <span class="dim">({{ a.created_at | ago }})</span></span>
     {% if a.finished_at %}<span>ended {{ a.finished_at | when }}</span>{% endif %}
     {% if a.settings_revision_id is not none %}<span>under <a href="/settings/revisions/{{ a.settings_revision_id }}">settings revision {{ a.settings_revision_id }}</a></span>{% endif %}
-    {% if assignment %}<span>for <a href="/assignments#assignment-{{ assignment.id }}">assignment {{ assignment.id }}</a></span>{% endif %}
   </p>
   {% if a.status == "failed" %}
   <p class="notice notice-bad"><b>Failed:</b> {{ a.failure_reason or "no reason was recorded." }}</p>
@@ -39,6 +38,16 @@
         {% else %}<span class="dim">None.</span>{% endif %}
       </dd>
     </div>
+    {% if assignments %}
+    <div class="fact fact-wide">
+      <dt>{{ "Assignment" if assignments | length == 1 else "Assignments" }} received</dt>
+      <dd>
+        {% for assignment in assignments %}
+        <p class="message received"><a href="/assignments#assignment-{{ assignment.id }}">Assignment {{ assignment.id }}</a>: {{ assignment.instruction }}</p>
+        {% endfor %}
+      </dd>
+    </div>
+    {% endif %}
     {% if a.human_message %}
     <div class="fact fact-wide">
       <dt>Message from the human</dt>

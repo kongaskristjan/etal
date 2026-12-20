@@ -2,10 +2,10 @@
 resume messages and the checker's prompt. The human-editable parts are settings fields; this
 module adds the per-agent facts."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from etal.settings import Settings
-from etal.storage import Agent
+from etal.storage import Agent, Assignment
 
 NOT_SUBMITTED_MESSAGE = (
     "Your session ended, but you have not submitted a report, so your work is not finished and "
@@ -22,9 +22,16 @@ def duration(seconds: float) -> str:
     return f"{seconds / 3600:.1f} hours"
 
 
-def agent_prompt(settings: Settings, agent: Agent, seeds: Sequence[str] = ()) -> str:
+def agent_prompt(
+    settings: Settings,
+    agent: Agent,
+    seeds: Sequence[str] = (),
+    assignments: Sequence[Assignment] = (),
+    given: Collection[str] = (),
+) -> str:
     """The prompt that starts a researcher's session; `seeds` are the ids of the seed reports
-    it was given as a baseline."""
+    it was given as a baseline, `assignments` those it received and `given` the ids of all
+    reports it was given."""
     sections = [settings.agent_instructions, *_goal(settings)]
     kind = settings.agent_type(agent.type)
     sections.append(
@@ -38,7 +45,7 @@ def agent_prompt(settings: Settings, agent: Agent, seeds: Sequence[str] = ()) ->
             f"everything from scratch: the seed report{'s' if len(seeds) > 1 else ''} in "
             f"{folders}, with the implementation in `code/`."
         )
-    sections += _message(agent, "The human who steers the swarm asks this of you in particular:")
+    sections += _assignments(assignments, given)
     sections += _budget(agent)
     return "\n\n".join(sections) + "\n"
 
@@ -62,6 +69,30 @@ def _message(agent: Agent, introduction: str) -> list[str]:
     if not agent.human_message:
         return []
     return [f"## Message from the human\n\n{introduction}\n\n{agent.human_message}"]
+
+
+def _assignments(assignments: Sequence[Assignment], given: Collection[str]) -> list[str]:
+    """The instructions of the human's assignments, each with the reports picked for it."""
+    if not assignments:
+        return []
+    several = len(assignments) > 1
+    parts = [
+        f"## Messages from the human\n\nThe human who steers the swarm asks these "
+        f"{len(assignments)} things of you in particular. Follow all of them."
+        if several
+        else "## Message from the human\n\nThe human who steers the swarm asks this of you in "
+        "particular:"
+    ]
+    for number, assignment in enumerate(assignments, start=1):
+        text = f"### {number}.\n\n{assignment.instruction}" if several else assignment.instruction
+        picked = [f"`reports/{r}/`" for r in assignment.report_ids if r in given]
+        if picked:
+            text += (
+                f"\n\nThe human picked {'this report' if len(picked) == 1 else 'these reports'}"
+                f" for it: {', '.join(picked)}."
+            )
+        parts.append(text)
+    return ["\n\n".join(parts)]
 
 
 def _budget(agent: Agent) -> list[str]:

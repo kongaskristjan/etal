@@ -1,4 +1,5 @@
-"""The random choices made when an agent is spawned: its type, its model and its report subset.
+"""The random choices made when an agent is spawned: its type, its model, the assignments it
+receives and its report subset.
 
 All functions are pure given the random generator.
 """
@@ -7,7 +8,7 @@ import random
 from collections.abc import Sequence
 
 from etal.settings import AgentType, ModelChoice
-from etal.storage import DeliveryReason, Report
+from etal.storage import Assignment, DeliveryReason, Report
 
 
 def choose_type(
@@ -24,6 +25,19 @@ def choose_type(
 def choose_model(models: Sequence[ModelChoice], rng: random.Random) -> ModelChoice:
     """Draw a model by weight."""
     return rng.choices(models, [model.weight for model in models])[0]
+
+
+def roll_assignments(
+    assignments: Sequence[Assignment], agent_type: str, several: bool, rng: random.Random
+) -> list[Assignment]:
+    """The assignments a new agent of `agent_type` receives: each one whose type filter matches
+    hits with its probability. Unless `several`, one of the hits is chosen at random."""
+    hits = [
+        assignment
+        for assignment in assignments
+        if assignment.agent_type in (None, agent_type) and rng.random() < assignment.probability
+    ]
+    return hits if several or len(hits) < 2 else [rng.choice(hits)]
 
 
 def sample_reports(

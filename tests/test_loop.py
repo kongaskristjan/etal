@@ -259,27 +259,41 @@ async def test_pause_concurrency_and_spend_cap_limit_spawning(swarm):
     assert all(agent.status == AgentStatus.DONE for agent in storage.list_agents())
 
 
-async def test_assignment_comes_first_with_its_message_and_reports(swarm):
+async def test_assignments_are_received_with_their_instructions_and_reports(swarm):
     storage = swarm.storage
     authors = await run_agents(swarm, count=3)
     picked = authors[1].report_id
-    assignment = storage.create_assignment(
-        agent_type="criticize", count=1, message="Check the seeds.", report_ids=[picked]
+    first = storage.create_assignment(
+        instruction="Check the seeds.", probability=1.0, max_agents=1, report_ids=[picked]
+    )
+    second = storage.create_assignment(
+        instruction="Try a wider model.", probability=1.0, max_agents=1, agent_type="independent"
+    )
+    storage.create_assignment(instruction="Never.", probability=1.0, agent_type="compound")
+
+    receiver, other = await run_agents(
+        swarm,
+        count=2,
+        agent_types=types(compound={"min_reports": 99}, criticize={"min_reports": 99}),
+        several_assignments=True,
     )
 
-    [agent] = await run_agents(
-        swarm, agent_types=types(compound={"min_reports": 99}, criticize={"reports": 2})
-    )
-
-    assert (agent.spawned_type, agent.assignment_id) == ("criticize", assignment.id)
-    assert agent.human_message == "Check the seeds."
-    prompt = (storage.logs_dir(agent.id) / PROMPT_FILE).read_text()
-    assert "## Message from the human" in prompt and "Check the seeds." in prompt
-    selected, sampled = storage.deliveries_to_agent(agent.id)[:2]
+    assert receiver.spawned_type == "independent"
+    assert storage.assignments_of(receiver.id) == [
+        storage.get_assignment(first.id),
+        storage.get_assignment(second.id),
+    ]
+    prompt = (storage.logs_dir(receiver.id) / PROMPT_FILE).read_text()
+    assert "## Messages from the human" in prompt and "these 2 things" in prompt
+    assert "Check the seeds." in prompt and "Try a wider model." in prompt
+    assert f"The human picked this report for it: `reports/{picked}/`." in prompt
+    [selected] = storage.deliveries_to_agent(receiver.id)
     assert (selected.report_id, selected.reason) == (picked, DeliveryReason.ASSIGNMENT)
-    assert sampled.reason == DeliveryReason.INITIAL
-    assert storage.get_assignment(assignment.id).remaining == 0
-    assert agent.status == AgentStatus.DONE
+    assert receiver.status == AgentStatus.DONE
+
+    assert storage.assignments_of(other.id) == []
+    assert "from the human" not in (storage.logs_dir(other.id) / PROMPT_FILE).read_text()
+    assert [a.active for a in storage.list_assignments()] == [False, False, True]
 
 
 async def test_configured_types_decide_spawning_and_name_the_reports(swarm):
@@ -404,9 +418,9 @@ async def test_swarm_of_fake_agents_end_to_end(swarm):
     await until(lambda: len(storage.list_reports()) >= 3)
     # Agents that are given a report repeat its direction first, which the checker rejects.
     storage.create_assignment(
-        agent_type="compound",
-        count=2,
-        message="Follow this report up.",
+        instruction="Follow this report up.",
+        probability=1.0,
+        max_agents=2,
         report_ids=[storage.list_reports()[0].id],
     )
     await until(lambda: len(storage.list_reports()) >= 10)
@@ -442,10 +456,15 @@ async def test_swarm_of_fake_agents_end_to_end(swarm):
     assert all(storage.list_proposals(agent.id)[0].verdict for agent in agents)
     rejected = [p for p in proposals if p.verdict == Verdict.DUPLICATE]
     assert rejected and all(p.checker_note and p.closest_report_ids for p in rejected)
-    assigned = [agent for agent in agents if agent.assignment_id]
+    assigned = [agent for agent in agents if storage.assignments_of(agent.id)]
     assert len(assigned) == 2
     for agent in assigned:
-        assert storage.list_proposals(agent.id)[0].verdict == Verdict.DUPLICATE
+        prompt = (storage.logs_dir(agent.id) / PROMPT_FILE).read_text()
+        assert "## Message from the human" in prompt
+        assert "in particular:\n\nFollow this report up.\n\nThe human picked this report" in prompt
+        # A Criticize agent may propose to reproduce the report instead, which is no duplicate.
+        verdict = storage.list_proposals(agent.id)[0].verdict
+        assert verdict == Verdict.DUPLICATE or agent.spawned_type == "criticize", agent.spawned_type
         assert (storage.logs_dir(agent.id) / "verdict.json").is_file()
     # Only the logs of the agents and their checks are left; the reports hold the rest.
     assert {path.name for agent in agents for path in storage.agent_dir(agent.id).iterdir()} == {
@@ -460,7 +479,7 @@ async def test_ended_agents_leave_their_logs_and_what_they_wrote(swarm):
     assert [path.name for path in storage.agent_dir(author.id).iterdir()] == ["logs"]
 
     storage.create_assignment(
-        agent_type="compound", count=1, message="Go on.", report_ids=[author.report_id]
+        instruction="Go on.", probability=1.0, max_agents=1, report_ids=[author.report_id]
     )
     [crashed] = await run_agents(swarm, models=fake("crash"))
     assert crashed.status == AgentStatus.FAILED
