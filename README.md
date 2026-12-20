@@ -19,7 +19,7 @@ make lint   # ruff check and format check
 Environment variables:
 
 - `PORT` - server port (default `8000`); the server only listens on localhost.
-- `DATA_DIR` - where the swarm's database, reports and agent workspaces live (default `./data`). One data directory per swarm.
+- `DATA_DIR` - where the swarm's database, reports and agent workspaces live (default `./data`). One data directory per swarm. There are no migrations: a data directory made by a version with other tables or settings is refused at startup with a message naming it; start with a new `DATA_DIR`, or move the old one away.
 - `SANDBOX` - where agents run: `subprocess` (default; plain local processes without isolation, for development) or `docker` (see [Running real agents on a GPU node](#running-real-agents-on-a-gpu-node)).
 - `DOCKER_IMAGE` - the image of the Docker sandboxes (default `etal-agent`, built by `make image`).
 - `SHARE_HOST_LOGINS` - whether the Docker sandboxes use your own Claude Code login (default `1`; `0` for the login made by `make login-claude`, eg. to run the agents on another account).

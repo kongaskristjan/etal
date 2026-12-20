@@ -59,7 +59,7 @@ Not built. Each is small; none blocks a first real swarm.
   - A "Paused" revision does not say whether the human or the automatic pause made it.
 - **Agent page.** The collapsed "Resume message" box repeats what the transcript now shows inline; remove it.
 - **The agents' home in Docker** (`DATA_DIR/home`) holds the CLIs' session files of every agent and is never cleaned.
-- **No schema migrations.** A change to the tables in `storage/` needs a fresh `DATA_DIR`.
+- **No schema migrations.** A change to the tables in `storage/` or to the settings' fields needs a fresh `DATA_DIR`; the server refuses to start on an older one and says so. A change to how settings are validated is not detected: an older revision that no longer validates fails the pages that read it, with an error page.
 - **List prices** (`harness/pricing.py`) are a hand-kept table; an unknown model is priced at the most expensive one.
 
 ## 3. Decisions taken without the human, open to change
