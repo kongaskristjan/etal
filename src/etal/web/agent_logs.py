@@ -5,6 +5,7 @@ page opens it at its tail, follows it from the offset it has reached, and loads 
 on demand. Offsets are byte positions of line starts.
 """
 
+import json
 import os
 from collections import Counter
 from collections.abc import Iterator
@@ -32,6 +33,22 @@ FILES = {
     "denied-hosts.log": Path("logs", "denied-hosts.log"),
 }
 DENIED_HOSTS_MAX_BYTES = 256_000
+
+
+def model_settings(path: Path) -> dict[str, str] | None:
+    """The model options recorded at launch, if this run has a readable record."""
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > _BLOCK:
+            return None
+        data = json.loads(path.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or not data.get("harness") or not data.get("model"):
+        return None
+    keys = ("harness", "model", "effort", "subagent_model", "subagent_effort")
+    if not all(isinstance(data.get(key, ""), str) for key in keys):
+        return None
+    return {key: data.get(key, "") for key in keys}
 
 
 @dataclass(frozen=True)

@@ -342,6 +342,44 @@ def test_logs_are_translated_by_their_harness(client):
     assert '<code>evil.com</code> <span class="dim">2' in page
 
 
+def test_agent_model_settings_and_checker_harness_at_launch(client):
+    storage = client.storage
+    revision = save_settings(storage, current_settings(storage)[0])
+    agent = storage.create_agent(
+        type="independent",
+        harness="codex",
+        model="gpt-6-luna",
+        settings_revision_id=revision,
+        cost_budget_usd=None,
+        time_budget_s=None,
+    )
+    logs = storage.logs_dir(agent.id)
+    url = f"/agents/{agent.id}"
+    model = {"harness": agent.harness, "model": agent.model, "effort": "high", "weight": 1.0}
+    (logs / "model.json").write_text(json.dumps(model))
+    (logs / "checker.log").write_text((FIXTURES / "sub_agent.jsonl").read_text())
+    checker = {
+        "harness": "claude",
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "subagent_model": "claude-<custom>",
+        "subagent_effort": "low",
+    }
+    record = logs / "checker-model.json"
+    record.write_text(json.dumps(checker))
+    page = client.get(url, headers={"HX-Target": "agent-facts"}).text
+    assert "high effort<button" in page and 'id="tip-agent-subagents"' not in page
+    assert "claude-sonnet-5-5" in page and "medium effort" in page
+    assert 'id="tip-checker-subagents"' in page
+    assert "claude-&lt;custom&gt; · low effort" in page
+    assert '<span class="t-label">Write</span>' in client.get(f"{url}/log/checker").text
+
+    record.write_text("{")
+    (logs / "model.json").write_text(json.dumps(model | {"effort": []}))
+    page = client.get(url).text
+    assert "tip-agent-effort" not in page and "tip-checker-model" not in page
+
+
 def test_stop(client):
     storage, orchestrator = client.storage, client.orchestrator
 
