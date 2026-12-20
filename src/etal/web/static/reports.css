@@ -23,8 +23,6 @@ table.reports td.col-title { font-weight: 500; }
 table.reports .col-title a { color: var(--text); }
 .narrow-only { display: none; }
 table.reports .col-model { color: var(--muted); white-space: nowrap; }
-table.reports .col-cited_by { min-width: 15rem; }
-table.reports .col-cited_by > a, table.reports .col-cited_by > .zero { display: inline-block; min-width: 1.2rem; font-variant-numeric: tabular-nums; }
 table.reports .col-created { color: var(--muted); }
 
 .report-row { cursor: pointer; }
@@ -39,16 +37,44 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 .abstract > :first-child { margin-top: 0; }
 .abstract > :last-child { margin-bottom: 0; }
 
+/* Citation popovers: placed by reports.js next to their count, in the top layer */
+
+.cite-anchor { display: inline-block; min-width: 1.4rem; }
+.cite-pop {
+  inset: auto; width: max-content; max-width: min(30rem, calc(100vw - 16px)); max-height: min(24rem, calc(100vh - 16px));
+  margin: 0; padding: 0.5rem 0.75rem 0.6rem; overflow: auto; overscroll-behavior: contain;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); cursor: auto; font-weight: normal; text-align: left; white-space: normal;
+}
+.cite-pop-head { margin: 0 0 0.3rem; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.cite-pop-head b { color: var(--text); }
+.cite-pop ul { margin: 0; padding: 0; list-style: none; }
+.cite-pop li { padding: 0.15rem 0; line-height: 1.4; }
+.cite-pop li a { margin-right: 0.2rem; color: var(--text); font-weight: 500; }
+
 /* Boost control */
 
 .boost { margin: 0; }
-.boost.compact select { width: 5.2rem; height: 1.6rem; padding: 0 0.15rem; border-color: transparent; background: transparent; color: var(--muted); cursor: pointer; }
-.report-row:hover .boost.compact select, .boost.compact select:focus { border-color: var(--border); background: var(--surface); }
-.boost-up.compact select { color: var(--good); font-weight: 600; }
-.boost-down.compact select { color: var(--warn); font-weight: 600; }
+.boost-controls { display: inline-flex; align-items: center; gap: 0.2rem; }
+.boost-icon { display: inline-grid; place-items: center; width: 2rem; padding: 0; }
+.boost-icon svg { width: 1.05rem; height: 1.05rem; }
+.boost input[type="number"] { width: 6rem; font-variant-numeric: tabular-nums; }
+.boost input[aria-invalid="true"] { border-color: var(--bad); }
+.boost .problem { margin: 0.3rem 0 0; color: var(--bad); font-size: 0.88rem; }
 
+.boost-off .boost-icon { color: var(--bad); }
+.boost-down .boost-icon { color: color-mix(in srgb, var(--warn), #e8a800 50%); }
+.boost-neutral .boost-icon { color: var(--muted); }
+.boost-up .boost-icon { color: var(--good); }
+.boost-off .hint { color: var(--bad); }
 .boost-up .hint { color: var(--good); }
 .boost-down .hint { color: var(--warn); }
+
+.boost.compact .boost-icon { width: 1.6rem; height: 1.6rem; border-color: transparent; background: transparent; }
+.boost.compact input[type="number"] { width: 4.6rem; height: 1.6rem; padding: 0 0.3rem; border-color: transparent; background: transparent; }
+.report-row:hover .boost.compact :is(.boost-icon, input), .boost.compact :is(.boost-icon, input):focus { border-color: var(--border); background: var(--surface); }
+.boost.compact input[aria-invalid="true"] { border-color: var(--bad); }
+.boost.compact .problem { max-width: 7rem; font-size: 0.8rem; }
 
 /* Seed switch */
 
@@ -172,7 +198,6 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
   .report-side { position: static; max-height: none; overflow: visible; }
   .report { padding: 1rem 1.1rem 1.5rem; }
   table.reports .col-read, table.reports .col-read_by, table.reports .col-cost { display: none; }
-  table.reports .col-cited_by { min-width: 9rem; }
 }
 
 @media (max-width: 820px) {

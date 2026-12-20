@@ -1,6 +1,7 @@
 """The Reports page: the filterable list, the report view, its files and the human boost;
 adding a seed report from a folder, and asking for an overview of all reports."""
 
+import math
 import mimetypes
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from etal.storage import (
     TERMINAL_STATUSES,
     Agent,
     AgentType,
+    Citation,
     CitationType,
     ReportSummary,
     ReportType,
@@ -25,12 +27,11 @@ from etal.storage import (
 )
 from etal.web import report_files
 from etal.web.markdown import IFRAME_SANDBOX, render_markdown, render_report
-from etal.web.ui import NavEntry, form_values, get_storage, render
+from etal.web.ui import NavEntry, form_values, get_storage, multiplier, render
 
 NAV = NavEntry("Reports", "/reports", order=10)
 router = APIRouter(prefix="/reports")
 
-BOOST_STEPS = (0.25, 0.5, 1.0, 2.0, 4.0)
 MAX_TEXT_BYTES = 512_000
 
 # Cited-by counts in display order, named from the cited report's point of view.
@@ -50,6 +51,8 @@ class Row:
     report: ReportSummary
     cost_usd: float | None
     abstract_html: str
+    cites: list[tuple[ReportSummary, list[CitationType]]]
+    cited_by: list[tuple[ReportSummary, list[CitationType]]]
 
 
 @dataclass(frozen=True)
@@ -69,13 +72,7 @@ COLUMNS = (
         "model", "Model", lambda r: r.report.author_model or "", descending=False, numeric=False
     ),
     Column("cites", "Cites", lambda r: r.report.cites, hint="Reports this report cites"),
-    Column(
-        "cited_by",
-        "Cited by",
-        lambda r: r.report.cited_by,
-        numeric=False,
-        hint="Reports citing this report, by citation type",
-    ),
+    Column("cited_by", "Cited by", lambda r: r.report.cited_by, hint="Reports citing this report"),
     Column("read", "Read", lambda r: r.report.read, hint="Reports the author agent received"),
     Column(
         "read_by", "Read by", lambda r: r.report.read_by, hint="Agents that received this report"
@@ -109,12 +106,17 @@ async def report_list(
     partial = request.headers.get("hx-target") == "report-list"
     costs = storage.usage_by_agent()
     summaries = storage.list_report_summaries()
+    by_id = {summary.id: summary for summary in summaries}
+    cites = _group_citations(storage.list_citations(), by_target=False)
+    cited_by = _group_citations(storage.list_citations(counted=True), by_target=True)
     terms = q.lower().split()
     rows = [
         Row(
             report,
             costs[report.agent_id].cost_usd if report.agent_id in costs else None,
             render_markdown(report.id, report.abstract),
+            [(by_id[other], types) for other, types in cites.get(report.id, {}).items()],
+            [(by_id[other], types) for other, types in cited_by.get(report.id, {}).items()],
         )
         for report in reversed(summaries)
         if (not type or report.type == type)
@@ -145,8 +147,6 @@ async def report_list(
         "types": list(ReportType),
         "models": sorted({s.author_model for s in summaries if s.author_model}),
         **_actions_context(storage, summaries),
-        "cited_by_labels": CITED_BY_LABELS,
-        "boost_steps": BOOST_STEPS,
         "partial": partial,
     }
     response = render(request, "reports/_table.html" if partial else "reports/list.html", context)
@@ -248,7 +248,6 @@ async def report_view(request: Request, report_id: str, added: str = "") -> HTML
         "cited_by_labels": CITED_BY_LABELS,
         "files": files,
         "files_left_out": files_left_out,
-        "boost_steps": BOOST_STEPS,
         "added": bool(added),
     }
     return render(request, "reports/view.html", context)
@@ -266,26 +265,32 @@ async def set_give_to_all(request: Request, report_id: str) -> Any:
     report = storage.set_report_give_to_all(report_id, "on" in await form_values(request))
     if not request.headers.get("hx-request"):
         return RedirectResponse(f"{router.prefix}/{report_id}", status_code=303)
-    context = {"report": report, "boost_steps": BOOST_STEPS}
+    context = {"report": report}
     return render(request, "reports/_visibility.html", context)
 
 
 @router.post("/{report_id}/boost")
 async def set_boost(request: Request, report_id: str) -> HTMLResponse:
-    """Store the human's boost multiplier and return the updated control."""
+    """Store the human's boost multiplier, a number from 0 up, and return the updated control.
+
+    The icon sends the next step of its cycle as `step`, the number field its value as `boost`.
+    Anything else keeps the stored boost and returns the control with the problem (422).
+    """
     storage = get_storage(request)
     form = await form_values(request)
-    try:
-        boost = float(form.get("boost", ""))
-    except ValueError:
-        boost = None
-    if boost not in BOOST_STEPS:
-        raise HTTPException(422, f"boost must be one of {BOOST_STEPS}")
-    if storage.get_report(report_id) is None:
+    report = storage.get_report(report_id)
+    if report is None:
         raise HTTPException(404, "no such report")
-    report = storage.set_report_boost(report_id, boost)
-    context = {"report": report, "boost_steps": BOOST_STEPS, "compact": "compact" in form}
-    return render(request, "reports/_boost.html", context)
+    boost = _parse_boost(form.get("step") or form.get("boost", ""))
+    problem = ""
+    if boost is None:
+        problem = f"Enter 0 or more. Kept {multiplier(report.boost)}."
+    else:
+        report = storage.set_report_boost(report_id, boost)
+    context = {"report": report, "compact": "compact" in form, "problem": problem}
+    response = render(request, "reports/_boost.html", context)
+    response.status_code = 422 if problem else 200
+    return response
 
 
 @router.get("/{report_id}/raw/{path:path}")
@@ -394,6 +399,29 @@ def _relationships(
         "read": [(summaries[d.report_id], d.reason) for d in deliveries],
         "read_by": [(reader, summaries.get(reader.report_id or "")) for reader in readers],
     }
+
+
+def _group_citations(
+    citations: list[Citation], *, by_target: bool
+) -> dict[str, dict[str, list[CitationType]]]:
+    """Per citing report (or per cited one, `by_target`), the reports on the other end of its
+    citations, oldest citation first, each with its citation types."""
+    grouped: dict[str, dict[str, list[CitationType]]] = {}
+    for citation in citations:
+        key, other = citation.target_id, citation.source_id
+        if not by_target:
+            key, other = other, key
+        grouped.setdefault(key, {}).setdefault(other, []).append(citation.type)
+    return grouped
+
+
+def _parse_boost(text: str) -> float | None:
+    """A finite number of 0 or more, or None."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return (value or 0.0) if math.isfinite(value) and value >= 0 else None
 
 
 def _matches(report: ReportSummary, terms: list[str]) -> bool:

@@ -29,8 +29,8 @@
       <td class="col-title"><a href="/reports/{{ r.id }}">{{ r.title }}</a>{% if r.type in ("seed", "overview") %} <span class="narrow-only">{{ m.type_tag(r.type) }}</span>{% endif %}</td>
       <td class="col-type">{{ m.type_tag(r.type) }}</td>
       <td class="col-model">{{ r.author_model or "human" }}</td>
-      <td class="col-cites num">{{ m.count_link(r, r.cites, "cites") }}</td>
-      <td class="col-cited_by">{{ m.count_link(r, r.cited_by, "cited-by") }} {{ m.cited_by_chips(r, cited_by_labels) }}</td>
+      <td class="col-cites num">{{ m.citation_count(r, row.cites, "cites", "Cites") }}</td>
+      <td class="col-cited_by num">{{ m.citation_count(r, row.cited_by, "cited-by", "Cited by") }}</td>
       <td class="col-read num">{{ m.count_link(r, r.read, "read") }}</td>
       <td class="col-read_by num">{{ m.count_link(r, r.read_by, "read-by") }}</td>
       <td class="col-cost num">{% if row.cost_usd is none %}<span class="zero">–</span>{% else %}{{ row.cost_usd | usd }}{% endif %}</td>

@@ -34,11 +34,11 @@ The interface is single-user, has no login and works offline. The top bar of eve
 
 ### Reports
 
-- **List.** Every report with its type, author model, citation counts, cost, age and your boost. *Cited by* is split by citation type, so reproduced and contradicted reports stand out. *Read* counts the reports the author agent was given, *Read by* the agents that were given this report.
+- **List.** Every report with its type, author model, citation counts, cost, age and your boost. Hover, focus or tap a *Cites* or *Cited by* count to see the reports behind it with their citation types, so reproduced and contradicted reports stand out. *Read* counts the reports the author agent was given, *Read by* the agents that were given this report.
 - **Find.** Search titles and abstracts, filter by type and model, sort by any column. The URL holds the view, so it can be bookmarked.
 - **Skim.** Click a row to unfold its abstract, or tick *Abstracts* to unfold all of them.
 - **Read.** The title opens the report: abstract, rendered text with figures, math and interactive figures, the reports it cites and is cited by, what its author read and who read it, and its code and asset files.
-- **Steer.** Set a report's boost between 0.25x and 4x, in the list or in the report, to make agents receive it less or more often.
+- **Steer.** Set a report's boost, in the list or in the report, to make agents receive it less or more often: type any number from 0 up, or click the icon next to it to step through 0 (never), 0.25, 1 (normal) and 4. A boost of 0 keeps the report out of the sampling; agents you assign it to still receive it.
 - **Seed.** *Add seed report* takes the path of a folder on this machine with a report you wrote yourself, typically a fast baseline implementation: `report.md` (a `# Title`, then a `## Abstract` section) and optionally `assets/` and `code/`, the format agents write. Problems with the folder are listed so you can fix it and add it again. With *Give to every agent* on (the default, changeable in the report), every new agent starts with the seed, Independent agents included; with it off, the seed is sampled like any other report.
 - **Overview.** *Write overview* starts an agent that reads all reports and writes a digest for you: what is established and how well it is supported, where reports disagree, the promising directions and the dead ends, each linked to the reports it rests on. You can add a message, eg. what to focus on. It starts at once, also while the swarm is paused or full, and the page shows its progress. *Latest overview* in the list opens the newest one. Overviews are for you only: agents are never given them.
 

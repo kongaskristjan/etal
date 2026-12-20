@@ -13,6 +13,20 @@
 <span class="entry-meta">{{ type_tag(report.type) }} {{ report.author_model or "human" }} · {{ report.created_at | age }}</span>
 {%- endmacro %}
 
+{# A citation count that links to the report's list and shows the reports behind it in a
+   popover on hover, keyboard focus or a first tap (reports.js). #}
+{% macro citation_count(report, entries, anchor, heading) -%}
+{% if entries %}<span class="cite-count">
+<a class="cite-anchor" aria-label="{{ heading }}: {{ entries | length }}" aria-controls="pop-{{ anchor }}-{{ report.id }}" aria-expanded="false" href="/reports/{{ report.id }}#{{ anchor }}">{{ entries | length }}</a>
+<div class="cite-pop" id="pop-{{ anchor }}-{{ report.id }}" popover="manual">
+  <p class="cite-pop-head">{{ heading }} <b>{{ entries | length }}</b></p>
+  <ul>
+    {% for other, types in entries %}<li><a href="/reports/{{ other.id }}">{{ other.title }}</a> {% for type in types %}{{ citation_chip(type, type) }} {% endfor %}</li>{% endfor %}
+  </ul>
+</div>
+</span>{% else %}<span class="zero">0</span>{% endif %}
+{%- endmacro %}
+
 {% macro count_link(report, count, anchor) -%}
 {% if count %}<a href="/reports/{{ report.id }}#{{ anchor }}">{{ count }}</a>{% else %}<span class="zero">0</span>{% endif %}
 {%- endmacro %}

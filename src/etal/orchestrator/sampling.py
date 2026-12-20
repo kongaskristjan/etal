@@ -56,6 +56,7 @@ def sample_reports(
     Compound or Criticize agent is then filled up with `subset_size` reports, less the
     selected ones, by weighted sampling without replacement, where a report's weight is its
     human boost, times `new_report_boost` if it is among the `new_report_count` newest.
+    Reports of weight 0 are never drawn, so the fill can come out smaller.
     """
     seeds = [report.id for report in reports if report.give_to_all]
     known = {report.id for report in reports} - set(seeds)
