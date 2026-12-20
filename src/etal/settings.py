@@ -94,6 +94,10 @@ The report must contain:
 whether to read on.
 - Your claims, each with its evidence and the number of seeds behind it. Claim no more than \
 the evidence shows, and say what you did not check.
+- Open questions, in a section `## Open questions`: every question and follow-up that came up \
+and that you could not examine, whatever the reason (outside your direction, out of time, \
+noticed too late). Leave none out, and make each specific enough that another agent can pick \
+it up from the report alone.
 - Figures. Data visualisation is a first-class priority: show every main result as a plot \
 with labelled axes, saved in `assets/` (an image, or a standalone interactive HTML file) and \
 shown in report.md with an image link, `![caption that says what to see in it](assets/fig.png)`, \
