@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 
 from etal.storage import SpecialType, Storage
 
@@ -39,6 +40,20 @@ def render(request: Request, template: str, context: dict[str, Any]) -> HTMLResp
     response = templates.TemplateResponse(request, template, context)
     response.headers["Content-Security-Policy"] = PAGE_CSP
     return response
+
+
+def tip(label: str, text: str, key: str = "") -> Markup:
+    """A question mark icon after `label` whose tooltip says `text` (opened by popovers.js).
+
+    The id is `tip-<key>`, by default derived from label and text, so a refreshed page part
+    gets the same ids and an open tooltip opens again; the text has the id `tip-<key>-text`.
+    """
+    tip_id = "tip-" + (key or format(zlib.crc32(f"{label}\n{text}".encode()), "08x"))
+    return Markup(
+        '<button type="button" class="tip" id="{id}" aria-label="About {label}" '
+        'aria-describedby="{id}-text">?</button>'
+        '<span class="pop tip-text" id="{id}-text" role="tooltip" popover="manual">{text}</span>'
+    ).format(id=tip_id, label=label, text=text)
 
 
 def get_storage(request: Request) -> Storage:
@@ -148,3 +163,4 @@ templates.env.filters.update(
     age=age, when=when, usd=usd, gpu_time=gpu_time, file_size=file_size, multiplier=multiplier
 )
 templates.env.filters.update(ago=ago, duration=duration, type_class=type_class)
+templates.env.globals["tip"] = tip

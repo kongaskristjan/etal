@@ -6,7 +6,7 @@
   {% if report.type == "seed" %}
   <form class="give-to-all" method="post" action="/reports/{{ report.id }}/give-to-all"
         hx-post="/reports/{{ report.id }}/give-to-all" hx-trigger="change" hx-target="#visibility" hx-swap="outerHTML">
-    <label class="check"><input type="checkbox" name="on" value="1"{% if report.give_to_all %} checked{% endif %}> Give to every agent</label>
+    <span class="with-tip"><label class="check"><input type="checkbox" name="on" value="1"{% if report.give_to_all %} checked{% endif %}> Give to every agent</label>{{ tip("Give to every agent", "On: every new agent starts with this seed report, whatever its type. Off: agents are given it like any other report, by sampling and your boost.", "give-to-all") }}</span>
     <noscript><button>Save</button></noscript>
     <p class="hint">
       {% if report.give_to_all %}Every new agent starts with this report as its baseline, whatever its type.

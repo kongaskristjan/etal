@@ -4,6 +4,6 @@
   {% if latest_overview %}
   <a class="latest-overview" href="/reports/{{ latest_overview.id }}" title="{{ latest_overview.title }}">Latest overview <span class="dim">{{ latest_overview.created_at | ago }}</span></a>
   {% endif %}
-  <a class="button" href="/reports/overview" title="Have an agent read all reports and write a digest for you">{{ "Overview in progress…" if overview_in_progress else "Write overview" }}</a>
-  <a class="button" href="/reports/seed" title="Add a report you wrote yourself, eg. a fast baseline implementation">Add seed report</a>
+  <span class="with-tip"><a class="button" href="/reports/overview">{{ "Overview in progress…" if overview_in_progress else "Write overview" }}</a>{{ tip("Write overview", "Starts an agent that reads all reports and writes a digest for you: what is established, where reports disagree, promising directions and dead ends. Agents are never given overviews.") }}</span>
+  <span class="with-tip"><a class="button" href="/reports/seed">Add seed report</a>{{ tip("Add seed report", "Adds a report you wrote yourself from a folder on this machine, eg. a fast baseline implementation that agents build on.") }}</span>
 </p>

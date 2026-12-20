@@ -22,8 +22,8 @@
         {% endif %}
         <span title="{{ report.created_at | when }}">{{ report.created_at | when }} <span class="dim">({{ report.created_at | ago }})</span></span>
         {% if agent %}
-        <span title="{{ usage.input_tokens }} input, {{ usage.output_tokens }} output, {{ usage.cache_read_tokens }} cache read, {{ usage.cache_write_tokens }} cache write tokens">{{ usage.cost_usd | usd }}</span>
-        {% if report.type != "overview" %}<span title="GPU memory held over time">GPU {{ usage.gpu_mb_seconds | gpu_time }}</span>{% endif %}
+        <span class="with-tip"><span title="{{ usage.input_tokens }} input, {{ usage.output_tokens }} output, {{ usage.cache_read_tokens }} cache read, {{ usage.cache_write_tokens }} cache write tokens">{{ usage.cost_usd | usd }}</span>{{ tip("Cost", "What the author agent cost, at the list price of its tokens: what they would cost at API prices, also when a subscription pays for them. Hover the amount for the tokens.") }}</span>
+        {% if report.type != "overview" %}<span class="with-tip">GPU {{ usage.gpu_mb_seconds | gpu_time }}{{ tip("GPU", "The GPU memory the author agent held, multiplied by how long it held it.") }}</span>{% endif %}
         {% endif %}
       </p>
       <p class="network">
@@ -43,12 +43,12 @@
 
   <aside class="side report-side">
     <section>
-      <h2>Visibility</h2>
+      <h2>Visibility{{ tip("Visibility", "Whether and how often agents are given this report as prior research when they are spawned. Agents can also fetch it along a citation.") }}</h2>
       {% include "reports/_visibility.html" %}
     </section>
 
     <section id="cited-by">
-      <h2>Cited by <span class="n">{{ report.cited_by }}</span></h2>
+      <h2>Cited by <span class="n">{{ report.cited_by }}</span>{{ tip("Cited by", "Reports that cite this one, grouped by how: reproduced and contradicted tell whether its results held up.") }}</h2>
       {% for type, label, reports in cited_by %}
       <h3>{{ m.citation_chip(type, label, reports | length) }}</h3>
       <ul class="entries">
@@ -60,7 +60,7 @@
     </section>
 
     <section id="cites">
-      <h2>Cites <span class="n">{{ report.cites }}</span></h2>
+      <h2>Cites <span class="n">{{ report.cites }}</span>{{ tip("Cites", "Reports this one cites, each with the citation types its author gave.") }}</h2>
       <ul class="entries">
         {% for other, types in cites %}
         <li>{{ m.report_link(other) }} {% for type in types %}{{ m.citation_chip(type, type) }} {% endfor %}</li>
@@ -71,10 +71,10 @@
     </section>
 
     <section id="read">
-      <h2 title="Reports the author agent received">Read <span class="n">{{ report.read }}</span></h2>
+      <h2>Read <span class="n">{{ report.read }}</span>{{ tip("Read", "The reports the author agent was given, and why: initial, sampled when it was spawned; assignment, picked by you; citation, fetched along a citation; fallback, the closest reports after its directions were duplicates; seed, given to every agent.") }}</h2>
       <ul class="entries">
         {% for other, reason in read %}
-        <li>{{ m.report_link(other) }} <span class="chip" title="Why the agent was given it">{{ reason | replace("_", " ") }}</span></li>
+        <li>{{ m.report_link(other) }} <span class="chip">{{ reason | replace("_", " ") }}</span></li>
         {% else %}
         <li class="none">The author was given no reports.</li>
         {% endfor %}
@@ -82,7 +82,7 @@
     </section>
 
     <section id="read-by">
-      <h2 title="Agents that received this report">Read by <span class="n">{{ report.read_by }}</span></h2>
+      <h2>Read by <span class="n">{{ report.read_by }}</span>{{ tip("Read by", "The agents that were given this report, each with the report it wrote, if any.") }}</h2>
       <ul class="entries">
         {% for reader, result in read_by %}
         <li>
@@ -96,7 +96,7 @@
     </section>
 
     <section id="files">
-      <h2>Files</h2>
+      <h2>Files{{ tip("Files", "The report's folder as its author submitted it: report.md, figures in assets/ and code in code/. A file opens here; open it raw to download it.") }}</h2>
       {% for folder, entries in files.items() %}
       <details{% if entries | length <= 12 %} open{% endif %}>
         <summary>{{ (folder ~ "/") if folder else "report folder" }} <span class="n">{{ entries | length }}</span></summary>

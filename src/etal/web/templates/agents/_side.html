@@ -1,7 +1,7 @@
 {% import "reports/_macros.html" as m %}
 <aside id="agent-side" class="side agent-side"{% if partial %} hx-swap-oob="true"{% endif %}>
   <section id="proposals">
-    <h2>Proposals <span class="n">{{ proposals | length }}</span></h2>
+    <h2>Proposals <span class="n">{{ proposals | length }}</span>{{ tip("Proposals", "The directions the agent proposed, in its order, with the duplicate checker's verdict: accepted, or a duplicate of prior research with the checker's note. The checker stops at the first direction that is not a duplicate, so the rest are not judged.", "proposals") }}</h2>
     {% if proposals %}
     <ol class="proposals">
       {% for proposal in proposals %}
@@ -12,7 +12,7 @@
           {% elif proposal.verdict == "duplicate" %}<span class="chip chip-bad">duplicate</span>
           {% elif proposal_state == "checking" and live %}<span class="chip chip-info chip-live">being checked</span>
           {% elif proposal_state == "checking" %}<span class="chip">not checked</span>
-          {% else %}<span class="chip" title="The checker stops at the first direction that is not a duplicate">not judged</span>{% endif %}
+          {% else %}<span class="chip">not judged</span>{% endif %}
           {% if proposal.checker_note %}<span class="note">{{ proposal.checker_note }}</span>{% endif %}
         </p>
       </li>
@@ -22,7 +22,7 @@
     <p class="note">Every direction was a duplicate, so the agent continues as a {{ agent.type }} agent on the closest reports.</p>
     {% endif %}
     {% if closest %}
-    <h3>Closest reports named by the checker</h3>
+    <h3>Closest reports named by the checker{{ tip("Closest reports", "The prior reports the duplicate checker found closest to the proposed directions. When all directions are duplicates, the agent continues on these.", "closest") }}</h3>
     <ul class="entries">
       {% for report in closest %}<li>{{ m.report_link(report) }}</li>{% endfor %}
     </ul>
@@ -33,10 +33,12 @@
   </section>
 
   <section id="given">
-    <h2 title="Reports the agent received">Reports given <span class="n">{{ deliveries | length }}</span></h2>
+    {% set given = namespace(help="The reports the agent was given, with why.") %}
+    {% for _, reason, hint in deliveries | unique(attribute=1) %}{% set given.help = given.help ~ " " ~ reason | capitalize ~ ": " ~ hint[0] | lower ~ hint[1:] ~ "." %}{% endfor %}
+    <h2>Reports given <span class="n">{{ deliveries | length }}</span>{{ tip("Reports given", given.help, "given") }}</h2>
     <ul class="entries">
       {% for report, reason, hint in deliveries %}
-      <li>{{ m.report_link(report) }} <span class="chip" title="{{ hint }}">{{ reason }}</span></li>
+      <li>{{ m.report_link(report) }} <span class="chip">{{ reason }}</span></li>
       {% else %}
       <li class="none">Was given no reports.</li>
       {% endfor %}
@@ -45,7 +47,7 @@
 
   {% if denied_hosts is not none %}
   <section id="denied-hosts">
-    <h2 title="Hosts outside the network allowlist that the agent's sandbox tried to reach">Denied network hosts <span class="n">{{ denied_hosts | length }}</span></h2>
+    <h2>Denied network hosts <span class="n">{{ denied_hosts | length }}</span>{{ tip("Denied network hosts", "Hosts outside the network allowlist that the agent's sandbox tried to reach, with how often. The proxy refused them.", "denied") }}</h2>
     <ul class="entries">
       {% for host, count in denied_hosts %}
       <li><code>{{ host }}</code> <span class="dim">{{ count }}×</span></li>

@@ -21,7 +21,6 @@
 .field:target > .label { color: var(--accent); }
 .control > :first-child { margin-top: 0; }
 
-.hint { max-width: 44rem; margin: 0.35rem 0 0; color: var(--muted); font-size: 0.9rem; }
 .field-warning { max-width: 44rem; margin: 0.35rem 0 0; padding: 0.35rem 0.6rem; color: var(--warn); background: var(--warn-bg); border-radius: 6px; }
 
 .settings textarea { display: block; width: 100%; min-height: 4.4rem; padding: 0.45rem 0.65rem; line-height: 1.5; resize: vertical; field-sizing: content; }
@@ -45,7 +44,8 @@
 .field.invalid .type-card:not(.invalid) :is(input, textarea) { border-color: var(--border); }
 .type-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .type-fields { display: grid; grid-template-columns: minmax(10rem, 1.6fr) minmax(10rem, 1.4fr) minmax(7rem, 0.8fr) minmax(10rem, 1fr); gap: 0.5rem 1rem; margin: 0.3rem 0 0.55rem; }
-.type-card label { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; font-size: 0.86rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.type-fields > div, .type-instruction { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.part-label { font-size: 0.86rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .type-card :is(input, textarea) { font-size: 1rem; font-weight: normal; color: var(--text); }
 .type-name input { width: 100%; }
 .type-weight .share-bar { margin-top: 0.15rem; }

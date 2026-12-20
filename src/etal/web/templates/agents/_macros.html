@@ -22,14 +22,20 @@
 {%- endmacro %}
 
 {% macro type_change(agent) -%}
-{% if agent.type != agent.spawned_type %}<span class="was" title="Spawned as {{ agent.spawned_type }}. Every direction it proposed was a duplicate, so it continues as a {{ agent.type }} agent on the closest reports.">was {{ agent.spawned_type }}</span>{% endif %}
+{% if agent.type != agent.spawned_type %}<span class="was">was {{ agent.spawned_type }}</span>{% endif %}
 {%- endmacro %}
+
+{# The texts of the tooltips that the list and the agent's page share. #}
+{% set status_help = "Where the agent is: queued, starting, proposing directions to the duplicate checker, researching, wrapping up once a budget is used, then done with a report or failed without one." %}
+{% set type_help = "The agent's type, drawn by the weights of the settings; it sets the agent's objective. If it shows “was” another type, every direction it proposed was a duplicate, so it continues as the fallback type on the closest reports." %}
+{% set cost_help = "What the agent has cost, at the list price of its tokens: what they would cost at API prices, also when a subscription pays for them. The bar fills up to its cost budget, if it has one." %}
+{% set time_help = "How long the agent's session has run, against its time budget if it has one. Once a budget is used, the agent has to wrap up and write its report." %}
 
 {# What the agent holds of the GPU or waits for right now, else what it has used. #}
 {% macro gpu_now(row) -%}
 {% if row.gpu_held_mb %}<span class="gpu-held"><b>{{ row.gpu_held_mb | memory }}</b> held</span>{% endif %}
 {% if row.gpu_waiting_mb %}<span class="gpu-waiting">waits for <b>{{ row.gpu_waiting_mb | memory }}</b></span>{% endif %}
 {% if not row.gpu_held_mb and not row.gpu_waiting_mb %}
-{% if row.gpu_time %}<span class="dim" title="GPU memory held over time">{{ row.gpu_time }}</span>{% else %}<span class="zero">–</span>{% endif %}
+{% if row.gpu_time %}<span class="dim">{{ row.gpu_time }}</span>{% else %}<span class="zero">–</span>{% endif %}
 {% endif %}
 {%- endmacro %}

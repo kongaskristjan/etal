@@ -1,9 +1,14 @@
 {# The texts the agent's sessions were started with. An opened one stays as it is across
    refreshes (hx-preserve); the texts do not change once written. #}
+{% set help = {
+  "prompt.md": "The prompt the agent's session started with: the agent instructions, the research goal, its type's objective, the assignments it received and its budget.",
+  "resume.md": "The message the agent's session was resumed with when it stopped without a report, or its budget was used: it asks for the report.",
+  "checker-prompt.md": "The prompt of the duplicate checker's session: its instructions and the directions the agent proposed.",
+} %}
 <section id="agent-documents" class="documents"{% if partial %} hx-swap-oob="true"{% endif %}>
   {% for name, title, text in documents %}
   <details class="panel" id="document-{{ name | replace('.', '-') }}" hx-preserve>
-    <summary><h2>{{ title }}</h2> <span class="dim">{{ text | length | file_size }}</span> <a href="/agents/{{ agent.id }}/raw/{{ name }}">raw</a></summary>
+    <summary><h2>{{ title }}{{ tip(title, help[name], "document-" ~ name | replace(".", "-")) }}</h2> <span class="dim">{{ text | length | file_size }}</span> <a href="/agents/{{ agent.id }}/raw/{{ name }}">raw</a></summary>
     <pre class="document">{{ text }}</pre>
   </details>
   {% endfor %}

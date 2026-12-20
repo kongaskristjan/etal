@@ -2,7 +2,7 @@
 <section id="gpu" class="gpu" aria-label="GPU memory"{% if partial %} hx-swap-oob="true"{% endif %}>
   {% for device in gpu.devices %}
   <div class="gpu-device">
-    <span class="gpu-name">GPU {{ device.index }}</span>
+    <span class="gpu-name with-tip">GPU {{ device.index }}{{ tip("GPU " ~ device.index, "Memory in use on this GPU: each segment of the bar is an agent's lease and opens the agent. Agents ask for memory as they need it, up to the GPU memory per agent of the settings.", "gpu-" ~ device.index) }}</span>
     <span class="gpu-bar" role="meter" aria-label="GPU {{ device.index }} memory in use" aria-valuemin="0" aria-valuemax="{{ device.total_mb }}" aria-valuenow="{{ device.used_mb }}">
       {%- for holder in device.holders -%}
       <a href="/agents/{{ holder.agent_id }}" style="width: {{ holder.percent }}%" title="Agent {{ holder.agent_id }} holds {{ holder.mb | memory }}"></a>
@@ -19,7 +19,7 @@
   </div>
   {% endfor %}
   <p class="gpu-queue">
-    <span class="gpu-name">Queue</span>
+    <span class="gpu-name with-tip">Queue{{ tip("Queue", "Agents waiting for GPU memory that is held by others, in order. An agent gets its memory when enough is freed.", "gpu-queue") }}</span>
     {% for lease in gpu.queue %}
     <span class="gpu-holder gpu-waiting" title="Waiting since {{ lease.since | when }}">{{ am.agent_link(lease.agent_id) }} waits for {{ lease.mb | memory }} <span class="dim">· {{ lease.waited_s | duration }}</span></span>
     {% else %}

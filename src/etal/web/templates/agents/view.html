@@ -21,7 +21,7 @@
     {% if checker_log %}
     <details class="panel log-panel">
       <summary>
-        <h2>Duplicate checker's session log</h2>
+        <h2>Duplicate checker's session log{{ tip("Duplicate checker's session log", "The session of the duplicate checker, which judged the agent's proposed directions against the prior reports.", "checker-log") }}</h2>
         <span class="live" title="New lines are added as the checker works">live</span>
         <a href="/agents/{{ agent.id }}/raw/checker.log">raw log</a>
       </summary>

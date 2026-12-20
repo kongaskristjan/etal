@@ -5,12 +5,12 @@
   <p class="crumbs"><a href="/agents">Agents</a> /</p>
   <div class="agent-title">
     <h1>Agent <code>{{ a.id }}</code></h1>
-    {{ am.status_chip(a) }}
-    {{ m.type_tag(a.type) }} {{ am.type_change(a) }}
+    <span class="with-tip">{{ am.status_chip(a) }}{{ tip("Status", am.status_help, "agent-status") }}</span>
+    <span class="with-tip">{{ m.type_tag(a.type) }} {{ am.type_change(a) }}{{ tip("Type", am.type_help, "agent-type") }}</span>
     {% if row.running %}
     <form class="stop" method="post" action="/agents/{{ a.id }}/stop" hx-post="/agents/{{ a.id }}/stop" hx-swap="none"
           hx-confirm="Stop agent {{ a.id }}? Its session and sandbox are stopped and it is marked as failed. Work it has not submitted is lost.">
-      <button type="submit" class="danger" title="Stop the agent's session and sandbox, and mark it as failed">Stop agent</button>
+      <button type="submit" class="danger">Stop agent</button>{{ tip("Stop agent", "Ends the agent's session and sandbox and marks it as failed. Work it has not submitted is lost; it does not count towards the pause after failed agents.", "stop") }}
     </form>
     {% endif %}
   </div>
@@ -28,7 +28,7 @@
   {% endif %}
   <dl class="facts">
     <div class="fact fact-wide">
-      <dt>Accepted direction</dt>
+      <dt>Accepted direction{{ tip("Accepted direction", "The research direction the duplicate checker accepted from the agent's proposals. The agent works on it, and its report is about it.", "accepted") }}</dt>
       <dd>
         {% if a.accepted_direction %}{{ a.accepted_direction }}
         {% elif a.type == "overview" %}<span class="dim">None: an overview agent proposes no direction.</span>
@@ -40,7 +40,7 @@
     </div>
     {% if assignments %}
     <div class="fact fact-wide">
-      <dt>{{ "Assignment" if assignments | length == 1 else "Assignments" }} received</dt>
+      <dt>{{ "Assignment" if assignments | length == 1 else "Assignments" }} received{{ tip("Assignments received", "Instructions you gave a share of the new agents on the Assignments page. The agent's prompt includes them.", "received") }}</dt>
       <dd>
         {% for assignment in assignments %}
         <p class="message received"><a href="/assignments#assignment-{{ assignment.id }}">Assignment {{ assignment.id }}</a>: {{ assignment.instruction }}</p>
@@ -50,29 +50,29 @@
     {% endif %}
     {% if a.human_message %}
     <div class="fact fact-wide">
-      <dt>Message from the human</dt>
+      <dt>Message from the human{{ tip("Message from the human", "The message you wrote when you asked for this overview; its prompt includes it.", "message") }}</dt>
       <dd class="message">{{ a.human_message }}</dd>
     </div>
     {% endif %}
     <div class="fact">
-      <dt>Cost <span class="dim">at list price</span></dt>
+      <dt>Cost <span class="dim">at list price</span>{{ tip("Cost", am.cost_help, "cost") }}</dt>
       <dd>{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd if a.cost_budget_usd is not none, "Cost") }}</dd>
     </div>
     <div class="fact">
-      <dt>Time</dt>
+      <dt>Time{{ tip("Time", am.time_help, "time") }}</dt>
       <dd>{{ am.meter(row.time, row.time.used | duration, a.time_budget_s | duration if a.time_budget_s is not none, "Time") }}</dd>
     </div>
     <div class="fact">
-      <dt>GPU memory</dt>
+      <dt>GPU memory{{ tip("GPU memory", "The GPU memory the agent holds now or waits for, and what it held multiplied by how long. Agents ask for memory as they need it, up to the GPU memory per agent of the settings.", "gpu") }}</dt>
       <dd>
         {% for device, mb in leases %}<span class="gpu-held"><b>{{ mb | memory }}</b> held on GPU {{ device }}</span>{% endfor %}
         {% if row.gpu_waiting_mb %}<span class="gpu-waiting">waits for <b>{{ row.gpu_waiting_mb | memory }}</b></span>{% endif %}
         {% if not leases and not row.gpu_waiting_mb %}<span class="dim">none now</span>{% endif %}
-        {% if row.gpu_time %}<span class="fact-more" title="GPU memory held over time">{{ row.gpu_time }} so far</span>{% endif %}
+        {% if row.gpu_time %}<span class="fact-more">{{ row.gpu_time }} so far</span>{% endif %}
       </dd>
     </div>
     <div class="fact">
-      <dt>Tokens</dt>
+      <dt>Tokens{{ tip("Tokens", "The tokens of the agent's model usage: input and output, and the input read from and written to the provider's cache, which have their own prices.", "tokens") }}</dt>
       <dd>
         <b>{{ row.usage.input_tokens | tokens }}</b> input · <b>{{ row.usage.output_tokens | tokens }}</b> output
         <span class="fact-more">{{ row.usage.cache_read_tokens | tokens }} cache read · {{ row.usage.cache_write_tokens | tokens }} cache write</span>

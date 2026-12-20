@@ -12,11 +12,11 @@
 <table class="data revisions">
   <thead>
     <tr>
-      <th>Revision</th>
-      <th>Saved</th>
-      <th title="How long it was in effect">In effect</th>
-      <th>Changed against the one before</th>
-      <th class="num" title="Agents spawned under this revision">Agents</th>
+      <th>Revision{{ tip("Revision", "Every save of the settings, and every start and pause of the swarm, is kept as a numbered revision. It opens with its changes and all its values.") }}</th>
+      <th>Saved{{ tip("Saved", "When the revision was made. It was in effect from then on, until the next one.") }}</th>
+      <th>In effect{{ tip("In effect", "How long the revision was in effect; now for the current one.") }}</th>
+      <th>Changed against the one before{{ tip("Changed", "The values this revision changed, against the revision before it (the defaults for the first one).") }}</th>
+      <th class="num">Agents{{ tip("Agents", "The agents spawned under this revision; they kept its settings for their whole run.") }}</th>
     </tr>
   </thead>
   <tbody>

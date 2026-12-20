@@ -1,9 +1,9 @@
 """The Settings form as data: its fields in groups, their form encoding and their display.
 
 A `Field` describes one attribute of `Settings`: `widget` names the macro in
-`templates/settings/_widgets.html` that draws it, `to_form` and `from_form` translate
-between its value and flat form fields, `leaves` are its human-readable values in a
-revision. A new setting is one more entry in `GROUPS`.
+`templates/settings/_widgets.html` that draws it, `hint` is the text of its tooltip,
+`to_form` and `from_form` translate between its value and flat form fields, `leaves` are its
+human-readable values in a revision. A new setting is one more entry in `GROUPS`.
 """
 
 import re
@@ -22,11 +22,13 @@ Form = Mapping[str, str]
 
 @dataclass(frozen=True)
 class Leaf:
-    """One displayed value of a revision; `long` ones are compared line by line."""
+    """One displayed value of a revision; `long` ones are compared line by line. `hint` is the
+    tooltip text of the first value of a setting."""
 
     label: str
     text: str
     long: bool = False
+    hint: str = ""
 
 
 @dataclass(frozen=True)
@@ -161,9 +163,11 @@ class TypeChoice(Field):
 
 
 class Rows(Field):
-    """A list of records: one numbered set of form fields `<name>.<n>.<part>` per record."""
+    """A list of records: one numbered set of form fields `<name>.<n>.<part>` per record.
+    `hints` are the tooltip texts of its parts, and of the columns it shows besides them."""
 
     parts: ClassVar[tuple[str, ...]] = ()
+    hints: ClassVar[dict[str, str]] = {}
 
     def numbered_rows(self, form: Form) -> list[tuple[int, dict[str, str]]]:
         """The rows present in a form, in order, each with its number."""
@@ -184,6 +188,17 @@ class AgentTypes(Rows):
 
     widget = "agent_types"
     parts = ("name", "instruction", "weight", "reports", "min_reports")
+    hints: ClassVar[dict[str, str]] = {
+        "name": "Lower-case letters, digits and hyphens. It starts the ids of the type's "
+        "reports. Agents and reports of a renamed type keep the old name.",
+        "weight": "How often this type is drawn, relative to the other types; the share next "
+        "to it is the result. A type of weight 0 is not spawned.",
+        "reports": "How many prior reports an agent of this type is given, sampled from all "
+        "reports (fewer if there are fewer). It can fetch more along their citations.",
+        "min_reports": "How many reports must exist before agents of this type are spawned.",
+        "instruction": "The objective of agents of this type. Their prompt gives it after the "
+        "agent instructions and the research goal.",
+    }
 
     def to_form(self, value: tuple[AgentType, ...]) -> dict[str, str]:
         form = {}
@@ -242,6 +257,14 @@ class Models(Rows):
 
     widget = "models"
     parts = ("harness", "model", "weight")
+    hints: ClassVar[dict[str, str]] = {
+        "harness": "The coding-agent program that runs the agent: claude (Claude Code), codex "
+        "(Codex CLI), or fake, a scripted agent for trying the swarm without a model.",
+        "model": "The model the harness runs; for fake, the behaviour its scripted agent plays. "
+        "Pick one of the current models, or other… to type any model id.",
+        "weight": "How often this model is drawn, relative to the other rows.",
+        "share": "The share of new agents that get this model, from the weights.",
+    }
 
     def to_form(self, value: tuple[ModelChoice, ...]) -> dict[str, str]:
         form = {}
@@ -269,10 +292,7 @@ class Group:
 AGENT_TYPES = AgentTypes(
     "agent_types",
     "Each new agent is given one of these types, drawn in proportion to the weights among the "
-    "types whose minimum of reports exist; a type of weight 0 is not spawned. "
-    "The instruction is the agent's objective, after the agent instructions. Its prior reports "
-    "are sampled (fewer if there are fewer), and it can fetch more along their citations. The "
-    "name starts the ids of the type's reports.",
+    "types that have enough reports to be spawned. Add, change or remove types freely.",
     rows=3,
     mentions=("at least one agent type",),
 )
@@ -286,7 +306,11 @@ GROUPS = (
                 "What the swarm researches. Every agent is given this text; "
                 "the swarm cannot run without it.",
             ),
-            Field("concurrency", "How many agents run at the same time."),
+            Field(
+                "concurrency",
+                "How many research agents run at the same time. Overviews you ask for do not "
+                "count.",
+            ),
             Field(
                 "spend_cap_usd",
                 "No agents are spawned once the list-price spend of all agents reaches this. "
@@ -387,7 +411,7 @@ GROUPS = (
             BillingChoice(
                 "billing",
                 "Subscription: agents use your Claude or ChatGPT plan, through your login or "
-                "CLAUDE_CODE_OAUTH_TOKEN, and count against its usage limits. API: agents use "
+                "CLAUDE_CODE_OAUTH_TOKEN, and count against its usage limits. API key: agents use "
                 "ANTHROPIC_API_KEY or CODEX_API_KEY from the server's environment, and every "
                 "token is billed at API prices.",
                 choices=(("subscription", "Subscription"), ("api", "API key")),
@@ -426,10 +450,9 @@ GROUPS = (
             ),
             Switch(
                 "delete_workspaces",
-                "An agent's report, code and assets are kept with the reports. When it is done, "
-                "its workspace with the copies of the reports it was given, datasets and "
-                "checkpoints is deleted; a failed agent keeps its own files, without the copies "
-                "of reports. Logs are always kept.",
+                "When an agent is done, its workspace is deleted: datasets, checkpoints and the "
+                "copies of the reports it was given. Its report, code and assets stay with the "
+                "reports, logs are always kept, and a failed agent keeps its own files.",
             ),
         ),
     ),

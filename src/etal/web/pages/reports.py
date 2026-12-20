@@ -66,24 +66,69 @@ class Column:
 
 COLUMNS = (
     Column("title", "Title", lambda r: r.report.title.lower(), descending=False, numeric=False),
-    Column("type", "Type", lambda r: r.report.type, descending=False, numeric=False),
     Column(
-        "model", "Model", lambda r: r.report.author_model or "", descending=False, numeric=False
+        "type",
+        "Type",
+        lambda r: r.report.type,
+        descending=False,
+        numeric=False,
+        hint="The agent type of the report's author, as set in the settings. A seed is a report "
+        "you added, an overview a digest written for you.",
     ),
-    Column("cites", "Cites", lambda r: r.report.cites, hint="Reports this report cites"),
-    Column("cited_by", "Cited by", lambda r: r.report.cited_by, hint="Reports citing this report"),
-    Column("read", "Read", lambda r: r.report.read, hint="Reports the author agent received"),
     Column(
-        "read_by", "Read by", lambda r: r.report.read_by, hint="Agents that received this report"
+        "model",
+        "Model",
+        lambda r: r.report.author_model or "",
+        descending=False,
+        numeric=False,
+        hint="The model of the agent that wrote the report; human for a seed report.",
     ),
-    Column("cost", "Cost", lambda r: r.cost_usd or 0.0, hint="Author agent's list-price cost"),
-    Column("created", "Age", lambda r: r.report.created_at),
+    Column(
+        "cites",
+        "Cites",
+        lambda r: r.report.cites,
+        hint="Reports this report cites. Hover or tap a count to see them with the citation types.",
+    ),
+    Column(
+        "cited_by",
+        "Cited by",
+        lambda r: r.report.cited_by,
+        hint="Reports that cite this report. Hover or tap a count to see them, with which ones "
+        "reproduce or contradict it.",
+    ),
+    Column(
+        "read",
+        "Read",
+        lambda r: r.report.read,
+        hint="How many reports the author agent was given before it wrote this one.",
+    ),
+    Column(
+        "read_by",
+        "Read by",
+        lambda r: r.report.read_by,
+        hint="How many agents were given this report, whether or not they have written their own.",
+    ),
+    Column(
+        "cost",
+        "Cost",
+        lambda r: r.cost_usd or 0.0,
+        hint="What the author agent cost, at the list price of its tokens: what they would cost "
+        "at API prices, also when a subscription pays for them.",
+    ),
+    Column(
+        "created",
+        "Age",
+        lambda r: r.report.created_at,
+        hint="How long ago the report was submitted. Hover a cell for the date.",
+    ),
     Column(
         "boost",
         "Boost",
         lambda r: r.report.boost,
         numeric=False,
-        hint="Your multiplier on how often agents are given this report",
+        hint="Your multiplier on how often agents are given this report: 0 never, 1 normal, any "
+        "number from 0 up; the icon steps through 0, 0.25, 1 and 4. A seed given to every agent "
+        "shows every agent; an overview is never given to agents.",
     ),
 )
 _COLUMNS_BY_KEY = {column.key: column for column in COLUMNS}

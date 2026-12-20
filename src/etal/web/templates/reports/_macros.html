@@ -14,11 +14,11 @@
 {%- endmacro %}
 
 {# A citation count that links to the report's list and shows the reports behind it in a
-   popover on hover, keyboard focus or a first tap (reports.js). #}
+   popover on hover, keyboard focus or a first tap (popovers.js). #}
 {% macro citation_count(report, entries, anchor, heading) -%}
 {% if entries %}<span class="cite-count">
 <a class="cite-anchor" aria-label="{{ heading }}: {{ entries | length }}" aria-controls="pop-{{ anchor }}-{{ report.id }}" aria-expanded="false" href="/reports/{{ report.id }}#{{ anchor }}">{{ entries | length }}</a>
-<div class="cite-pop" id="pop-{{ anchor }}-{{ report.id }}" popover="manual">
+<div class="pop cite-pop" id="pop-{{ anchor }}-{{ report.id }}" popover="manual">
   <p class="cite-pop-head">{{ heading }} <b>{{ entries | length }}</b></p>
   <ul>
     {% for other, types in entries %}<li><a href="/reports/{{ other.id }}">{{ other.title }}</a> {% for type in types %}{{ citation_chip(type, type) }} {% endfor %}</li>{% endfor %}

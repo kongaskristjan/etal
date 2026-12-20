@@ -11,7 +11,7 @@
     <button type="button" class="boost-icon" hx-post="{{ url }}" hx-vals='{"step": "{{ next }}"}'
             hx-target="closest form" hx-swap="outerHTML"
             aria-label="Boost {{ b | multiplier }}, set {{ next | multiplier }}"
-            title="Cycle the boost through 0x, 0.25x, 1x and 4x (next: {{ next | multiplier }})">
+            title="Set {{ next | multiplier }}">
       <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         {%- if state == "off" %}<path d="M4 4l8 8M12 4l-8 8"/>
         {%- elif state == "down" %}<path d="M8 2.5v11M3.5 9l4.5 4.5 4.5-4.5"/>
@@ -21,8 +21,8 @@
     </button>
     <input type="number" name="boost" id="boost-{{ report.id }}" min="0" step="any" inputmode="decimal"
            value="{{ '%.15g' | format(b) }}"{% if problem %} aria-invalid="true"{% endif %}
-           aria-label="Visibility boost"
-           title="Your multiplier on how often agents are given this report: 0 never, 1 normal, any number above">
+           aria-label="Visibility boost">
+    {% if not compact %}{{ tip("Boost", "Your multiplier on how often sampling gives this report to agents: 0 never, 1 normal, any number from 0 up. The icon steps through 0, 0.25, 1 and 4.", "boost") }}{% endif %}
   </span>
   {% if problem %}<p class="problem" role="alert">{{ problem }}</p>{% endif %}
   {% if not compact %}

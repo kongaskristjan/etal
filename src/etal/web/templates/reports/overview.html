@@ -13,7 +13,7 @@
   {% endif %}
   <form class="action-form" method="post" action="/reports/overview">
     <div class="field">
-      <label for="message">Message <span class="optional">optional</span></label>
+      <span class="with-tip"><label for="message">Message <span class="optional">optional</span></label>{{ tip("Message", "Your message to the overview agent, eg. what to focus on or a question to answer. Its prompt gives it after the research goal.", "message") }}</span>
       <textarea id="message" name="message" rows="3" placeholder="What to focus on, eg. Which regularisation results are solid enough to build on?">{{ message }}</textarea>
       <p class="hint">
         Runs at once with {{ settings.overview_model.model }} <span class="dim">via {{ settings.overview_model.harness }}</span> {% if settings.cost_budget_usd is none and settings.time_budget_s is none %}without a budget, like every agent{% else %}on the budget of one agent ({{ [settings.cost_budget_usd | usd if settings.cost_budget_usd is not none, settings.time_budget_s | duration if settings.time_budget_s is not none] | select | join(", ") }}){% endif %}, also while the swarm is paused or full.

@@ -102,7 +102,7 @@ main { max-width: 100rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
 
 .swarm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.9rem; min-height: 2.75rem; margin-left: auto; padding: 0.35rem 0; white-space: nowrap; }
 .swarm form { margin: 0; }
-.swarm button { min-width: 4.2rem; }
+.swarm form button { min-width: 4.2rem; }
 
 .swarm-state { display: inline-flex; align-items: center; gap: 0.45rem; height: 1.7rem; padding: 0 0.7rem 0 0.6rem; font-weight: 600; border-radius: 999px; }
 .swarm-state::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: currentColor; }
@@ -121,9 +121,11 @@ main { max-width: 100rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
 
 @media (max-width: 480px) {
   .topbar { padding: 0 0.6rem; }
-  .swarm { gap: 0.3rem 0.55rem; margin-left: 0; font-size: 0.93rem; flex-grow: 1; }
+  .swarm { gap: 0.3rem 0.4rem; margin-left: 0; font-size: 0.93rem; flex-grow: 1; }
   .swarm form { margin-left: auto; }
-  .swarm button { min-width: 0; }
+  .swarm form button { min-width: 0; padding: 0 0.7rem; }
+  .swarm-state { padding: 0 0.5rem 0 0.45rem; }
+  .swarm .tip { margin-left: 0.2rem; }
 }
 
 .swarm-message { position: absolute; top: calc(100% + 0.4rem); right: 1.25rem; z-index: 20; max-width: calc(100% - 2.5rem); margin: 0; padding: 0.55rem 0.85rem; background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 6px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.16); }
@@ -230,6 +232,34 @@ table.data thead th {
 
 table.data tbody tr + tr > td { border-top: 1px solid var(--border); }
 table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Popovers in the top layer, placed by popovers.js: the tooltips of the question mark icons
+   (ui.tip) and the citation popovers. They sit in the markup of any element, so they reset
+   what they would inherit from it. */
+
+.pop {
+  inset: auto; width: max-content; max-width: min(24rem, calc(100vw - 16px)); margin: 0; padding: 0.45rem 0.7rem;
+  overflow: auto; overscroll-behavior: contain;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  font: normal 400 0.93rem/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  text-align: left; text-transform: none; text-indent: 0; letter-spacing: normal; white-space: normal; overflow-wrap: break-word; cursor: auto;
+}
+/* Hidden until opened, also where a page's rules display the spans of a table cell */
+.pop:not(:popover-open) { display: none !important; }
+@media (prefers-color-scheme: dark) { .pop { background: var(--sunken); box-shadow: 0 6px 20px rgb(0 0 0 / 0.5); } }
+
+.tip {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: 1.05rem; height: 1.05rem; margin: 0 0 0 0.3rem; padding: 0; vertical-align: -0.15em;
+  font: 700 0.72rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-transform: none; letter-spacing: 0;
+  color: var(--muted); background: none; border: 1px solid currentColor; border-radius: 50%; cursor: help; opacity: 0.8;
+}
+/* Keeps an icon with the label or control before it */
+.with-tip { display: inline-flex; align-items: center; }
+/* A larger target for a finger than the icon shows */
+.tip::after { content: ""; position: absolute; inset: -0.45rem -0.25rem; }
+.tip:hover, .tip.is-open { color: var(--accent); background: none; opacity: 1; }
 
 /* Tags name a kind; chips carry a relationship or a state, optionally with a count. */
 

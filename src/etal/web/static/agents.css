@@ -32,7 +32,7 @@ table.agents tr.is-active > td:first-child { box-shadow: inset 3px 0 0 var(--acc
 .agent-row:hover { background: var(--hover); }
 
 .agent-link code { font-size: 1em; }
-.was { display: block; margin-top: 0.1rem; color: var(--muted); font-size: 0.82rem; cursor: help; }
+.was { display: block; margin-top: 0.1rem; color: var(--muted); font-size: 0.82rem; }
 .agent-title .was { display: inline; margin: 0; }
 
 .col-direction p { margin: 0; overflow-wrap: anywhere; }

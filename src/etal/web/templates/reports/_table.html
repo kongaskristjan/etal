@@ -16,7 +16,7 @@
       <th class="toggle"></th>
       {% for column in columns %}
       <th class="col-{{ column.key }}{{ ' num' if column.numeric }}"{% if column.key == sort %} aria-sort="{{ 'descending' if descending else 'ascending' }}"{% endif %}>
-        <a href="{{ sort_url(column) }}" hx-get="{{ sort_url(column) }}" hx-target="#report-list" hx-push-url="true"{% if column.hint %} title="{{ column.hint }}"{% endif %}>{{ column.label }}</a>
+        <a href="{{ sort_url(column) }}" hx-get="{{ sort_url(column) }}" hx-target="#report-list" hx-push-url="true">{{ column.label }}</a>{% if column.hint %}{{ tip(column.label, column.hint, "col-" ~ column.key) }}{% endif %}
       </th>
       {% endfor %}
     </tr>
@@ -36,8 +36,8 @@
       <td class="col-cost num">{% if row.cost_usd is none %}<span class="zero">–</span>{% else %}{{ row.cost_usd | usd }}{% endif %}</td>
       <td class="col-created num" title="{{ r.created_at | when }}">{{ r.created_at | age }}</td>
       <td class="col-boost">
-        {%- if r.type == "overview" %}<span class="zero" title="An overview is for you: agents are never given it">–</span>
-        {%- elif r.give_to_all %}<span class="chip chip-good" title="A seed report that every new agent is given">every agent</span>
+        {%- if r.type == "overview" %}<span class="zero">–</span>
+        {%- elif r.give_to_all %}<span class="chip chip-good">every agent</span>
         {%- else %}{% with report = r, compact = true %}{% include "reports/_boost.html" %}{% endwith %}{% endif -%}
       </td>
     </tr>

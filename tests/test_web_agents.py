@@ -189,7 +189,7 @@ def test_agent_view_with_proposals_deliveries_and_prompts(client):
     )
     assert f'<a href="/settings/revisions/{revision}">settings revision {revision}</a>' in page
     assert client.get(f"/settings/revisions/{revision}").status_code == 200
-    assert "<dt>Assignment received</dt>" in page
+    assert "<dt>Assignment received<button" in page
     assert (
         f'<a href="/assignments#assignment-{assignment.id}">Assignment {assignment.id}</a>: '
         "Look &lt;u&gt;here&lt;/u&gt;."
@@ -205,7 +205,7 @@ def test_agent_view_with_proposals_deliveries_and_prompts(client):
     assert re.findall(r'href="/reports/([\w-]+)"', closest) == reports[:1]
     given = side[side.index('id="given"') :]
     assert re.findall(r'href="/reports/([\w-]+)"', given) == reports
-    reasons = re.findall(r'<span class="chip" title="[^"]+">([^<]+)</span>', given)
+    reasons = re.findall(r'<span class="chip">([^<]+)</span>', given)
     assert reasons == [
         "initial subset",
         "requested through a citation",
@@ -214,6 +214,7 @@ def test_agent_view_with_proposals_deliveries_and_prompts(client):
         "seed for every agent",
         "requested",
     ]
+    assert "Picked by the human: picked for an assignment it received." in given
 
     assert '<details class="panel" id="document-prompt-md" hx-preserve>' in page
     assert "You are &lt;one&gt; researcher." in page

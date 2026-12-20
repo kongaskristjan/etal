@@ -1,5 +1,6 @@
 """What a settings revision says and how it differs from another: values, changes, line diffs."""
 
+import dataclasses
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -8,6 +9,7 @@ from etal.settings import Settings
 from etal.web.settings_form import GROUPS, Leaf
 
 STATE = "Swarm"
+STATE_HINT = "Whether the swarm spawned agents (running) or not (paused) under these settings."
 CONTEXT_LINES = 2
 _WORDS = re.compile(r"\s+|\w+|[^\w\s]")
 
@@ -34,12 +36,17 @@ class DiffLine:
 
 
 def grouped_leaves(settings: Settings) -> list[tuple[str, list[Leaf]]]:
-    """Every displayed value of the settings under its group title, the swarm state first."""
-    groups = [
-        (group.title, [leaf for f in group.fields for leaf in f.leaves(getattr(settings, f.name))])
-        for group in GROUPS
-    ]
-    groups[0][1].insert(0, Leaf(STATE, "running" if settings.running else "paused"))
+    """Every displayed value of the settings under its group title, the swarm state first.
+    The first value of each setting carries the setting's tooltip text."""
+    groups = []
+    for group in GROUPS:
+        leaves = []
+        for field in group.fields:
+            first, *rest = field.leaves(getattr(settings, field.name))
+            leaves += [dataclasses.replace(first, hint=field.hint), *rest]
+        groups.append((group.title, leaves))
+    state = "running" if settings.running else "paused"
+    groups[0][1].insert(0, Leaf(STATE, state, hint=STATE_HINT))
     return groups
 
 

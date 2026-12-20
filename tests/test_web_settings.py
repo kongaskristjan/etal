@@ -256,7 +256,8 @@ def test_revisions_show_what_changed(client):
     assert '<div class="line add">Use <mark>five</mark> seeds.</div>' in view
     assert '<a href="/agents?revision=2">1 agent</a> spawned under it' in view
     assert '<a href="/agents?revision=2">1</a>' in listing
-    assert "<dt>Time budget per agent</dt>" in view and "<dd>no limit</dd>" in view
+    assert '<dt>Time budget per agent<button type="button" class="tip"' in view
+    assert "<dd>no limit</dd>" in view
     assert 'href="/settings?revision=2"' not in view
 
     first = client.get("/settings/revisions/1").text

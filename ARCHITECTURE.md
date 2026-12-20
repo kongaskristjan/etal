@@ -96,7 +96,7 @@ src/etal/
     __init__.py      install(app): discovers the pages, builds the navigation, mounts /static
     ui.py            shared by pages: templates, render(), NavEntry, formatting filters,
                      form_values(), form_lists(), require_same_origin(), type_class(),
-                     type_choices()
+                     type_choices(), tip()
     swarm.py         SwarmStatus for the header control; save_checked(), set_running()
     settings_form.py the Settings form as data: Field types, GROUPS, to_form(), from_form()
     settings_diff.py a revision's displayed values, changes between two revisions, line_diff()
@@ -120,6 +120,7 @@ src/etal/
       app.css        shared look: colours (light and dark), frame with the swarm control,
                      tables, controls, filters, notices, field problems, side columns, chips
       filters.js     keeps empty filters out of the URLs of filter forms
+      popovers.js    tooltips and citation popovers: open, place, close
       <page>.css, <page>.js   a page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
 tests/           pytest suite; conftest.py has the fake swarm fixtures and QuickServer;
@@ -793,6 +794,7 @@ What every page gets from `ui.py`:
 - `require_same_origin` guards every page router: a request that changes state is refused when the browser reports another origin (`Sec-Fetch-Site`, `Origin`). This stops other websites and agent-written figures from posting to the app.
 - `form_values(request)` reads a urlencoded form post.
 - htmx also swaps in replies with status 422, so a refused action can answer with its message.
+- `tip(label, text, key)`, a template global, is the one tooltip of the UI: a question mark button described by a `popover` text that follows it, with an id from `key` (or label and text) that stays the same when htmx refreshes the part. `static/popovers.js` opens it, and the Reports list's citation popovers, in the top layer on hover, focus or tap, places it inside the window and reopens it after a refresh. Every setting and every table column has one (`tests/test_web_tips.py`).
 
 ### Swarm control
 
@@ -826,7 +828,7 @@ The button's form carries `hx-preserve` and an id that names the state, so a pol
 | `GET /settings/revisions/{id}` | One revision: its changes against the one before (the defaults for the first), and all its values. |
 | `GET`, `POST /settings/swarm` | The swarm control, see above. |
 
-The form is drawn from `settings_form.GROUPS`: groups of `Field`s, one per attribute of `Settings` except `running`. A field knows its widget (a macro in `settings/_widgets.html`), its label and unit (from `settings.LABELS`), its hint, and three translations; the harness choices are the orchestrator's `harnesses`. A model control offers the `CURRENT_MODELS` of its harness and "other…" for any id; `settings.js` swaps the offered models when the harness changes:
+The form is drawn from `settings_form.GROUPS`: groups of `Field`s, one per attribute of `Settings` except `running`. A field knows its widget (a macro in `settings/_widgets.html`), its label and unit (from `settings.LABELS`), its tooltip text (`hint`; a list field also has one per part), and three translations; the harness choices are the orchestrator's `harnesses`. A model control offers the `CURRENT_MODELS` of its harness and "other…" for any id; `settings.js` swaps the offered models when the harness changes:
 
 ```mermaid
 flowchart LR
@@ -857,7 +859,7 @@ flowchart LR
 | `GET /reports/actions` | The actions next to the filters (latest overview, write overview, add seed); also swapped out of band with the list, and polling while an overview is written. |
 | `GET /reports/overview/runs` | The overviews alone: every overview agent with its status, cost and report. Replaces itself every 3 s while one is at work. |
 
-The list is built from `list_report_summaries`, `list_citations` and `usage_by_agent`, then filtered and sorted in Python. It links to the newest overview. A nonzero *Cites* or *Cited by* count carries a `popover="manual"` element with the reports behind it and their citation types; `reports.js` opens it on hover, keyboard focus or a first tap (a second tap follows the count's link), places it in the window next to the count and keeps it there on scroll, and closes it when the pointer or focus leaves count and popover. The fixed routes (`seed`, `overview`) are registered before `/{id}`; no report id equals them.
+The list is built from `list_report_summaries`, `list_citations` and `usage_by_agent`, then filtered and sorted in Python. It links to the newest overview. A nonzero *Cites* or *Cited by* count carries a `popover="manual"` element with the reports behind it and their citation types; `popovers.js` opens it like a tooltip, and a second tap follows the count's link. The fixed routes (`seed`, `overview`) are registered before `/{id}`; no report id equals them.
 
 `_visibility.html` is the report view's control of who is given a report: the seed switch, the boost while the switch is off, and nothing but a note for an overview.
 

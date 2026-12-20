@@ -11,6 +11,7 @@
     <label><input type="radio" name="status" value="{{ group }}"{% if filters.status == group %} checked{% endif %}><span>{{ group | capitalize }}</span></label>
     {% endfor %}
   </div>
+  {{ tip("Status filter", "Active: agents that have not ended yet. Done: ended with a report. Failed: ended without one, eg. stopped by you or after an error.") }}
   <select name="type" aria-label="Agent type">
     <option value="">All types</option>
     {% for type in types %}

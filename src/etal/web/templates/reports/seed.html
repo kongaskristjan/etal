@@ -22,8 +22,7 @@
       </p>
     </div>
     <div class="field">
-      <label class="check"><input type="checkbox" name="give_to_all" value="1"{% if give_to_all %} checked{% endif %}> Give to every agent</label>
-      <p class="hint">Every new agent then starts with this report, whatever its type. Without it, the seed is sampled like any other report. You can change this later in the report.</p>
+      <span class="with-tip"><label class="check"><input type="checkbox" name="give_to_all" value="1"{% if give_to_all %} checked{% endif %}> Give to every agent</label>{{ tip("Give to every agent", "On: every new agent starts with this report, whatever its type. Off: the seed is sampled like any other report. You can change this later in the report.", "give-to-all") }}</span>
     </div>
     <p class="submit-row"><button type="submit" class="primary">Add seed report</button> <a href="/reports">Cancel</a></p>
   </form>

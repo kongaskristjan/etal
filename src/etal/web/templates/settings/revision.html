@@ -14,7 +14,7 @@
       <span>{% if row.agents %}<a href="/agents?revision={{ row.revision.id }}">{{ row.agents }} agent{{ "" if row.agents == 1 else "s" }}</a>{% else %}no agents{% endif %} spawned under it</span>
     </p>
     <p class="actions">
-      {% if row.replaced_at %}<a class="button" href="/settings?revision={{ id }}" title="Fill the settings form with these values, to save them as a new revision">Load into the form</a>{% endif %}
+      {% if row.replaced_at %}<span><a class="button" href="/settings?revision={{ id }}">Load into the form</a>{{ tip("Load into the form", "Fills the settings form with the values of this revision. Saving the form puts them in effect as a new revision.") }}</span>{% endif %}
       {% if older %}<a href="/settings/revisions/{{ older.revision.id }}">← Revision {{ older.revision.id }}</a>{% endif %}
       {% if newer %}<a href="/settings/revisions/{{ newer.revision.id }}">Revision {{ newer.revision.id }} →</a>{% endif %}
     </p>
@@ -35,7 +35,7 @@
     <h3>{{ title }}</h3>
     <dl class="values">
       {% for leaf in leaves %}
-      <dt>{{ leaf.label }}</dt>
+      <dt>{{ leaf.label }}{% if leaf.hint %}{{ tip(leaf.label, leaf.hint) }}{% endif %}</dt>
       <dd{% if leaf.long %} class="text"{% endif %}>{% if leaf.text %}{{ leaf.text }}{% else %}<span class="none">empty</span>{% endif %}</dd>
       {% endfor %}
     </dl>

@@ -6,7 +6,7 @@
 .list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; margin-bottom: 0.5rem; }
 .list-head .filters { flex: 1 1 30rem; margin-bottom: 0; }
 .filters input[type="search"] { flex: 1 1 16rem; max-width: 32rem; }
-.check { display: flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+.check { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
 .filters .check { color: var(--muted); }
 .list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0 auto; }
 .latest-overview { margin-right: 0.4rem; font-weight: 600; }
@@ -37,15 +37,10 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 .abstract > :first-child { margin-top: 0; }
 .abstract > :last-child { margin-bottom: 0; }
 
-/* Citation popovers: placed by reports.js next to their count, in the top layer */
+/* Citation popovers: placed by popovers.js next to their count, in the top layer */
 
 .cite-anchor { display: inline-block; min-width: 1.4rem; }
-.cite-pop {
-  inset: auto; width: max-content; max-width: min(30rem, calc(100vw - 16px)); max-height: min(24rem, calc(100vh - 16px));
-  margin: 0; padding: 0.5rem 0.75rem 0.6rem; overflow: auto; overscroll-behavior: contain;
-  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); cursor: auto; font-weight: normal; text-align: left; white-space: normal;
-}
+.cite-pop { max-width: min(30rem, calc(100vw - 16px)); max-height: min(24rem, calc(100vh - 16px)); padding: 0.5rem 0.75rem 0.6rem; }
 .cite-pop-head { margin: 0 0 0.3rem; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
 .cite-pop-head b { color: var(--text); }
 .cite-pop ul { margin: 0; padding: 0; list-style: none; }
@@ -92,6 +87,7 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 .action-form { margin-bottom: 1.5rem; padding: 1rem 1.25rem 1.1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
 .action-form .field + .field { margin-top: 1rem; }
 .action-form .field > label:not(.check) { display: block; margin-bottom: 0.3rem; font-weight: 600; }
+.action-form .field > .with-tip { display: block; margin-bottom: 0.3rem; font-weight: 600; }
 .action-form .check { font-weight: 600; }
 .action-form input[type="text"], .action-form textarea { display: block; width: 100%; }
 .action-form input[type="text"] { font-family: var(--mono); }

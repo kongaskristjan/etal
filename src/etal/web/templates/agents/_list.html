@@ -12,15 +12,15 @@
   <table class="data agents">
     <thead>
       <tr>
-        <th class="col-agent">Agent</th>
-        <th class="col-status">Status</th>
-        <th class="col-type">Type</th>
-        <th class="col-model">Model</th>
-        <th class="col-direction">Direction and outcome</th>
-        <th class="col-cost" title="List-price cost of the agent's model usage, of its budget">Cost</th>
-        <th class="col-time" title="Time since the agent's session started, of its time budget">Time</th>
-        <th class="col-gpu" title="GPU memory the agent holds or waits for now; for an agent without a lease, the memory it held over time">GPU</th>
-        <th class="col-age num" title="Since the agent was spawned">Age</th>
+        <th class="col-agent">Agent{{ tip("Agent", "The agent's id; it opens the agent's page with its live log. The id of its report ends with it.", "col-agent") }}</th>
+        <th class="col-status">Status{{ tip("Status", am.status_help, "col-status") }}</th>
+        <th class="col-type">Type{{ tip("Type", am.type_help, "col-type") }}</th>
+        <th class="col-model">Model{{ tip("Model", "The model, and the harness: the coding-agent program that runs it.", "col-model") }}</th>
+        <th class="col-direction">Direction and outcome{{ tip("Direction and outcome", "The direction the duplicate checker accepted, then the report the agent wrote or why it failed, and the assignments it received.", "col-direction") }}</th>
+        <th class="col-cost">Cost{{ tip("Cost", am.cost_help, "col-cost") }}</th>
+        <th class="col-time">Time{{ tip("Time", am.time_help, "col-time") }}</th>
+        <th class="col-gpu">GPU{{ tip("GPU", "The GPU memory the agent holds or waits for now. Once it holds none, the memory it held multiplied by how long.", "col-gpu") }}</th>
+        <th class="col-age num">Age{{ tip("Age", "How long ago the agent was spawned. Hover a cell for the date.", "col-age") }}</th>
       </tr>
     </thead>
     <tbody>

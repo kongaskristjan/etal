@@ -19,7 +19,7 @@
     var segments = group.querySelectorAll("[data-seg]");
     inputs.forEach(function (input, index) {
       var share = total ? weight(input) / total : 0;
-      input.closest("label, tr").querySelector("[data-share]").textContent =
+      input.closest(".type-weight, tr").querySelector("[data-share]").textContent =
         total ? Math.round(share * 1000) / 10 + "%" : "–";
       if (segments[index]) {
         segments[index].style.width = share * 100 + "%";

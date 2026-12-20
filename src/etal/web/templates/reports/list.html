@@ -19,7 +19,7 @@
     <option value="{{ model }}"{% if filters.model == model %} selected{% endif %}>{{ model }}</option>
     {% endfor %}
   </select>
-  <label class="check"><input type="checkbox" name="abstracts" value="1"{% if filters.abstracts %} checked{% endif %}> Abstracts</label>
+  <span class="with-tip"><label class="check"><input type="checkbox" name="abstracts" value="1"{% if filters.abstracts %} checked{% endif %}> Abstracts</label>{{ tip("Abstracts", "Unfolds the abstracts of all listed reports. A click on a row unfolds only its own.") }}</span>
   <noscript><button>Filter</button></noscript>
 </form>
 {% include "reports/_actions.html" %}

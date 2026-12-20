@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "reports/_macros.html" as m %}
+{% import "assignments/_help.html" as help %}
 {% block title %}Assignments{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
@@ -27,29 +28,26 @@
   <div class="assign-grid">
     <div class="assign-main">
       <div class="field{{ ' invalid' if 'instruction' in field_problems }}">
-        <label for="instruction">Instruction</label>
+        <span class="with-tip"><label for="instruction">Instruction</label>{{ tip("Instruction", "What the receiving agents should look into. Their prompt gives it after the research goal and their type's objective.", "instruction") }}</span>
         <textarea id="instruction" name="instruction" rows="6" required placeholder="A direction or idea worth pursuing, eg. Check whether the effect survives a different optimiser.">{{ draft.instruction }}</textarea>
         {{ field_problem("instruction") }}
-        <p class="hint">Given to every agent that receives the assignment, after the research goal and its type's objective.</p>
       </div>
 
       <div class="field-row">
         <div class="field{{ ' invalid' if 'probability' in field_problems }}">
-          <label for="probability">Probability</label>
+          <span class="with-tip"><label for="probability">Probability</label>{{ tip("Probability", help.probability, "probability") }}</span>
           <span class="unit-input"><input id="probability" type="number" name="probability" min="0" max="100" step="any" value="{{ draft.probability }}" required><span class="unit">%</span></span>
           {{ field_problem("probability") }}
-          <p class="hint">The share of new agents that receive it.</p>
         </div>
         <div class="field{{ ' invalid' if 'max_agents' in field_problems }}">
-          <label for="max-agents">Maximum agents <span class="optional">optional</span></label>
+          <span class="with-tip"><label for="max-agents">Maximum agents <span class="optional">optional</span></label>{{ tip("Maximum agents", help.max_agents, "max-agents") }}</span>
           <input id="max-agents" type="number" name="max_agents" min="1" step="1" value="{{ draft.max_agents }}" placeholder="no maximum">
           {{ field_problem("max_agents") }}
-          <p class="hint">No agent receives it after this many have.</p>
         </div>
       </div>
 
       <fieldset class="field{{ ' invalid' if 'type' in field_problems }}" id="field-type">
-        <legend>Agent type</legend>
+        <legend>Agent type{{ tip("Agent type", "Limits the assignment to agents of one type. Agents are spawned and their type drawn as always; the assignment only decides what some of them are told.", "type") }}</legend>
         <div class="segments type-choice">
           <label><input type="radio" name="type" value=""{% if not draft.type %} checked{% endif %}><span>any type</span></label>
           {% for type in types %}
@@ -70,14 +68,9 @@
     </div>
 
     <fieldset class="picker{{ ' invalid' if 'report' in field_problems }}" id="picker">
-      <legend>Reports to give <span class="optional">optional</span></legend>
+      <legend>Reports to give <span class="optional">optional</span>{{ tip("Reports to give", "Every agent that receives the assignment gets the selected reports, also one of a type that is normally given none: limit the agent type to keep them from such agents. The rest of its prior reports is sampled as always.", "reports") }}</legend>
       {{ field_problem("report") }}
       <div>
-        <p class="hint">
-          Every agent that receives the assignment gets the selected reports, also one of a type
-          that is normally given none: limit the agent type to keep them from such agents. The
-          rest of an agent's usual prior reports is sampled as always.
-        </p>
         <p class="pick-summary" id="pick-summary" aria-live="polite"></p>
         <div class="picked" id="picked"></div>
         {% if picks %}

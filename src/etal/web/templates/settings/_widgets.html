@@ -4,7 +4,7 @@
 {% macro number(field, values, options) %}
 <span class="quantity">
   {% if field.unit == "USD" %}<span class="unit">$</span>{% endif %}
-  <input type="number" step="any" id="input-{{ field.name }}" name="{{ field.name }}" value="{{ values[field.name] }}"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %} aria-describedby="hint-{{ field.name }}">
+  <input type="number" step="any" id="input-{{ field.name }}" name="{{ field.name }}" value="{{ values[field.name] }}"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %} aria-describedby="tip-{{ field.name }}-text">
   {% if field.unit in ("s", "MB") %}
   <span class="unit">{{ field.unit }}</span>
   <output class="readout" data-readout="{{ field.unit }}"></output>
@@ -13,11 +13,11 @@
 {% endmacro %}
 
 {% macro switch(field, values, options) %}
-<label class="switch"><input type="checkbox" id="input-{{ field.name }}" name="{{ field.name }}" value="on"{% if values[field.name] == "on" %} checked{% endif %} aria-describedby="hint-{{ field.name }}"></label>
+<label class="switch"><input type="checkbox" id="input-{{ field.name }}" name="{{ field.name }}" value="on"{% if values[field.name] == "on" %} checked{% endif %} aria-describedby="tip-{{ field.name }}-text"></label>
 {% endmacro %}
 
 {% macro choice(field, values, options) %}
-<select id="input-{{ field.name }}" name="{{ field.name }}" aria-describedby="hint-{{ field.name }}">
+<select id="input-{{ field.name }}" name="{{ field.name }}" aria-describedby="tip-{{ field.name }}-text">
   {% for value, label in field.choices %}
   <option value="{{ value }}"{% if values[field.name] == value %} selected{% endif %}>{{ label }}</option>
   {% endfor %}
@@ -37,8 +37,14 @@
 {% endmacro %}
 
 {% macro text(field, values, options) %}
-<textarea id="input-{{ field.name }}" name="{{ field.name }}" rows="{{ field.rows }}" aria-describedby="hint-{{ field.name }}">{{ values[field.name] }}</textarea>
+<textarea id="input-{{ field.name }}" name="{{ field.name }}" rows="{{ field.rows }}" aria-describedby="tip-{{ field.name }}-text">{{ values[field.name] }}</textarea>
 {% endmacro %}
+
+{# The label of a part of a list field's row, with the part's tooltip; the control has the id
+   `<key>.<part>`. #}
+{% macro part_label(field, key, part, label) -%}
+<span class="part-label"><label for="{{ key }}.{{ part }}">{{ label }}</label>{{ tip(label, field.hints[part], key ~ "." ~ part) }}</span>
+{%- endmacro %}
 
 {# One card per agent type; settings.js adds and removes cards, shows the shares of the weights
    and keeps the tag and the fallback type's choices in step with the names. #}
@@ -50,23 +56,28 @@
     <button type="button" class="icon" data-remove-row title="Remove this type" aria-label="Remove this type">×</button>
   </div>
   <div class="type-fields">
-    <label class="type-name">Name
-      <input type="text" name="{{ key }}.name" value="{{ row.name }}" spellcheck="false" autocapitalize="off" placeholder="eg. replicate" data-type-name>
-    </label>
-    <label class="type-weight">Weight
-      <span class="quantity"><input type="number" step="any" min="0" name="{{ key }}.weight" value="{{ row.weight }}" data-weight><output class="share" data-share title="Share of the agents spawned at random"></output></span>
+    <div class="type-name">
+      {{ part_label(field, key, "name", "Name") }}
+      <input type="text" id="{{ key }}.name" name="{{ key }}.name" value="{{ row.name }}" spellcheck="false" autocapitalize="off" placeholder="eg. replicate" data-type-name>
+    </div>
+    <div class="type-weight">
+      {{ part_label(field, key, "weight", "Weight") }}
+      <span class="quantity"><input type="number" step="any" min="0" id="{{ key }}.weight" name="{{ key }}.weight" value="{{ row.weight }}" data-weight><output class="share" data-share></output></span>
       <span class="share-bar" aria-hidden="true"><span class="seg {{ row.name | type_class }}" data-seg></span></span>
-    </label>
-    <label title="How many prior reports an agent of this type is given; 0 for none">Prior reports
-      <input type="number" step="1" min="0" name="{{ key }}.reports" value="{{ row.reports }}">
-    </label>
-    <label title="How many reports must exist before agents of this type are spawned at random">Spawned from
-      <span class="quantity"><input type="number" step="1" min="0" name="{{ key }}.min_reports" value="{{ row.min_reports }}"><span class="unit">reports</span></span>
-    </label>
+    </div>
+    <div>
+      {{ part_label(field, key, "reports", "Prior reports") }}
+      <input type="number" step="1" min="0" id="{{ key }}.reports" name="{{ key }}.reports" value="{{ row.reports }}">
+    </div>
+    <div>
+      {{ part_label(field, key, "min_reports", "Spawned from") }}
+      <span class="quantity"><input type="number" step="1" min="0" id="{{ key }}.min_reports" name="{{ key }}.min_reports" value="{{ row.min_reports }}"><span class="unit">reports</span></span>
+    </div>
   </div>
-  <label class="type-instruction">Instruction
-    <textarea name="{{ key }}.instruction" rows="{{ field.rows }}">{{ row.instruction }}</textarea>
-  </label>
+  <div class="type-instruction">
+    {{ part_label(field, key, "instruction", "Instruction") }}
+    <textarea id="{{ key }}.instruction" name="{{ key }}.instruction" rows="{{ field.rows }}">{{ row.instruction }}</textarea>
+  </div>
   {% for problem in problems %}<p class="field-problem">{{ problem }}</p>{% endfor %}
 </fieldset>
 {% endmacro %}
@@ -84,7 +95,7 @@
 
 {% macro type_choice(field, values, options) %}
 {% set names = field.names(values) %}
-<select id="input-{{ field.name }}" name="{{ field.name }}" aria-describedby="hint-{{ field.name }}" data-type-choice>
+<select id="input-{{ field.name }}" name="{{ field.name }}" aria-describedby="tip-{{ field.name }}-text" data-type-choice>
   {% for name in names %}<option value="{{ name }}"{% if values[field.name] == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
   {% if values[field.name] not in names %}<option value="{{ values[field.name] }}" selected>{{ values[field.name] }} (not listed)</option>{% endif %}
 </select>
@@ -123,14 +134,19 @@
   <td>{{ harness_select(field.name ~ "." ~ number ~ ".harness", row.harness, options) }}</td>
   <td>{{ model_input(field.name ~ "." ~ number ~ ".model", row.harness, row.model, options) }}</td>
   <td><input type="number" step="any" min="0" name="{{ field.name }}.{{ number }}.weight" value="{{ row.weight }}" aria-label="Weight" data-weight></td>
-  <td class="num"><output class="share" data-share title="Share of the spawned agents"></output></td>
+  <td class="num"><output class="share" data-share></output></td>
   <td><button type="button" class="icon" data-remove-row title="Remove this model" aria-label="Remove this model">×</button></td>
 </tr>
 {% endmacro %}
 
 {% macro models(field, values, options) %}
 <table class="models" data-shares>
-  <thead><tr><th>Harness</th><th>Model</th><th>Weight</th><th class="num">Share</th><th></th></tr></thead>
+  <thead><tr>
+    {% for part, label in (("harness", "Harness"), ("model", "Model"), ("weight", "Weight"), ("share", "Share")) %}
+    <th{% if part == "share" %} class="num"{% endif %}>{{ label }}{{ tip(label, field.hints[part], field.name ~ "-" ~ part) }}</th>
+    {% endfor %}
+    <th></th>
+  </tr></thead>
   <tbody>
     {% for number, row in field.numbered_rows(values) %}{{ model_row(field, number, row, options) }}{% endfor %}
   </tbody>
