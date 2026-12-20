@@ -6,7 +6,8 @@ to run its agents in it.
   module serves the two things a container can reach: a second listener with the agent API only
   (never the human's interface), and the allowlisting proxy. Every container gets the agent kit,
   the fake agent and the agents' shared home directory mounted where `docker/Dockerfile` expects
-  them.
+  them, and over that home the host user's Claude Code login file unless `share_host_logins` is
+  off.
 """
 
 import asyncio
@@ -23,6 +24,12 @@ from fastapi import FastAPI
 
 from etal.config import HOST, Config
 from etal.harness import fake_agent
+from etal.harness.credentials import (
+    CLAUDE_LOGIN,
+    CODEX_LOGIN,
+    host_claude_login,
+    shared_login_volumes,
+)
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import KIT_DIR, default_harnesses
 from etal.sandbox.docker import DockerSandbox, ensure_network, remove_stale_containers
@@ -75,6 +82,11 @@ def denied_host_logger(storage: Storage) -> Callable[[str, str], None]:
     return log
 
 
+def _log_login(cli: str, login: Path) -> None:
+    state = "" if login.is_file() and login.stat().st_size else " (none there)"
+    logger.info("Docker sandboxes use the %s login in %s%s", cli, login, state)
+
+
 class _Listener(uvicorn.Server):
     """A second uvicorn server in the process: it leaves the signals to the main one."""
 
@@ -105,11 +117,16 @@ async def _docker_backend(config: Config, storage: Storage) -> AsyncIterator[Bac
         # Makes CUDA number the GPUs like nvidia-smi, which the GPU pool's device indices follow.
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
     }
+    host_login = host_claude_login()
+    login_volumes = shared_login_volumes(config.share_host_logins, host_login, home, HOME_PATH)
     volumes = [
         f"{data_dir / KIT_DIR}:{KIT_PATH}:ro",
         f"{fake_agent.__file__}:{FAKE_AGENT_PATH}:ro",
         f"{home}:{HOME_PATH}",
+        *login_volumes,
     ]
+    _log_login("Claude Code", host_login if login_volumes else home / CLAUDE_LOGIN)
+    _log_login("Codex", home / CODEX_LOGIN)
 
     def new_sandbox() -> DockerSandbox:
         return DockerSandbox(

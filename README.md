@@ -22,6 +22,7 @@ Environment variables:
 - `DATA_DIR` - where the swarm's database, reports and agent workspaces live (default `./data`). One data directory per swarm.
 - `SANDBOX` - where agents run: `subprocess` (default; plain local processes without isolation, for development) or `docker` (see [Running real agents on a GPU node](#running-real-agents-on-a-gpu-node)).
 - `DOCKER_IMAGE` - the image of the Docker sandboxes (default `etal-agent`, built by `make image`).
+- `SHARE_HOST_LOGINS` - whether the Docker sandboxes use your own Claude Code login (default `1`; `0` for the login made by `make login-claude`, eg. to run the agents on another account).
 - `CLAUDE_CODE_OAUTH_TOKEN` - a subscription token of Claude Code (from `claude setup-token`); if set, passed to the Claude agents, which then use it instead of a login.
 - `ANTHROPIC_API_KEY`, `CODEX_API_KEY` - API keys, passed to the agents of that CLI only when **Pass API keys to agents** is on in the settings. Agents with a key are billed per token at API prices instead of using the subscription.
 
@@ -82,13 +83,14 @@ With `SANDBOX=docker` every agent gets a container of its own: its workspace, th
 
 ```sh
 make image              # builds etal-agent for your user; BASE=pytorch/pytorch:<tag> if the CUDA version does not fit your driver
-make login-claude       # subscription login, once: open the printed URL, paste the code back
-make login-codex        # same for Codex (enable device code login in your ChatGPT security settings first)
-make agent-shell        # optional: a shell in the image, eg. to run `claude auth status` or `codex login status`
+make login-codex        # Codex subscription login, once (enable device code login in your ChatGPT security settings first)
+make login-claude       # only if you are not logged in to Claude Code on this machine, or with SHARE_HOST_LOGINS=0
+make agent-shell        # optional: a shell in the image with the agents' logins, eg. to run `claude auth status` or `codex login status`
 SANDBOX=docker make run
 ```
 
-- **Logins** are stored in `DATA_DIR/home`, which is the home directory of every container. Nothing of your own home is mounted.
+- **Logins.** `DATA_DIR/home` is the home directory of every container. Claude Code agents use your own login: every container mounts your `~/.claude/.credentials.json` (in `CLAUDE_CONFIG_DIR` if you set it) read-write at the same place in its home, so you log in once. Nothing else of your home is mounted. Without a login of your own, or with `SHARE_HOST_LOGINS=0`, they use the one `make login-claude` keeps in `DATA_DIR/home`. Codex agents always use the login of `make login-codex` there: Codex saves a renewed token by replacing its file, which fails on a mounted file. The server log names the login file of each CLI at startup.
+- **Token renewal.** A token an agent renews reaches your own file. One your own session renews (Claude Code replaces the file then) reaches the containers started after it, not those already running; if a running agent then needs to renew too, it fails with an expired login.
 - **Keys instead of logins:** start with `CLAUDE_CODE_OAUTH_TOKEN` (a one-year subscription token printed by `claude setup-token`) in the environment, or with `ANTHROPIC_API_KEY` or `CODEX_API_KEY` and **Pass API keys to agents** turned on in the settings (billed at API prices). A passed key or token wins over a login.
 - **Codex with a login:** OpenAI advises against sharing one login between concurrent jobs, because a token refresh by one can invalidate the others'. It refreshes about every 8 days; log in again before a long run, or use `CODEX_API_KEY` with **Pass API keys to agents** on.
 - The server log shows `Docker sandboxes: agent API on http://<gateway>:<port>, proxy on ...` and, with GPUs, the GPU pool holds their real memory instead of the fake GPU.
@@ -136,7 +138,7 @@ SANDBOX=docker make run
 
    It prints `cuda:0` with the name of GPU 0 of the list and then fails with `torch.OutOfMemoryError`, although the GPU has memory free: the lease limits torch. With GPUs of different kinds, also check that torch numbers them like the list.
 
-5. **Claude Code.** On a machine with `claude` installed and logged in, `make check-claude` runs a few real sessions through the subprocess sandbox; it is also what checks that `--safe-mode` works together with `-p` and `--resume` (if it does not, drop the flag in `src/etal/harness/claude.py`). Then one real agent in Docker: model `claude` `claude-haiku-5-5` only, 1 concurrent agent, cost budget $0.50, a goal like "Find out how the learning rate affects the convergence of logistic regression on a small synthetic dataset; keep every run under a minute." It should propose, research and end `done` with a report. `data/agents/<id>/logs/session.log` is its output, and `denied-hosts.log` next to it shows what else it wanted to reach.
+5. **Claude Code.** On a machine with `claude` installed and logged in, `make check-claude` runs a few real sessions through the subprocess sandbox; it is also what checks that `--safe-mode` works together with `-p` and `--resume` (if it does not, drop the flag in `src/etal/harness/claude.py`). Then one real agent in Docker: model `claude` `claude-haiku-5-5` only, 1 concurrent agent, cost budget $0.50, a goal like "Find out how the learning rate affects the convergence of logistic regression on a small synthetic dataset; keep every run under a minute." It should propose, research and end `done` with a report. `data/agents/<id>/logs/session.log` is its output, and `denied-hosts.log` next to it shows what else it wanted to reach. With your login shared, `claude auth status` in `make agent-shell` shows your own account.
 
 6. **Codex.** `make check-codex` (see below), then one agent like in step 5 with the model `codex` `gpt-6-luna`.
 
