@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 import uvicorn
+from conftest import QuickServer
 from test_harness_session import ScriptHarness
 
 from etal.app import create_app
@@ -24,28 +25,6 @@ from etal.storage import TERMINAL_STATUSES, AgentStatus, AgentType, DeliveryReas
 pytestmark = pytest.mark.anyio
 
 STEP_COST = 0.006
-
-
-class QuickServer(uvicorn.Server):
-    """uvicorn's server without the tenth-of-a-second ticks of its main loop and shutdown,
-    which would add up over these tests. It is told to exit with `exit.set()`."""
-
-    def __init__(self, config):
-        super().__init__(config)
-        self.exit = asyncio.Event()
-
-    async def main_loop(self):
-        await self.exit.wait()
-
-    async def shutdown(self, sockets=None):
-        for server in self.servers:
-            server.close()
-        for connection in list(self.server_state.connections):
-            connection.shutdown()
-        async with asyncio.timeout(5):
-            for server in self.servers:
-                await server.wait_closed()
-        await self.lifespan.shutdown()
 
 
 @asynccontextmanager

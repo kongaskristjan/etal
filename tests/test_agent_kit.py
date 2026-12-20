@@ -84,6 +84,14 @@ def test_help_is_enough_to_use_the_command(capsys):
     assert all(kind in text for kind in CitationType)
 
 
+def test_installed_command_runs_from_path(swarm):
+    agent = make_agent(swarm.storage)
+    done = subprocess.run(
+        ["etal", "status"], env=os.environ | swarm.env(agent), capture_output=True, text=True
+    )
+    assert done.returncode == 0 and f"Agent {agent.id}" in done.stdout
+
+
 def test_cli_prints_the_budget_and_explains_refusals(swarm, monkeypatch, capsys):
     agent = make_agent(swarm.storage)
     for name, value in swarm.env(agent).items():
