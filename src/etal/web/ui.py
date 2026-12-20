@@ -5,12 +5,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import Field
 
 from etal.storage import SpecialType, Storage
 
@@ -23,6 +24,10 @@ PAGE_CSP = (
 )
 
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
+
+MAX_ROW_ID = 2**63 - 1
+RowId = Annotated[int, Field(ge=0, le=MAX_ROW_ID)]
+"""A database row id in a path or query: out of SQLite's range is refused (422) at the edge."""
 
 
 @dataclass(frozen=True)
@@ -46,13 +51,26 @@ def get_storage(request: Request) -> Storage:
 
 
 async def form_lists(request: Request) -> dict[str, list[str]]:
-    """The fields of a urlencoded form post, each with all its values."""
-    return parse_qs((await request.body()).decode(), keep_blank_values=True)
+    """The fields of a urlencoded form post, each with all its values. A body that no browser
+    form sends (not UTF-8, a NUL character, which no file path or prompt can hold) is a 400."""
+    try:
+        fields = parse_qs((await request.body()).decode(), keep_blank_values=True, errors="strict")
+    except UnicodeDecodeError:
+        raise HTTPException(400, "The form is not UTF-8 text.") from None
+    if any("\0" in text for name, values in fields.items() for text in (name, *values)):
+        raise HTTPException(400, "The form contains a NUL character.")
+    return fields
 
 
 async def form_values(request: Request) -> dict[str, str]:
     """The fields of a urlencoded form post; the last value of a repeated field wins."""
     return {name: values[-1] for name, values in (await form_lists(request)).items()}
+
+
+def whole_number(text: str) -> int | None:
+    """A whole number of 0 up to `MAX_ROW_ID` as typed into a form field, or None."""
+    text = text.strip()
+    return int(text) if text.isdecimal() and int(text) <= MAX_ROW_ID else None
 
 
 def require_same_origin(request: Request) -> None:

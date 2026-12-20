@@ -21,7 +21,7 @@ from etal.web.settings_form import (
     to_form,
 )
 from etal.web.swarm import save_checked, set_running, swarm_status
-from etal.web.ui import NavEntry, form_values, get_storage, render
+from etal.web.ui import NavEntry, RowId, form_values, get_storage, render, whole_number
 
 NAV = NavEntry("Settings", "/settings", order=40)
 router = APIRouter(prefix="/settings")
@@ -111,7 +111,10 @@ def _form_page(
 
 @router.get("")
 async def settings_form(
-    request: Request, revision: int | None = None, saved: int | None = None, unchanged: bool = False
+    request: Request,
+    revision: RowId | None = None,
+    saved: RowId | None = None,
+    unchanged: bool = False,
 ) -> HTMLResponse:
     """The form with the settings in effect, or with those of `revision` to save them again."""
     storage = get_storage(request)
@@ -140,7 +143,7 @@ async def save(request: Request) -> Response:
     storage = get_storage(request)
     form = await form_values(request)
     current, current_id = current_settings(storage)
-    base_id = int(form["base"]) if form.get("base", "").isdecimal() else None
+    base_id = whole_number(form.get("base", ""))
     revision = storage.get_settings_revision(base_id) if base_id is not None else None
     base = Settings.from_dict(revision.document) if revision else Settings()
     try:
@@ -164,7 +167,7 @@ async def revision_list(request: Request) -> HTMLResponse:
 
 
 @router.get("/revisions/{revision_id}")
-async def revision_view(request: Request, revision_id: int) -> HTMLResponse:
+async def revision_view(request: Request, revision_id: RowId) -> HTMLResponse:
     """One revision: what it changed, and every setting that was in effect under it."""
     history = _history(get_storage(request))
     position = next((i for i, row in enumerate(history) if row.revision.id == revision_id), None)
