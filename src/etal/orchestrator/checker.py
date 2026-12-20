@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Protocol
 
 from etal.harness.base import Harness
-from etal.harness.credentials import credentials_env
+from etal.harness.credentials import Billing, MissingApiKey, credentials_env
 from etal.orchestrator.library import INDEX_FILE, write_library
 from etal.orchestrator.prompts import checker_prompt, checker_retry_message
 from etal.orchestrator.sessions import SANDBOX_MARGIN_S, harness_failure, run_session
@@ -149,7 +149,7 @@ class SessionChecker:
         self,
         storage: Storage,
         harnesses: Mapping[str, Harness],
-        new_sandbox: Callable[[], Sandbox],
+        new_sandbox: Callable[[Billing], Sandbox],
         settings: Callable[[], Settings],
         sandbox_env: Mapping[str, str] | None = None,
     ) -> None:
@@ -202,6 +202,10 @@ class SessionChecker:
         harness = self._harnesses.get(ref.harness)
         if harness is None:
             return _unchecked(f"there is no harness named `{ref.harness}`.")
+        try:
+            env = {**self._sandbox_env, **credentials_env(ref.harness, settings.billing)}
+        except MissingApiKey as error:
+            return _unchecked(str(error))
         workspace = self._prepare(agent, directions, reports)
         logs = self._storage.logs_dir(agent.id)
         prompt = checker_prompt(settings, agent.type, directions)
@@ -209,9 +213,8 @@ class SessionChecker:
         report_ids = {report.id for report in reports}
         deadline = asyncio.get_running_loop().time() + settings.checker_time_s
         command = harness.start_command(prompt, ref.model)
-        sandbox = self._new_sandbox()
+        sandbox = self._new_sandbox(settings.billing)
         try:
-            env = {**self._sandbox_env, **credentials_env(ref.harness, settings.pass_api_keys)}
             await sandbox.start(workspace, env, settings.checker_time_s + SANDBOX_MARGIN_S)
             for last_try in (False, True):
                 end = await run_session(

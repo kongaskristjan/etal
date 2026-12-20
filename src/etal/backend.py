@@ -6,8 +6,8 @@ to run its agents in it.
   module serves the two things a container can reach: a second listener with the agent API only
   (never the human's interface), and the allowlisting proxy. Every container gets the agent kit,
   the fake agent and the agents' shared home directory mounted where `docker/Dockerfile` expects
-  them, and over that home the host user's Claude Code login file unless `share_host_logins` is
-  off.
+  them, and over that home the host user's Claude Code login file, with subscription billing
+  unless `share_host_logins` is off.
 """
 
 import asyncio
@@ -27,6 +27,7 @@ from etal.harness import fake_agent
 from etal.harness.credentials import (
     CLAUDE_LOGIN,
     CODEX_LOGIN,
+    Billing,
     host_claude_login,
     shared_login_volumes,
 )
@@ -84,7 +85,9 @@ def denied_host_logger(storage: Storage) -> Callable[[str, str], None]:
 
 def _log_login(cli: str, login: Path) -> None:
     state = "" if login.is_file() and login.stat().st_size else " (none there)"
-    logger.info("Docker sandboxes use the %s login in %s%s", cli, login, state)
+    logger.info(
+        "With subscription billing, Docker sandboxes use the %s login in %s%s", cli, login, state
+    )
 
 
 class _Listener(uvicorn.Server):
@@ -118,21 +121,28 @@ async def _docker_backend(config: Config, storage: Storage) -> AsyncIterator[Bac
         "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
     }
     host_login = host_claude_login()
-    login_volumes = shared_login_volumes(config.share_host_logins, host_login, home, HOME_PATH)
+    shared = config.share_host_logins and host_login.is_file()
+    _log_login("Claude Code", host_login if shared else home / CLAUDE_LOGIN)
+    _log_login("Codex", home / CODEX_LOGIN)
     volumes = [
         f"{data_dir / KIT_DIR}:{KIT_PATH}:ro",
         f"{fake_agent.__file__}:{FAKE_AGENT_PATH}:ro",
         f"{home}:{HOME_PATH}",
-        *login_volumes,
     ]
-    _log_login("Claude Code", host_login if login_volumes else home / CLAUDE_LOGIN)
-    _log_login("Codex", home / CODEX_LOGIN)
 
-    def new_sandbox() -> DockerSandbox:
+    def new_sandbox(billing: Billing) -> DockerSandbox:
+        """A container that shares the host's login only with subscription billing. With API
+        billing the placeholder of the mount is left alone: unlinking it would also unmount the
+        login of running containers."""
+        login_volumes = []
+        if billing == Billing.SUBSCRIPTION:
+            login_volumes = shared_login_volumes(
+                config.share_host_logins, host_login, home, HOME_PATH
+            )
         return DockerSandbox(
             config.docker_image,
             instance,
-            volumes=volumes,
+            volumes=[*volumes, *login_volumes],
             env=env,
             gpus=bool(config.gpus_mb),
             clients=proxy.clients,

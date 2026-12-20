@@ -112,10 +112,28 @@ class Switch(Field):
         return [Leaf(self.label, "on" if value else "off")]
 
 
-class ApiKeysSwitch(Switch):
-    """A switch that also names the API key variables set in the server's environment."""
+@dataclass(frozen=True)
+class Choice(Field):
+    """One of fixed values, as a dropdown; `choices` are (value, label) pairs."""
 
-    widget = "api_keys_switch"
+    choices: tuple[tuple[str, str], ...] = ()
+
+    widget: ClassVar[str] = "choice"
+
+    def to_form(self, value: str) -> dict[str, str]:
+        return {self.name: str(value)}
+
+    def from_form(self, form: Form) -> str:
+        return form.get(self.name, "").strip()
+
+    def leaves(self, value: str) -> list[Leaf]:
+        return [Leaf(self.label, dict(self.choices).get(value, str(value)))]
+
+
+class BillingChoice(Choice):
+    """The billing dropdown, with a warning about API keys missing on the server."""
+
+    widget = "billing"
 
 
 class PerType(Field):
@@ -327,12 +345,13 @@ GROUPS = (
                 "Writes the overview of all reports when you ask for one on the Reports page. "
                 "It has the budgets of any agent.",
             ),
-            ApiKeysSwitch(
-                "pass_api_keys",
-                "Passes ANTHROPIC_API_KEY and CODEX_API_KEY from the server's environment to "
-                "agents, the duplicate checker and the overview agent. With a key they are billed "
-                "per token at API prices instead of using the subscription login. "
-                "CLAUDE_CODE_OAUTH_TOKEN, a subscription token, is always passed.",
+            BillingChoice(
+                "billing",
+                "Subscription: agents use your Claude or ChatGPT plan, through your login or "
+                "CLAUDE_CODE_OAUTH_TOKEN, and count against its usage limits. API: agents use "
+                "ANTHROPIC_API_KEY or CODEX_API_KEY from the server's environment, and every "
+                "token is billed at API prices.",
+                choices=(("subscription", "Subscription"), ("api", "API key")),
             ),
         ),
     ),

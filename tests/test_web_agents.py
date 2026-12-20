@@ -36,7 +36,7 @@ def client(tmp_path):
     app = create_app(
         Config(data_dir=tmp_path),
         harnesses={"fake": FakeHarness(), "claude": ClaudeHarness(), "sleep": SleepHarness()},
-        sandbox_factory=lambda: SubprocessSandbox(interrupt_grace=0.05),
+        sandbox_factory=lambda billing: SubprocessSandbox(interrupt_grace=0.05),
     )
     with TestClient(app, follow_redirects=False) as client:
         client.storage = app.state.storage

@@ -17,6 +17,7 @@ from test_harness_session import ScriptHarness
 
 from etal.app import create_app
 from etal.config import Config
+from etal.harness.credentials import Billing
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, session_log
 from etal.settings import ModelChoice, ModelRef, current_settings, save_settings
@@ -133,6 +134,15 @@ async def test_crashed_agent_is_failed_and_frees_its_slot(swarm):
     assert crashed.failure_reason.endswith("the end of its session log shows what happened.")
     assert "scripted crash" in session_log(storage, crashed.id).read_text()
     assert swarm.orchestrator.active_agent_ids == []
+
+
+async def test_api_billing_without_the_key_fails_the_agent_before_it_starts(swarm, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    claude = (ModelChoice("claude", "claude-haiku-5-5"),)
+    agent, *_ = await run_agents(swarm, models=claude, billing=Billing.API)
+    assert agent.status == AgentStatus.FAILED and agent.started_at is None
+    assert "but ANTHROPIC_API_KEY is not set" in agent.failure_reason
+    assert not session_log(swarm.storage, agent.id).exists()
 
 
 async def test_agent_out_of_budget_submits_in_the_wrap_up(tmp_path):

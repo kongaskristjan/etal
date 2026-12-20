@@ -23,10 +23,10 @@ Environment variables:
 - `SANDBOX` - where agents run: `subprocess` (default; plain local processes without isolation, for development) or `docker` (see [Running real agents on a GPU node](#running-real-agents-on-a-gpu-node)).
 - `DOCKER_IMAGE` - the image of the Docker sandboxes (default `etal-agent`, built by `make image`).
 - `SHARE_HOST_LOGINS` - whether the Docker sandboxes use your own Claude Code login (default `1`; `0` for the login made by `make login-claude`, eg. to run the agents on another account).
-- `CLAUDE_CODE_OAUTH_TOKEN` - a subscription token of Claude Code (from `claude setup-token`); if set, passed to the Claude agents, which then use it instead of a login.
-- `ANTHROPIC_API_KEY`, `CODEX_API_KEY` - API keys, passed to the agents of that CLI only when **Pass API keys to agents** is on in the settings. Agents with a key are billed per token at API prices instead of using the subscription.
+- `CLAUDE_CODE_OAUTH_TOKEN` - a subscription token of Claude Code (from `claude setup-token`); with **Billing** *Subscription* (the default) passed to the Claude agents, which then use it instead of a login.
+- `ANTHROPIC_API_KEY`, `CODEX_API_KEY` - API keys, passed to the agents of that CLI only with **Billing** *API key* in the settings, and then nothing of a subscription is: agents are billed per token at API prices. An agent whose key is not set fails at its start, with the missing variable named on the Agents page.
 
-With the subprocess sandbox, real agents use the CLI logins of your own account (or the token or keys above). Claude Code is started with `--safe-mode`, so your personal `CLAUDE.md`, skills, hooks, plugins and MCP servers do not reach the agents.
+With the subprocess sandbox, real agents use the CLI logins of your own account (or the token or keys above; with API billing a key always wins over a login). Claude Code is started with `--safe-mode`, so your personal `CLAUDE.md`, skills, hooks, plugins and MCP servers do not reach the agents.
 
 ## The interface
 
@@ -62,7 +62,7 @@ Steer the swarm directly: queue a number of agents of one type (independent, com
 
 ### Settings
 
-- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; optional cost and time budgets per agent; the models and harnesses agents are drawn from; GPU, network and storage limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
+- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; optional cost and time budgets per agent; the models and harnesses agents are drawn from and whether they bill a subscription or an API key; GPU, network and storage limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
 - **Apply.** A save takes effect for the agents spawned after it, without a restart. Agents at work keep the settings they started with.
 - **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and links the agents spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
 - **Restore.** *Load into the form* on an old revision fills the form with its values; saving puts them in effect as a new revision.
@@ -91,8 +91,8 @@ SANDBOX=docker make run
 
 - **Logins.** `DATA_DIR/home` is the home directory of every container. Claude Code agents use your own login: every container mounts your `~/.claude/.credentials.json` (in `CLAUDE_CONFIG_DIR` if you set it) read-write at the same place in its home, so you log in once. Nothing else of your home is mounted. Without a login of your own, or with `SHARE_HOST_LOGINS=0`, they use the one `make login-claude` keeps in `DATA_DIR/home`. Codex agents always use the login of `make login-codex` there: Codex saves a renewed token by replacing its file, which fails on a mounted file. The server log names the login file of each CLI at startup.
 - **Token renewal.** A token an agent renews reaches your own file. One your own session renews (Claude Code replaces the file then) reaches the containers started after it, not those already running; if a running agent then needs to renew too, it fails with an expired login.
-- **Keys instead of logins:** start with `CLAUDE_CODE_OAUTH_TOKEN` (a one-year subscription token printed by `claude setup-token`) in the environment, or with `ANTHROPIC_API_KEY` or `CODEX_API_KEY` and **Pass API keys to agents** turned on in the settings (billed at API prices). A passed key or token wins over a login.
-- **Codex with a login:** all agents use the one login file in `DATA_DIR/home`, which Codex renews about every 8 days. The agents should pick up each other's renewals, as Codex takes a lock and reads the file again before it renews; this has not been seen running. Do not copy that file elsewhere and use both copies: OpenAI warns that a renewal of one copy leaves the other with a spent token. To keep renewals out of a long run, log in again before it, or use `CODEX_API_KEY` with **Pass API keys to agents** on.
+- **Keys instead of logins:** start with `CLAUDE_CODE_OAUTH_TOKEN` (a one-year subscription token printed by `claude setup-token`) in the environment, or with `ANTHROPIC_API_KEY` or `CODEX_API_KEY` and **Billing** set to *API key* in the settings (billed at API prices; then your login is not mounted either). A passed key or token wins over a login.
+- **Codex with a login:** all agents use the one login file in `DATA_DIR/home`, which Codex renews about every 8 days. The agents should pick up each other's renewals, as Codex takes a lock and reads the file again before it renews; this has not been seen running. Do not copy that file elsewhere and use both copies: OpenAI warns that a renewal of one copy leaves the other with a spent token. To keep renewals out of a long run, log in again before it, or use `CODEX_API_KEY` with **Billing** set to *API key*.
 - The server log shows `Docker sandboxes: agent API on http://<gateway>:<port>, proxy on ...` and, with GPUs, the GPU pool holds their real memory instead of the fake GPU.
 
 ### Checklist, cheapest first

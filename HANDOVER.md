@@ -32,7 +32,7 @@ Go through the checklist in `README.md`, "Running real agents on a GPU node"; it
 
      It must answer; on the host the file must have the same inode, a newer time and an `expiresAt` in the future, and `claude -p "say ok"` must still work there. If the host's file still says 0, or the host is logged out, single-file mounting does not work: use `CLAUDE_CODE_OAUTH_TOKEN` (below) and correct the "Token renewal" bullet in `README.md`.
   3. *A renewal on the host does not reach running containers.* Claude Code replaces the file on the host, and a running container keeps the old one. An agent that then has to renew fails with an expired login. Watch for this when you use Claude Code yourself during a swarm.
-  - `CLAUDE_CODE_OAUTH_TOKEN` (one year, from `claude setup-token`) has no renewals and is the robust choice for long runs. It is passed to agents whenever it is set.
+  - `CLAUDE_CODE_OAUTH_TOKEN` (one year, from `claude setup-token`) has no renewals and is the robust choice for long runs. It is passed to agents whenever it is set and *Billing* is *Subscription*.
 - **Codex logins are not shared.** Codex saves a renewed token by rename only (`codex-rs/login/src/auth/storage.rs`), which fails on a file mounted on its own and would leave the host with a spent token. Codex agents use the login of `make login-codex` in `DATA_DIR/home`. Sharing would need the host's whole `~/.codex` directory mounted into the containers, with `auth.json` in the agents' home as a symlink into it (Codex follows the symlink before renaming). That shows agents more of your home, so it is undecided. The alternative is to copy only `auth.json` between the host's and the agents' home in both directions, the newer file winning, at server start and whenever an agent starts or ends; OpenAI's CI guidance describes this write-back for separate copies. Not built.
 - **Several Codex agents on one login.** They share the one `auth.json` in `DATA_DIR/home`. Per the source, a renewal takes a lock in that directory and reads the file again first, so a second agent should adopt the first one's renewal. Never seen running, and a renewal only happens about every 8 days, so a short run does not exercise it.
 - **GPUs.** Detection through `nvidia-smi`, a lease with real torch (`etal_gpu.request_gpu`), and that torch numbers the devices like `nvidia-smi` on a node with different GPUs.
@@ -41,7 +41,7 @@ Go through the checklist in `README.md`, "Running real agents on a GPU node"; it
   - The fixtures in `tests/fixtures/codex/constructed/` are hand-written. Replace them with recorded streams from `codex-check/` (scrubbed of home paths and session ids), as was done for Claude in `tests/fixtures/claude/`.
   - Then one real Codex agent in Docker, which is also the first run of Codex through the proxy.
 - **Claude Code in Docker.** `--safe-mode` together with the home shared by all containers, and several agents on one login at the same time.
-- **The API key switch with a real CLI.** *Pass API keys to agents* is covered by unit tests only: with it off and `ANTHROPIC_API_KEY` set on the server, the first line of a real agent's `logs/session.log` must contain `"apiKeySource":"none"`.
+- **Billing with a real CLI.** The *Billing* setting is covered by unit tests only: with *Subscription* and `ANTHROPIC_API_KEY` set on the server, the first line of a real agent's `logs/session.log` must contain `"apiKeySource":"none"`; with *API key* it must name `ANTHROPIC_API_KEY`, and in Docker `claude auth status` in a container must show no login of yours.
 - **The overview agent with a real model.** The overview prompt has only run with the fake agent.
 
 ## 2. Known gaps
@@ -68,5 +68,5 @@ Not built. Each is small; none blocks a first real swarm.
 - The citations of an overview do not appear under "Cited by" of the reports it cites.
 - The workspace of a done agent is deleted by default (the *Delete the workspaces of ended agents* setting).
 - The swarm pauses itself after three failed agents in a row (*Pause after failures*).
-- `CLAUDE_CODE_OAUTH_TOKEN` counts as a subscription login and is passed to agents without the *Pass API keys to agents* setting.
+- `CLAUDE_CODE_OAUTH_TOKEN` counts as a subscription login: it is passed to agents with *Subscription* billing only.
 - `SHARE_HOST_LOGINS` is on by default, and a host login shadows one made with `make login-claude`.

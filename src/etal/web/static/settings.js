@@ -122,11 +122,21 @@
     form.dataset.dirty = "";
   });
 
+  /* The warning about missing API keys only applies to API billing. */
+  function showBillingWarning(select) {
+    var warning = select.closest(".control").querySelector("[data-billing-warning]");
+    if (warning) {
+      warning.hidden = select.value !== "api";
+    }
+  }
+
   form.addEventListener("change", function (event) {
     if (event.target.matches(HARNESS)) {
       switchHarness(event.target);
     } else if (event.target.matches("[data-model-select]")) {
       chooseModel(event.target);
+    } else if (event.target.matches("[name='billing']")) {
+      showBillingWarning(event.target);
     }
   });
 

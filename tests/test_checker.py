@@ -105,7 +105,7 @@ def make_checker(storage, harness, **settings):
     return SessionChecker(
         storage,
         {"fake": FakeHarness(), "script": harness},
-        lambda: RecordingSandbox(interrupt_grace=0.05),
+        lambda billing: RecordingSandbox(interrupt_grace=0.05),
         lambda: settings,
     )
 

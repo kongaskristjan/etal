@@ -119,16 +119,24 @@ def test_a_switch_is_off_when_its_checkbox_is_not_posted(client):
     assert 'name="delete_workspaces" value="on" aria' in client.get("/settings").text
 
 
-def test_api_key_switch_names_the_keys_set_on_the_server(client, monkeypatch):
+def test_billing_warns_of_the_api_keys_missing_for_the_listed_harnesses(client, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("CODEX_API_KEY", raising=False)
-    page = client.get("/settings").text
-    assert 'name="pass_api_keys" value="on" aria' in page
-    assert "No API key is set on the server." in page
-
     monkeypatch.setenv("CODEX_API_KEY", "sk-secret")
     page = client.get("/settings").text
-    assert "Set on the server: CODEX_API_KEY<" in page and "sk-secret" not in page
+    assert '<option value="subscription" selected>Subscription</option>' in page
+    assert "data-billing-warning" not in page  # only fake agents, which need no key
+
+    models = (ModelChoice("claude", "claude-opus-5-5"), ModelChoice("codex", "gpt-6-luna"))
+    save_settings(client.storage, dataclasses.replace(Settings(), models=models))
+    page = client.get("/settings").text
+    assert '<p class="field-warning" data-billing-warning hidden>' in page
+    assert "ANTHROPIC_API_KEY is not set on the server" in page and "sk-secret" not in page
+
+    assert save(client, billing="api").status_code == 303
+    assert current_settings(client.storage)[0].billing == "api"
+    page = client.get("/settings").text
+    assert '<option value="api" selected>API key</option>' in page
+    assert '<p class="field-warning" data-billing-warning>' in page
 
 
 def test_problems_are_shown_with_the_entered_values(client):

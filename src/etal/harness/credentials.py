@@ -2,13 +2,15 @@
 passed into the sandboxes of a harness, and which login files of the host's user the Docker
 sandboxes share.
 
-A subscription token is always passed. An API key bills per token at API prices, so it is
-passed only when the `pass_api_keys` setting is on. A CLI without any of them uses its login in
-the sandbox's home directory.
+The `billing` setting decides. With subscription billing, the subscription token is passed and
+the Docker sandboxes share the host's Claude Code login; API keys are never passed. With API
+billing, only the harness's API key is passed and no login is shared; an agent whose key is not
+set fails before it starts, instead of falling back to a login it finds in its home.
 """
 
 import os
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from enum import StrEnum
 from pathlib import Path
 
 # The logins, relative to the home directory.
@@ -25,17 +27,43 @@ SUBSCRIPTION_TOKEN_VARIABLES: Mapping[str, tuple[str, ...]] = {
 }
 
 
-def credentials_env(harness: str, pass_api_keys: bool) -> dict[str, str]:
-    """The credential variables of `harness` that are set in the orchestrator's environment."""
-    names = SUBSCRIPTION_TOKEN_VARIABLES.get(harness, ())
-    if pass_api_keys:
-        names += API_KEY_VARIABLES.get(harness, ())
+class Billing(StrEnum):
+    """How the LLM usage of agents is paid for."""
+
+    SUBSCRIPTION = "subscription"
+    API = "api"
+
+
+class MissingApiKey(Exception):
+    """API billing is selected, but the harness's API key is not set; the message says so."""
+
+
+def credentials_env(harness: str, billing: Billing) -> dict[str, str]:
+    """The credential variables of `harness` for `billing`, from the orchestrator's environment.
+
+    Raises `MissingApiKey` with API billing when a key of the harness is not set.
+    """
+    if billing == Billing.API:
+        if missing := missing_api_keys([harness]):
+            raise MissingApiKey(
+                f"API billing is selected in the settings, but {' and '.join(missing)} is not "
+                "set in the server's environment. Set it and restart the server, or choose "
+                "subscription billing."
+            )
+        names = API_KEY_VARIABLES.get(harness, ())
+    else:
+        names = SUBSCRIPTION_TOKEN_VARIABLES.get(harness, ())
     return {name: os.environ[name] for name in names if os.environ.get(name)}
 
 
-def api_keys_set() -> list[str]:
-    """The names of the API key variables that are set in the orchestrator's environment."""
-    return [name for names in API_KEY_VARIABLES.values() for name in names if os.environ.get(name)]
+def missing_api_keys(harnesses: Iterable[str]) -> list[str]:
+    """The API key variables of `harnesses` that are not set in the orchestrator's environment."""
+    return [
+        name
+        for harness in sorted(set(harnesses))
+        for name in API_KEY_VARIABLES.get(harness, ())
+        if not os.environ.get(name)
+    ]
 
 
 def host_claude_login() -> Path:

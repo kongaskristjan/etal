@@ -86,7 +86,7 @@ The orchestrator spawns regular agents with a random type. The agent types are c
 
 A full overview is written for the human only: it is never given to another agent (not sampled, not fetchable, not shown to the duplication checker), and neither the overview nor its citations count as research.
 
-For improved diversity, different models and coding harnesses are sampled. Initially Claude Code and Codex will be supported, each as the vendor's unmodified CLI, authenticated with either a subscription login or an API key. An API key in the orchestrator's environment is passed into the sandboxes of its harness. Subscription logins live in one agent home directory inside the data directory, which is the home of every container and which the human logs into once per CLI; nothing of the human's own home is mounted.
+For improved diversity, different models and coding harnesses are sampled. Initially Claude Code and Codex will be supported, each as the vendor's unmodified CLI, authenticated with either a subscription login or an API key. A setting chooses between the two: with subscription billing no API key reaches the sandboxes, with API billing the API key in the orchestrator's environment is passed into the sandboxes of its harness and no subscription login is used. Subscription logins live in one agent home directory inside the data directory, which is the home of every container and which the human logs into once per CLI; nothing of the human's own home is mounted.
 
 Note that the exact parameters and prompts of each of the researchers should be changeable during a swarm session.
 

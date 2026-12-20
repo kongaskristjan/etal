@@ -9,9 +9,11 @@ import math
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, fields
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
+from etal.harness.credentials import Billing
 from etal.harness.models import harness_of
 from etal.storage import REGULAR_TYPES, AgentType, Storage
 
@@ -237,7 +239,7 @@ LABELS = {
     "delete_workspaces": "Delete the workspaces of ended agents",
     "network_allowlist": "Network allowlist",
     "models": "Models",
-    "pass_api_keys": "Pass API keys to agents",
+    "billing": "Billing",
     "checker_model": "Duplicate checker model",
     "checker_prompt": "Duplicate checker prompt",
     "checker_time_s": "Duplicate check time limit (s)",
@@ -321,7 +323,7 @@ class Settings:
     delete_workspaces: bool = True
     network_allowlist: tuple[str, ...] = DEFAULT_NETWORK_ALLOWLIST
     models: tuple[ModelChoice, ...] = (ModelChoice("fake", "ok"),)
-    pass_api_keys: bool = False
+    billing: Billing = Billing.SUBSCRIPTION
     checker_model: ModelRef = ModelRef("fake", "checker")
     checker_prompt: str = DEFAULT_CHECKER_PROMPT
     checker_time_s: float = 600.0
@@ -511,6 +513,17 @@ def _scalar(name: str, kind: type, optional: bool = False) -> Callable[[Any], An
     return parse
 
 
+def _choice(name: str, kind: type[StrEnum]) -> Callable[[Any], StrEnum]:
+    def parse(value: Any) -> StrEnum:
+        try:
+            return kind(value)
+        except (ValueError, TypeError):
+            choices = " or ".join(f"`{choice}`" for choice in kind)
+            raise _Invalid(f"{LABELS[name]} must be {choices}, not {value!r}.") from None
+
+    return parse
+
+
 def _type_map(name: str, noun: str, kind: type, defaults: Mapping[AgentType, Any]) -> Callable:
     def parse(value: Any) -> dict[AgentType, Any]:
         if not isinstance(value, Mapping):
@@ -553,6 +566,7 @@ _PARSERS: dict[str, Callable[[Any], Any]] = {
     ),
     "models": _models,
     "network_allowlist": _hosts,
+    "billing": _choice("billing", Billing),
 }
 _PARSERS |= {name: lambda value: _model(value, weighted=False) for name in _MODEL_REFS}
 _PARSERS |= {name: _scalar(name, float, optional=True) for name in _OPTIONAL_LIMITS}

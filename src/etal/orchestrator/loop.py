@@ -20,7 +20,7 @@ from etal.agentkit import install_kit
 from etal.harness.base import Harness
 from etal.harness.claude import ClaudeHarness
 from etal.harness.codex import CodexHarness
-from etal.harness.credentials import credentials_env
+from etal.harness.credentials import Billing, MissingApiKey, credentials_env
 from etal.harness.fake import FakeHarness
 from etal.harness.transcript import orchestrator_line
 from etal.orchestrator.api import (
@@ -77,7 +77,8 @@ def session_log(storage: Storage, agent_id: str) -> Path:
 class Orchestrator:
     """The swarm of one data directory. Use it as an async context manager, or `start`/`stop`.
 
-    `base_url` is where the agents reach `router`, which the app has to mount. `gpus_mb` is
+    `base_url` is where the agents reach `router`, which the app has to mount.
+    `sandbox_factory(billing)` makes a sandbox for a session billed that way. `gpus_mb` is
     the memory of the node's GPUs; without any, agents share the fake GPU of the settings.
     `kit_path` is where the sandboxes see the agent kit, if not at its host path. `tick_s` is
     how often the settings and assignments are looked at when nothing else happens; `wake`
@@ -91,7 +92,7 @@ class Orchestrator:
         base_url: str,
         *,
         harnesses: Mapping[str, Harness] | None = None,
-        sandbox_factory: Callable[[], Sandbox] | None = None,
+        sandbox_factory: Callable[[Billing], Sandbox] | None = None,
         sandbox_env: Mapping[str, str] | None = None,
         gpus_mb: Sequence[int] = (),
         kit_path: str | None = None,
@@ -107,7 +108,7 @@ class Orchestrator:
         self._kit = (storage.data_dir / KIT_DIR).resolve()
         install_kit(self._kit)
         self._kit_path = kit_path or str(self._kit)
-        self._new_sandbox = sandbox_factory or (lambda: SubprocessSandbox(path=[self._kit]))
+        self._new_sandbox = sandbox_factory or (lambda billing: SubprocessSandbox(path=[self._kit]))
         self._sandbox_env = dict(sandbox_env or {})
         self.checker = SessionChecker(
             storage, self.harnesses, self._new_sandbox, self.settings, self._sandbox_env
@@ -289,7 +290,7 @@ class Orchestrator:
         Cancelling the task is a deliberate stop, by a shutdown or by `stop_agent`: the agent
         fails, but does not count as a failure in a row.
         """
-        sandbox = self._new_sandbox()
+        sandbox = self._new_sandbox(settings.billing)
         self._submitted[agent.id] = asyncio.Event()
         failure: str | None = SHUTDOWN_REASON
         stopped = False
@@ -298,6 +299,8 @@ class Orchestrator:
         except asyncio.CancelledError:
             stopped = True
             raise
+        except MissingApiKey as error:
+            failure = str(error)
         except OSError as error:
             failure = f"The {agent.harness} harness could not be run: {error}"
         except Exception as error:
@@ -384,7 +387,7 @@ class Orchestrator:
         log_hint = "the end of its session log shows what happened."
         env = {
             **self._sandbox_env,
-            **credentials_env(agent.harness, settings.pass_api_keys),
+            **credentials_env(agent.harness, settings.billing),
             "ETAL_URL": self._base_url,
             "ETAL_TOKEN": agent.api_token,
             "PYTHONPATH": self._kit_path,

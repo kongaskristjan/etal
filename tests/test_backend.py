@@ -15,7 +15,14 @@ from test_loop import until
 from etal.app import create_app
 from etal.backend import denied_host_logger, sandbox_backend
 from etal.config import Config
-from etal.harness.credentials import credentials_env, host_claude_login, shared_login_volumes
+from etal.harness.credentials import (
+    Billing,
+    MissingApiKey,
+    credentials_env,
+    host_claude_login,
+    missing_api_keys,
+    shared_login_volumes,
+)
 from etal.settings import current_settings, save_settings
 from etal.storage import AgentStatus, AgentType, Storage
 
@@ -50,18 +57,21 @@ async def test_subprocess_backend_uses_localhost_and_no_docker(tmp_path, fake_do
     assert fake_docker.calls() == []
 
 
-def test_api_keys_are_passed_only_when_enabled_and_subscription_tokens_always(monkeypatch):
+def test_billing_decides_between_subscription_token_and_api_key(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant")
     monkeypatch.setenv("CODEX_API_KEY", "sk-codex")
-    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
-    assert credentials_env("claude", pass_api_keys=False) == {}
-    assert credentials_env("codex", pass_api_keys=False) == {}
-    assert credentials_env("claude", pass_api_keys=True) == {"ANTHROPIC_API_KEY": "sk-ant"}
-    assert credentials_env("codex", pass_api_keys=True) == {"CODEX_API_KEY": "sk-codex"}
-    assert credentials_env("fake", pass_api_keys=True) == {}
-
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-oat")
-    assert credentials_env("claude", pass_api_keys=False) == {"CLAUDE_CODE_OAUTH_TOKEN": "sk-oat"}
+    subscription, api = Billing.SUBSCRIPTION, Billing.API
+    assert credentials_env("claude", subscription) == {"CLAUDE_CODE_OAUTH_TOKEN": "sk-oat"}
+    assert credentials_env("codex", subscription) == {}
+    assert credentials_env("claude", api) == {"ANTHROPIC_API_KEY": "sk-ant"}
+    assert credentials_env("codex", api) == {"CODEX_API_KEY": "sk-codex"}
+    assert credentials_env("fake", api) == {}
+
+    monkeypatch.delenv("CODEX_API_KEY")
+    assert missing_api_keys(["codex", "fake", "claude", "codex"]) == ["CODEX_API_KEY"]
+    with pytest.raises(MissingApiKey, match="but CODEX_API_KEY is not set"):
+        credentials_env("codex", api)
 
 
 def test_host_claude_login_follows_claude_config_dir(monkeypatch, tmp_path):
@@ -132,6 +142,8 @@ async def test_fake_swarm_runs_in_docker_sandboxes(tmp_path, fake_docker, monkey
         await until(lambda: not app.state.orchestrator.active_agent_ids)
         [agent] = storage.list_agents()
         assert (agent.status, agent.failure_reason) == (AgentStatus.DONE, None)
+        api = app.state.orchestrator._new_sandbox(Billing.API)
+        assert all(".credentials.json" not in volume for volume in api._volumes)
 
         run = next(call for call in fake_docker.calls() if call[0] == "run")
         env = dict(

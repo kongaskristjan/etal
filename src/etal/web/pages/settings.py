@@ -8,7 +8,7 @@ from itertools import zip_longest
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from etal.harness.credentials import api_keys_set
+from etal.harness.credentials import missing_api_keys
 from etal.harness.models import CURRENT_MODELS
 from etal.settings import REGULAR_TYPES, Settings, SettingsError, current_settings
 from etal.storage import SettingsRevision, Storage
@@ -88,7 +88,10 @@ def _form_page(
             "types": REGULAR_TYPES,
             "harnesses": tuple(request.app.state.orchestrator.harnesses),
             "models": CURRENT_MODELS,
-            "api_keys_set": api_keys_set(),
+            # The API keys that agents of the harnesses in the form would lack.
+            "missing_api_keys": missing_api_keys(
+                value for key, value in form.items() if key.endswith(".harness")
+            ),
         },
     }
     response = render(request, "settings/form.html", context)

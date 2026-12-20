@@ -16,9 +16,24 @@
 <label class="switch"><input type="checkbox" id="input-{{ field.name }}" name="{{ field.name }}" value="on"{% if values[field.name] == "on" %} checked{% endif %} aria-describedby="hint-{{ field.name }}"></label>
 {% endmacro %}
 
-{% macro api_keys_switch(field, values, options) %}
-{{ switch(field, values, options) }}
-<span class="dim">{% if options.api_keys_set %}Set on the server: {{ options.api_keys_set | join(", ") }}{% else %}No API key is set on the server.{% endif %}</span>
+{% macro choice(field, values, options) %}
+<select id="input-{{ field.name }}" name="{{ field.name }}" aria-describedby="hint-{{ field.name }}">
+  {% for value, label in field.choices %}
+  <option value="{{ value }}"{% if values[field.name] == value %} selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{# With API billing, the keys that agents of the listed harnesses would lack; settings.js shows
+   the warning while "api" is chosen. #}
+{% macro billing(field, values, options) %}
+{{ choice(field, values, options) }}
+{% set missing = options.missing_api_keys %}
+{% if missing %}
+<p class="field-warning" data-billing-warning{% if values[field.name] != "api" %} hidden{% endif %}>
+  {{ missing | join(" and ") }} {{ "is" if missing | length == 1 else "are" }} not set on the server, so agents that need {{ "it" if missing | length == 1 else "them" }} fail at their start. Set {{ "it" if missing | length == 1 else "them" }} in the server's environment and restart the server.
+</p>
+{% endif %}
 {% endmacro %}
 
 {% macro text(field, values, options) %}
