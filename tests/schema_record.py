@@ -107,6 +107,7 @@ def build_sample(storage: Storage, scratch: Path) -> None:
         Settings(),
         goal="Find a better optimiser",
         agent_instructions="Research.",
+        delegation_prompt="Delegate experiments.",
         checker_prompt="Check.",
         overview_prompt="Summarise.",
         concurrency=3,

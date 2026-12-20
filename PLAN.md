@@ -38,7 +38,7 @@ The goal is to maximize the research efficiency, diversity and scalability. In o
 
 Every agent is given a clean container with the ability to write and run any scripts. The sandbox itself is tightly limited: network access is restricted to the agent's LLM provider and an allowlist of package sources, datasets and paper sites. Regular agents also get their slice of GPU. Most regular agents also receive other agents' reports, with reproducing code and artifacts.
 
-Every regular agent's goal is to produce a single report with a well-supported finding. Negative results are just as valid as positive ones. The agent is allowed to launch sub-agents to pursue in the proposed direction.
+Every regular agent's goal is to produce a single report with a well-supported finding. Negative results are just as valid as positive ones. By default the researcher chooses what to test within its accepted direction, delegates implementation and experiments to one sub-agent, and interprets the results itself. The human can edit this guidance or turn it off in Settings.
 
 ### 2.1 Agent lifecycle
 

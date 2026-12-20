@@ -20,6 +20,7 @@ from etal.config import Config
 from etal.harness.credentials import Billing
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, session_log
+from etal.orchestrator.prompts import agent_prompt, checker_prompt, overview_prompt
 from etal.orchestrator.sessions import MODEL_FILE
 from etal.settings import (
     DEFAULT_AGENT_TYPES,
@@ -137,7 +138,23 @@ async def test_agent_runs_to_a_stored_report(swarm):
     assert prompt.startswith("You are one researcher")
     assert "## Research goal\n\nUnderstand logistic regression." in prompt
     assert "## Your objective\n\nYour agent type is independent. Uncover" in prompt
+    assert prompt.endswith(current_settings(storage)[0].delegation_prompt + "\n")
+    assert "one sub-agent" in prompt
     assert "budget" not in prompt.lower()
+
+
+async def test_custom_delegation_applies_only_to_new_researcher_prompts_when_enabled(swarm):
+    guidance = "Delegate the implementation.\nReview the measurements."
+    configure(swarm, agent_instructions="Study this.", delegation_prompt=guidance)
+    settings = current_settings(swarm.storage)[0]
+    agent = swarm.storage.create_agent(
+        type="independent", harness="fake", model="mocked", cost_budget_usd=None, time_budget_s=60
+    )
+    plain = agent_prompt(dataclasses.replace(settings, encourage_delegation=False), agent)
+    assert plain.startswith("Study this.\n") and guidance not in plain
+    assert agent_prompt(settings, agent) == plain + "\n" + guidance + "\n"
+    assert guidance not in checker_prompt(settings, agent.type, ["Test this."])
+    assert guidance not in overview_prompt(settings, agent, 1, "reports/overview/")
 
 
 async def test_crashed_agent_is_failed_and_frees_its_slot(swarm):

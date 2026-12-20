@@ -143,6 +143,21 @@ def test_a_switch_is_off_when_its_checkbox_is_not_posted(client):
     assert 'name="delete_workspaces" value="on" aria' in client.get("/settings").text
 
 
+def test_delegation_prompt_survives_switching_off_and_on(client):
+    client.storage.add_settings_revision({"agent_instructions": "My existing instructions."})
+    assert 'name="encourage_delegation" value="on" checked' in client.get("/settings").text
+    text = "Ask one sub-agent to run the experiment."
+    assert save(client, encourage_delegation="", delegation_prompt=text).status_code == 303
+    settings, revision = current_settings(client.storage)
+    assert not settings.encourage_delegation
+    assert settings.agent_instructions == "My existing instructions."
+    assert text in client.get(f"/settings/revisions/{revision}").text
+    assert save(client, encourage_delegation="on").status_code == 303
+    assert current_settings(client.storage)[0] == dataclasses.replace(
+        settings, encourage_delegation=True, delegation_prompt=text
+    )
+
+
 def test_billing_warns_of_the_api_keys_missing_for_the_listed_harnesses(client, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("CODEX_API_KEY", "sk-secret")

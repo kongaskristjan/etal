@@ -82,7 +82,7 @@ returns the one direction that is accepted. Pursue that direction and no other. 
 instruction of your agent type lets you reproduce results, you may propose to reproduce one by \
 saying so in the direction and naming the report.
 3. Research: run your experiments in this directory, and get to the bottom of the questions \
-that come up on the way rather than touching many things lightly. You may launch sub-agents \
+that come up on the way rather than touching many things lightly. You may launch a sub-agent \
 to work on parts of the accepted direction. If `etal status` shows a GPU memory limit, \
 training scripts reserve their GPU memory through `etal_gpu` (see `etal --help`).
 4. Write the report in the folder that `etal status` names.
@@ -105,6 +105,13 @@ next to the text it supports; look at each figure you made before you describe i
 - The code that reproduces your results, in `code/`, with the commands to run it.
 - Citations of the reports you used, as relative links with a citation type (see \
 `etal submit --help`)."""
+
+DEFAULT_DELEGATION_PROMPT = """\
+You coordinate the research. Propose the directions yourself and decide what to test within \
+the accepted direction. Delegate the implementation and experiment runs to one sub-agent. \
+Ask it to return the measurements, any problems and the paths to the code and results. \
+Use the same sub-agent for follow-up runs. Review the evidence yourself, interpret the \
+findings and write and submit the report."""
 
 DEFAULT_CHECKER_PROMPT = """\
 You are the duplicate checker of a research swarm. An agent has proposed the research \
@@ -252,6 +259,8 @@ LABELS = {
     "running": "Running",
     "goal": "Research goal",
     "agent_instructions": "Agent instructions",
+    "encourage_delegation": "Encourage delegation",
+    "delegation_prompt": "Delegation prompt",
     "agent_types": "Agent types",
     "fallback_type": "Fallback type",
     "concurrency": "Concurrent agents",
@@ -335,6 +344,8 @@ class Settings:
     running: bool = False
     goal: str = ""
     agent_instructions: str = DEFAULT_AGENT_INSTRUCTIONS
+    encourage_delegation: bool = True
+    delegation_prompt: str = DEFAULT_DELEGATION_PROMPT
     agent_types: tuple[AgentType, ...] = DEFAULT_AGENT_TYPES
     fallback_type: str = "compound"
     """The type an agent continues as when all its directions are duplicates."""
@@ -365,6 +376,9 @@ class Settings:
         problems: list[str] = []
         set_ = object.__setattr__
         set_(self, "goal", self.goal.strip())
+        set_(self, "delegation_prompt", self.delegation_prompt.strip())
+        if self.encourage_delegation and not self.delegation_prompt:
+            problems.append("Delegation prompt must not be empty when delegation is encouraged.")
         for name in _REQUIRED_TEXT:
             set_(self, name, getattr(self, name).strip())
             if not getattr(self, name):

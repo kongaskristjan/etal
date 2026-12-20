@@ -191,6 +191,10 @@ def test_all_problems_are_reported_at_once():
         ),
         ({"overview_prompt": ""}, "Overview prompt must not be empty."),
         (
+            {"delegation_prompt": " "},
+            "Delegation prompt must not be empty when delegation is encouraged.",
+        ),
+        (
             {
                 "models": [
                     {"harness": "fake", "model": "mocked"},

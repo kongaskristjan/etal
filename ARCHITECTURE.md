@@ -505,7 +505,7 @@ flowchart LR
     several -->|off| one["one hit at random"]
 ```
 
-The agent row records the settings revision and the budgets of that moment. The prompt (`prompts.py`) is the `agent_instructions` setting followed by the goal, the type's objective, a sentence naming the seed reports it was given as its baseline, the instructions of its assignments, each with the reports picked for it, and, if the agent has one, the budget with what happens when it runs out; it is kept in `logs/prompt.md`.
+The agent row records the settings revision and budgets at launch. `agent_prompt` combines `agent_instructions`, the goal, the type's objective, seed reports, assignments and their selected reports, and any budget. With `encourage_delegation` on (the default), it appends the editable `delegation_prompt` to each new researcher's prompt. The switch controls only this text. The harness handles sub-agent creation. The complete prompt is kept in `logs/prompt.md`.
 
 ### Agent run
 

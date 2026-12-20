@@ -464,10 +464,21 @@ GROUPS = (
         (
             Text(
                 "agent_instructions",
-                "The start of every agent's prompt. The research goal, the instruction of the "
+                "The start of every researcher's prompt. The research goal, the instruction of the "
                 "agent's type, the instructions of the assignments it received and the budget, "
                 "if there is one, follow it.",
                 rows=16,
+            ),
+            Switch(
+                "encourage_delegation",
+                "Append the delegation prompt to each new researcher's instructions. Turning "
+                "this off still allows delegation. Codex does not report sub-agent usage.",
+            ),
+            Text(
+                "delegation_prompt",
+                "How to divide work between the researcher and a sub-agent. You can edit "
+                "and save this text even when Encourage delegation is off.",
+                rows=6,
             ),
             Text(
                 "checker_prompt",

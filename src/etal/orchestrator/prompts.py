@@ -47,6 +47,8 @@ def agent_prompt(
         )
     sections += _assignments(assignments, given)
     sections += _budget(agent)
+    if settings.encourage_delegation:
+        sections.append(settings.delegation_prompt)
     return "\n\n".join(sections) + "\n"
 
 
