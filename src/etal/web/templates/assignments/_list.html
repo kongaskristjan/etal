@@ -77,7 +77,7 @@
           {% endif %}
         </td>
         <td class="col-action">
-          {%- if entry.state != "stopped" %}
+          {%- if entry.state == "active" %}
           <form method="post" action="/assignments/{{ a.id }}/stop"
                 hx-post="/assignments/{{ a.id }}/stop" hx-target="#assignment-list" hx-swap="outerHTML"
                 hx-confirm="Stop assignment {{ a.id }}? No further agent receives it; agents that did keep it.">

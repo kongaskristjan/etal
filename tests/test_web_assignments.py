@@ -121,6 +121,7 @@ def test_list_change_and_stop(client):
         instruction="check it", probability=1.0, max_agents=3, report_ids=[warmup]
     )
     gone_type = storage.create_assignment(instruction="x", probability=0.5, agent_type="gone")
+    full = storage.create_assignment(instruction="once", probability=1.0, max_agents=1)
     done = storage.create_agent(
         type="criticize",
         harness="fake",
@@ -130,13 +131,17 @@ def test_list_change_and_stop(client):
         status=AgentStatus.DONE,
     )
     storage.update_agent(done.id, report_id=warmup, type="compound")
-    storage.record_received(done.id, [assignment.id])
+    storage.record_received(done.id, [assignment.id, full.id])
 
     page = client.get("/assignments/list").text
+    full_row = page[page.index(f'id="assignment-{full.id}"') :].split("</tr>")[0]
+    assert "reached its maximum" in full_row and "Change" in full_row
+    assert "Stop</button>" not in full_row
     assert "<html" not in page
     row = page[page.index(f'id="assignment-{assignment.id}"') :]
     assert "<b>100%</b> of all agents" in row and "3 at most" in row
     assert "<b>1</b> of 3 received" in row and 'chip chip-info">active' in row
+    assert "Stop</button>" in row
     assert f'<a class="agent-link" href="/agents/{done.id}"><code>{done.id}</code></a>' in row
     assert '<span class="chip chip-good">done</span>' in row and "became" in row
     assert f'class="result" href="/reports/{warmup}">Warmup helps</a>' in row
