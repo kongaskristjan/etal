@@ -130,7 +130,7 @@ async def test_crashed_agent_is_failed_and_frees_its_slot(swarm):
 
     assert crashed.status == AgentStatus.FAILED
     assert "fake session crashed with exit status 3" in crashed.failure_reason
-    assert str(session_log(storage, crashed.id)) in crashed.failure_reason
+    assert crashed.failure_reason.endswith("the end of its session log shows what happened.")
     assert "scripted crash" in session_log(storage, crashed.id).read_text()
     assert swarm.orchestrator.active_agent_ids == []
 

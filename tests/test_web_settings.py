@@ -210,6 +210,7 @@ def test_line_diff_leaves_out_distant_unchanged_lines():
 def test_header_shows_the_swarm_state_and_live_numbers_on_every_page(client):
     page = client.get("/reports").text
     assert 'class="swarm swarm-paused"' in page
+    assert 'set a research goal in <a href="/settings#goal">Settings</a>' in page
     assert 'hx-get="/settings/swarm" hx-trigger="every 5s"' in page
     assert "<b>0</b>/2 agents" in page and "<b>$0.00</b> spent" in page
 

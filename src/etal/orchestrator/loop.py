@@ -382,7 +382,7 @@ class Orchestrator:
         logs = storage.logs_dir(agent.id)
         (logs / PROMPT_FILE).write_text(prompt)
         harness = self.harnesses[agent.harness]
-        log_hint = f"the end of {session_log(storage, agent.id)} shows what happened."
+        log_hint = "the end of its session log shows what happened."
         env = {
             **self._sandbox_env,
             **credentials_env(agent.harness),

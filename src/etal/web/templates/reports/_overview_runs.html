@@ -16,7 +16,7 @@
       </p>
       {% if agent.human_message %}<p class="run-message">{{ agent.human_message }}</p>{% endif %}
       {% if agent.failure_reason %}<p class="run-failure">{{ agent.failure_reason }}</p>{% endif %}
-      <p class="entry-meta">agent {{ am.agent_link(agent.id) }} · {{ agent.model }} · {{ run.cost_usd | usd }} · <span title="{{ agent.created_at | when }}">asked {{ agent.created_at | ago }}</span></p>
+      <p class="entry-meta">agent {{ am.agent_link(agent.id) }} · {{ agent.model }} <span class="dim">via {{ agent.harness }}</span> · {{ run.cost_usd | usd }} · <span title="{{ agent.created_at | when }}">asked {{ agent.created_at | ago }}</span></p>
     </li>
     {% endfor %}
   </ul>
