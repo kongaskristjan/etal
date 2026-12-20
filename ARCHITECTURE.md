@@ -40,9 +40,8 @@ src/etal/
   storage/       persistence behind one client; re-exports Storage and the row types
     client.py              Storage: opens the connection, creates the schema, composes the areas
     base.py                StoreBase (connection + data dir shared by the areas), utc_now()
-    agents.py              AgentsStore: agents table, agent folders; AgentType, REGULAR_TYPES,
-                           AgentStatus
-    reports.py             ReportsStore: reports + citations tables, reports/ folders; ReportType,
+    agents.py              AgentsStore: agents table, agent folders; SpecialType, AgentStatus
+    reports.py             ReportsStore: reports + citations tables, reports/ folders;
                            CitationType
     proposals.py           ProposalsStore: ranked directions and checker verdicts; Verdict
     deliveries.py          DeliveriesStore: reports given to agents; DeliveryReason
@@ -96,7 +95,8 @@ src/etal/
   web/           the human UI: server-rendered pages with htmx
     __init__.py      install(app): discovers the pages, builds the navigation, mounts /static
     ui.py            shared by pages: templates, render(), NavEntry, formatting filters,
-                     form_values(), form_lists(), require_same_origin()
+                     form_values(), form_lists(), require_same_origin(), type_class(),
+                     type_choices()
     swarm.py         SwarmStatus for the header control; save_checked(), set_running()
     settings_form.py the Settings form as data: Field types, GROUPS, to_form(), from_form()
     settings_diff.py a revision's displayed values, changes between two revisions, line_diff()
@@ -157,17 +157,19 @@ classDiagram
     }
 ```
 
-Rows are returned as frozen dataclasses; timestamps are ISO 8601 UTC text; closed value sets (`AgentStatus`, `AgentType`, `ReportType`, `CitationType`, `DeliveryReason`, `Verdict`) are `StrEnum`s stored as their text.
+Rows are returned as frozen dataclasses; timestamps are ISO 8601 UTC text; closed value sets (`AgentStatus`, `SpecialType`, `CitationType`, `DeliveryReason`, `Verdict`) are `StrEnum`s stored as their text. Agent and report types are plain text.
 
 ### Types
 
 | | Values | Meaning |
 |---|---|---|
-| `REGULAR_TYPES` | `independent`, `compound`, `criticize` | The researchers: spawned at random, receive assignments, with an objective and a probability in the settings. |
-| `AgentType` | the regular types + `overview` | An agent row's type. `overview` is a special agent, launched by the human. The duplicate checker is a session on behalf of an agent, not an agent row. |
-| `ReportType` | the agent types + `seed` | A report has its author's type; a `seed` is written by the human and has no author. |
+| researcher types | the names of `Settings.agent_types` (by default `independent`, `compound`, `criticize`) | Spawned at random, receive assignments. The human can rename or remove a type; its agents and reports keep the old name. |
+| `SpecialType.OVERVIEW` | `overview` | A special agent, launched by the human, and its report. The duplicate checker is a session on behalf of an agent, not an agent row. |
+| `SpecialType.SEED` | `seed` | A report written by the human, without an author. |
 
-Research reports are all but the overviews (`list_research_reports`): only they are given to agents, sampled, counted for `min_reports_for_prior_types` and shown to the checker. `citations_to`, `list_citations(counted=True)` and the cited-by counts of `list_report_summaries` leave out citations made by overviews, so an overview never changes how a report looks.
+An agent row's type is a researcher type or `overview`; a report has its author's type or `seed`. A type name is lower-case letters, digits and single hyphens, starting with a letter, at most 30 characters, so that `<type>-<agent id>` is a safe report id, folder name and URL segment.
+
+Research reports are all but the overviews (`list_research_reports`): only they are given to agents, sampled, counted for a type's `min_reports` and shown to the checker. `citations_to`, `list_citations(counted=True)` and the cited-by counts of `list_report_summaries` leave out citations made by overviews, so an overview never changes how a report looks.
 
 ### Tables
 
@@ -266,7 +268,7 @@ erDiagram
     }
 ```
 
-A report is delivered to an agent at most once; the first reason is kept (`initial`, `assignment`, `seed`, `citation`, `compound_fallback`, or `request` for a fetch by the overview agent). Usage rows are increments, and a report's usage is the total of its author agent.
+A report is delivered to an agent at most once; the first reason is kept (`initial`, `assignment`, `seed`, `citation`, `fallback`, or `request` for a fetch by the overview agent). Usage rows are increments, and a report's usage is the total of its author agent.
 
 ### Data directory
 
@@ -320,7 +322,7 @@ Rules (headings and links come from the markdown-it token stream, so code is ign
 
 | Route under `/agent-api` | Operation |
 |---|---|
-| `GET /status` | type, proposal state (`not_proposed`, `checking`, `accepted`, `compound_fallback`), direction, report folder, GPU limit (null on a node without a GPU, which `etal status` tells the agent) |
+| `GET /status` | type, proposal state (`not_proposed`, `checking`, `accepted`, `fallback`), its type's instruction, direction, report folder, GPU limit (null on a node without a GPU, which `etal status` tells the agent) |
 | `GET /reports` | the reports delivered to the agent: id, type, title, abstract |
 | `GET /reports/{id}/citations` | live from the database: what a delivered report cites and what cites it, each with type, title and whether the agent has it |
 | `POST /reports/{id}/fetch` | deliver a report that cites, or is cited by, a delivered one (reason `citation`); any report for an overview agent (reason `request`) |
@@ -344,10 +346,10 @@ flowchart TD
     pending -->|yes| outcome["reply with the stored outcome"]
 ```
 
-A proposal is made once: later calls ignore their directions and wait for, or return, the stored outcome, so a cut-off `etal propose` is simply repeated. A reproduction has no mechanism of its own: a Criticize agent says in the direction which report it reproduces, and the checker does not call that a duplicate. The check runs as its own task per agent, shielded from the request that started it. Its outcome is applied in this order, the verdicts last because their presence marks the outcome as stored:
+A proposal is made once: later calls ignore their directions and wait for, or return, the stored outcome, so a cut-off `etal propose` is simply repeated. A reproduction has no mechanism of its own: an agent whose type's instruction allows reproductions (by default Criticize) says in the direction which report it reproduces, and the checker, which is given that instruction and whose prompt states the rule, does not call that a duplicate. The check runs as its own task per agent, shielded from the request that started it. Its outcome is applied in this order, the verdicts last because their presence marks the outcome as stored:
 
 - **A rank is accepted:** `accepted_direction` set; ranks before it get verdict `duplicate`, ranks after it stay unchecked.
-- **None is accepted:** the agent's type becomes `compound`, and the closest reports named by the checker are delivered (reason `compound_fallback`); `accepted_direction` stays empty.
+- **None is accepted:** the agent's type becomes the `fallback_type` of the settings, and the closest reports named by the checker are delivered (reason `fallback`); `accepted_direction` stays empty. `etal status` then tells the agent its new type's instruction.
 - Then the report folder `workspace/reports/<type>-<agent id>/{assets,code}/` is created, as the type is final only now, and the status becomes `researching`.
 
 The API only moves an agent's status forward along the lifecycle (`proposing`, `researching`, `done`), so a status set meanwhile by the orchestrator (`wrapping_up`, `failed`) is kept.
@@ -395,15 +397,15 @@ It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{
 
 Its steps: look at the given reports and fetch one related report, propose three directions, run a pure-Python logistic regression that takes a GPU lease, write the report (stating its direction) with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training (`ETAL_FAKE_SLOW_S`), `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it, `linger` goes on printing usage lines after submitting.
 
-The directions are questions drawn from a pool by the agent id. An agent that was given reports flocks: its first direction repeats the one stated in its first report, so the checker has something to reject. A Criticize agent with an even id proposes to reproduce that report instead and cites it as `reproduces`.
+The directions are questions drawn from a pool by the agent id. An agent that was given reports flocks: its first direction repeats the one stated in its first report, so the checker has something to reject. An agent whose type's instruction mentions reproducing, with an even id, proposes to reproduce that report instead and cites it as `reproduces`.
 
-`--model checker` is the scripted duplicate checker, run in a checker workspace (see Duplicate checker): a direction is a duplicate of every report whose `report.md` contains its text; a Criticize agent's direction starting with "Reproduce" and naming an indexed report is not.
+`--model checker` is the scripted duplicate checker, run in a checker workspace (see Duplicate checker): a direction is a duplicate of every report whose `report.md` contains its text; a direction starting with "Reproduce" and naming an indexed report is not, if the proposing type's instruction mentions reproducing.
 
 `--model overview` is the scripted overview agent: it reads `index.json`, fetches the newest report for its figure, writes an overview that cites the five newest reports and reuses that figure by relative link, and submits.
 
 ## Settings
 
-`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, the optional per-agent cost and time budgets and their wrap-up grace, the optional spend cap (all three empty, that is no limit, by default), the number of failed agents in a row that pauses the swarm, whether an agent can receive several assignments (`several_assignments`), GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the `billing` (subscription or API key), the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1, allowlist entries as lower-case host names).
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, the `agent_types` (each a name, an instruction, a weight, its number of prior `reports` and the `min_reports` that must exist) and the `fallback_type`, which must be one of them, sampling parameters, the optional per-agent cost and time budgets and their wrap-up grace, the optional spend cap (all three empty, that is no limit, by default), the number of failed agents in a row that pauses the swarm, whether an agent can receive several assignments (`several_assignments`), GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the `billing` (subscription or API key), the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, lower-case type names, allowlist entries as lower-case host names).
 
 Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
 
@@ -425,6 +427,7 @@ classDiagram
         active_agent_ids: hold a slot
         running_agent_ids: all tasks
         pause_reason
+        idle_reason
         settings()
         wake()
         stop_agent(agent id)
@@ -446,10 +449,10 @@ It runs one spawner task and one task per active agent; these tasks are the conc
 
 The spawner looks at the current settings on every tick (1 s), when an agent ends and on `wake()`. It spawns while `running`, while fewer than `concurrency` agents are active, and while the swarm's total logged cost is below `spend_cap_usd`. Per agent (`sampling.py`, all with one random generator):
 
-- **Type:** drawn from `type_probabilities`, leaving out Compound and Criticize until `min_reports_for_prior_types` research reports exist.
+- **Type:** drawn by `weight` from the `agent_types` with a weight above 0 whose `min_reports` research reports exist. When there is none, nothing is spawned and `idle_reason` says why (shown in the swarm control and logged once); it is cleared at the next spawn.
 - **Model:** drawn by weight from the `models` whose harness is known.
 - **Assignments** (`roll_assignments`): see below.
-- **Reports:** from the research reports. First every seed with `give_to_all` (reason `seed`), for every type; then the selected reports of its assignments (reason `assignment`), also for every type; then for Compound and Criticize agents a fill up to `subset_size`, the selected ones counted (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`) among the other reports, where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A report with `w` = 0 is never sampled, and when fewer reports have `w` > 0 than the fill asks for, the agent gets fewer; seeds, assignments, the checker's closest reports and fetched citations still deliver it. A seed without `give_to_all` is sampled like any report.
+- **Reports:** from the research reports. First every seed with `give_to_all` (reason `seed`), for every type; then the selected reports of its assignments (reason `assignment`), also for every type; then a fill up to the type's `reports` (0 for none), the selected ones counted (reason `initial`): weighted sampling without replacement (the `k` largest of `u^(1/w)`) among the other reports, where `w` = the report's human boost × `new_report_boost` if it is among the `new_report_count` newest. A report with `w` = 0 is never sampled, and when fewer reports have `w` > 0 than the fill asks for, the agent gets fewer; seeds, assignments, the checker's closest reports and fetched citations still deliver it. A seed without `give_to_all` is sampled like any report.
 
 **Failures in a row.** When `pause_after_failures` agents in a row end `failed`, with no agent `done` in between, the orchestrator pauses the swarm itself: it saves a settings revision with `running` off, like the human's pause, and sets `pause_reason` ("Paused after 3 failed agents in a row. Last failure: ..."), which the spawner clears once it sees the swarm `running` again. This stops a swarm whose agents all fail at once (harness not installed or logged in, usage limit reached) from spawning forever. Agents stopped on purpose, by cancelling their task (shutdown), are not counted.
 
@@ -523,11 +526,11 @@ The library (`library.py`) is `index.json` and `reports/<id>/report.md` for ever
 ```
 index.json       every report: id, title, abstract, file
 reports/<id>/report.md
-proposal.json    the proposing agent's type and its directions
+proposal.json    the proposing agent's type, its instruction and its directions
 verdict.json     written by the session
 ```
 
-The prompt is the `checker_prompt` setting followed by the agent's type and the ranked directions. The verdict is `{"accepted": rank or null, "notes": [a sentence per judged direction], "closest_reports": [ids]}`; `parse_verdict` requires known report ids, and at least one whenever a direction is called a duplicate, since they become the Compound fallback's reports.
+The prompt is the `checker_prompt` setting followed by the agent's type, its instruction and the ranked directions. The verdict is `{"accepted": rank or null, "notes": [a sentence per judged direction], "closest_reports": [ids]}`; `parse_verdict` requires known report ids, and at least one whenever a direction is called a duplicate, since they become the fallback's reports.
 
 ```mermaid
 flowchart TD
@@ -793,7 +796,7 @@ What every page gets from `ui.py`:
 
 ### Swarm control
 
-`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused (with the orchestrator's `pause_reason` if it paused the swarm itself) or stopped by its spend cap, the researchers at work (every regular agent not `done` or `failed`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
+`base.html` includes `_swarm.html` in the top bar of every page: whether the swarm is running, paused (with the orchestrator's `pause_reason` if it paused the swarm itself) or stopped by its spend cap, why no agent can be spawned (`idle_reason`), the researchers at work (every regular agent not `done` or `failed`) of the concurrency limit, the total spend of the usage log against the cap, and the start/pause button. `swarm_status(request)` is a template global, so no page passes anything.
 
 ```mermaid
 sequenceDiagram
@@ -835,6 +838,7 @@ flowchart LR
 ```
 
 - **Exact round trip.** The form shows numbers rounded (probabilities as percentages), and carries the revision it was filled from as `base`. `from_form` takes a field's value from the post only if it differs from what `base` renders to; otherwise the stored value is kept, as for the `hidden_fields` the page does not show (the GPU settings without a real GPU, the fake GPU's size with one). So saving an untouched form changes nothing, and rounding never reaches storage. `running` always comes from the settings in effect.
+- **Agent types.** `AgentTypes` is a list field (`agent_types.<n>.<part>`), drawn as one card per type; `settings.js` adds and removes cards, renumbers nothing (the parser reads the rows in order), recolours a card's tag on renaming and keeps the `TypeChoice` of the fallback type in step with the names. Its problems ("Agent type 2: ...") are shown at their card. Its leaves are the list of names, a line per type and the instruction as a long text, so a revision shows an added, removed or changed type and an instruction's text diff.
 - **Problems.** `SettingsError.problems` are plain sentences; each is attached to the field whose label or `mentions` phrases it contains, and shown both in the summary and at the field.
 - **Revisions.** `leaves` turn a field's value into displayed values. Two revisions are compared leaf by leaf; short values show as old → new, long texts as a line diff with little context, where a replaced line marks its changed words.
 

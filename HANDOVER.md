@@ -64,7 +64,7 @@ Not built. Each is small; none blocks a first real swarm.
 
 ## 3. Decisions taken without the human, open to change
 
-- Seed reports go to every new agent by default (a switch per seed) and count towards the three reports needed before Compound and Criticize agents are spawned.
+- Seed reports go to every new agent by default (a switch per seed) and count towards the minimum of reports an agent type needs before it is spawned (three for Compound and Criticize by default).
 - The citations of an overview do not appear under "Cited by" of the reports it cites.
 - The workspace of a done agent is deleted by default (the *Delete the workspaces of ended agents* setting).
 - The swarm pauses itself after three failed agents in a row (*Pause after failures*).

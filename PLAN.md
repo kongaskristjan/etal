@@ -45,11 +45,11 @@ Every regular agent's goal is to produce a single report with a well-supported f
 A regular agent will go through the following "life stages":
 
 - Given a human prompt and partial prior research, propose 3-5 ranked research directions to be investigated
-- The orchestrator (with the help of a "duplicate checker" agent) accepts the highest ranked direction that doesn't duplicate prior research. If all of them are duplicates, the agent continues as a Compound agent on the closest prior research and receives those reports
+- The orchestrator (with the help of a "duplicate checker" agent) accepts the highest ranked direction that doesn't duplicate prior research. If all of them are duplicates, the agent continues as an agent of the fallback type (Compound by default) on the closest prior research and receives those reports
 - Once a direction is accepted, the agent experiments in this direction, investigating thoroughly any immediate questions that may arise during the experimentation
 - The agent writes a report and finishes
 
-A Criticize agent that sees a need to reproduce a result says so in its proposal, and the checker does not count that as a duplicate. Its report then cites the result as `reproduces`. Each agent can have a token and time budget (none by default), and sees what remains of it. The token budget is counted in list-price dollars, so that it is comparable between models. When the budget runs out, the orchestrator interrupts the session and resumes it once with a short grace budget to write up what it has, then stops it.
+An agent whose type allows reproductions (Criticize by default) and that sees a need to reproduce a result says so in its proposal, and the checker does not count that as a duplicate. Its report then cites the result as `reproduces`. Each agent can have a token and time budget (none by default), and sees what remains of it. The token budget is counted in list-price dollars, so that it is comparable between models. When the budget runs out, the orchestrator interrupts the session and resumes it once with a short grace budget to write up what it has, then stops it.
 
 An agent runs as one continuous harness session, where proposing directions is a blocking call that returns the accepted one. Agents interrupted by an orchestrator restart are marked failed, not resumed.
 
@@ -72,7 +72,7 @@ sequenceDiagram
 
 ### 2.2 Agent types
 
-The orchestrator spawns regular agents with a random type. The agent types are chosen so as to improve discovery diversity. Compound and Criticize agents are only spawned once there are at least 3 reports; until then their probability is spread over the remaining types.
+The orchestrator spawns regular agents with a random type. The agent types are chosen so as to improve discovery diversity. The human can add, change and remove types in the settings, each with a name, an objective, a weight, the number of prior reports it is given and the number of reports that must exist before it is spawned. The three regular types below are the defaults: Compound and Criticize agents are only spawned once there are at least 3 reports; until then their probability is spread over the remaining types.
 
 | Type | Probability | Report access | Objective |
 |---|---:|---|---|
@@ -102,7 +102,7 @@ The agents will have access to prior results in the following format:
 
 ```
 - reports/
-  - [independent|compound|criticize|seed]-{id}/
+  - {type}-{id}/  (the agent type, or seed)
     - report.md
     - assets/
       - {figures and other generated artifacts}
@@ -140,7 +140,7 @@ The human should have a good overview of the reports generated and have the abil
 - **Reports.** Show a filterable list with Title, Author model, Cites, Cited by, Read and Read by. *Read* counts the reports its author agent received, *Read by* the later agents that received this report. Hovering *Cites* or *Cited by* lists the reports with their citation types, so reproduced and contradicted reports can be told apart. Open the rendered report from its title and linked lists from relationship counts. Let the human boost or downgrade visibility, add a seed report from a local folder and ask for a full overview.
 - **Agents.** Show running, queued, finished and failed agents with their type, model, accepted direction, used budget and GPU slot. Open an agent to see its proposals, the checker's verdict and a live tail of its session log.
 - **Assignments.** Promote a direction: an instruction that each new researcher receives with a chosen probability, optionally up to a maximum number of agents, limited to one type, and with selected reports.
-- **Settings.** Control the central agent prompt, type probabilities, concurrency, budgets, models and coding harnesses. Keep timestamped revisions so the human can inspect the settings in effect at any point.
+- **Settings.** Control the central agent prompt, the agent types, concurrency, budgets, models and coding harnesses. Keep timestamped revisions so the human can inspect the settings in effect at any point.
 
 
 ## 4. Implementation architecture
@@ -198,7 +198,7 @@ Steps are parallelized on the fly where their dependencies allow.
 1. **Skeleton.** uv project, `make run` / `make test`, FastAPI app on `PORT` with a `DATA_DIR`, ruff and pytest, stub `ARCHITECTURE.md` and `README.md`.
 2. **Storage.** SQLite schema (agents, reports, citations, proposals, report deliveries, settings revisions, usage log) and the `reports/` folder layout behind one storage client.
 3. **Report ingestion.** Validate a submitted report folder, parse typed citations from the markdown links, write `citations.json` in both directions.
-4. **Settings revisions.** Prompts, type probabilities, concurrency, budgets, models and harnesses, each change stored as a timestamped revision.
+4. **Settings revisions.** Prompts, agent types, concurrency, budgets, models and harnesses, each change stored as a timestamped revision.
 5. **Sandbox interface + subprocess backend.** Workspace folder per agent, start, stop, time budget.
 6. **Harness interface + scripted fake agent.** The fake agent plays a full lifecycle on the tiny CPU-only training task.
 7. **Orchestrator API + agent CLI.** Get reports, request cited or citing reports, propose directions (blocking), request GPU memory, submit report.
