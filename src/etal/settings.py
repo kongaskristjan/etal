@@ -9,12 +9,12 @@ must read: `document_problems` is checked on all of them at startup.
 import math
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, fields
+from dataclasses import KW_ONLY, asdict, dataclass, fields, replace
 from enum import StrEnum
 from typing import Any
 
 from etal.harness.credentials import Billing
-from etal.harness.models import harness_of
+from etal.harness.models import effort_levels, harness_of
 from etal.storage import SpecialType, Storage
 
 
@@ -307,8 +307,14 @@ class SettingsError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class ModelRef:
+    """One CLI model with optional overrides. Empty strings leave the CLI defaults in effect."""
+
     harness: str
     model: str
+    _: KW_ONLY
+    effort: str = ""
+    subagent_model: str = ""
+    subagent_effort: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -439,19 +445,18 @@ class Settings:
         return name
 
     def _models(self, problems: list[str]) -> tuple[ModelChoice, ...]:
-        models = tuple(
-            ModelChoice(m.harness.strip(), m.model.strip(), m.weight) for m in self.models
-        )
+        models = tuple(_model_ref("models", m, problems) for m in self.models)
         for m in models:
-            if not (m.harness and m.model):
-                problems.append("Every model needs both a harness and a model name.")
             if not (math.isfinite(m.weight) and m.weight >= 0):
                 problems.append(f"The weight of {m.harness} {m.model} must be 0 or greater.")
         if not any(m.weight > 0 for m in models):
             problems.append("At least one model needs a weight greater than 0.")
-        pairs = [(m.harness, m.model) for m in models]
-        for harness, model in sorted({p for p in pairs if pairs.count(p) > 1}):
-            problems.append(f"{harness} {model} is listed more than once; keep one entry.")
+        seen = set()
+        for m in models:
+            key = replace(m, weight=1.0)
+            if key in seen:
+                problems.append(f"{m.harness} {m.model} is listed more than once; keep one entry.")
+            seen.add(key)
         return models
 
     def _hosts(self, problems: list[str]) -> tuple[str, ...]:
@@ -548,10 +553,27 @@ def settings_at(storage: Storage, revision_id: int) -> Settings | None:
     return Settings.from_dict(revision.document) if revision else None
 
 
-def _model_ref(name: str, ref: ModelRef, problems: list[str]) -> ModelRef:
-    ref = ModelRef(ref.harness.strip(), ref.model.strip())
+def _model_ref[T: ModelRef](name: str, ref: T, problems: list[str]) -> T:
+    ref = replace(ref, **{f.name: getattr(ref, f.name).strip() for f in fields(ModelRef)})
+    label = LABELS[name]
     if not (ref.harness and ref.model):
-        problems.append(f"{LABELS[name]} needs both a harness and a model name.")
+        subject = "Every model" if name == "models" else label
+        problems.append(f"{subject} needs both a harness and a model name.")
+    if ref.subagent_model:
+        owner = harness_of(ref.subagent_model)
+        if not effort_levels(ref.harness, ref.model):
+            problems.append(f"{label}: {ref.harness} does not support a sub-agent model.")
+        elif owner and owner != ref.harness:
+            problems.append(
+                f"{label}: {ref.subagent_model} needs {owner}. "
+                f"Choose a {ref.harness} sub-agent model."
+            )
+    for role, model, effort in (
+        ("effort", ref.model, ref.effort),
+        ("sub-agent effort", ref.subagent_model or ref.model, ref.subagent_effort),
+    ):
+        if effort and effort not in effort_levels(ref.harness, model):
+            problems.append(f"{label}: {model} does not support {role} `{effort}`.")
     return ref
 
 
@@ -629,12 +651,15 @@ def _agent_types(value: Any) -> tuple[AgentType, ...]:
 def _model(value: Any, weighted: bool) -> ModelRef:
     if not isinstance(value, Mapping):
         raise _Invalid(f"A model must have a harness and a model name, not {value!r}.")
-    harness = _value(str, value.get("harness", ""), "A model's harness")
-    model = _value(str, value.get("model", ""), "A model's name")
+    label = LABELS["models"] if weighted else "Model"
+    parts = {
+        f.name: _value(str, value.get(f.name, ""), f"{label}: {f.name.replace('_', ' ')}")
+        for f in fields(ModelRef)
+    }
     if not weighted:
-        return ModelRef(harness, model)
-    weight = _value(float, value.get("weight", 1.0), f"The weight of {harness} {model}")
-    return ModelChoice(harness, model, weight)
+        return ModelRef(**parts)
+    title = f"The weight of {parts['harness']} {parts['model']}"
+    return ModelChoice(**parts, weight=_value(float, value.get("weight", 1.0), title))
 
 
 def _models(value: Any) -> tuple[ModelChoice, ...]:

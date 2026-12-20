@@ -77,6 +77,43 @@ def test_first_save_of_defaults_pins_them_as_a_revision(storage):
     assert current_settings(storage) == (Settings(), revision_id)
 
 
+def test_model_overrides_round_trip_and_distinguish_weighted_rows(storage):
+    row = ModelChoice(
+        "codex",
+        "gpt-6.3-astra",
+        2,
+        effort="persistent",
+        subagent_model="gpt-6-luna",
+        subagent_effort="low",
+    )
+    settings = Settings(
+        models=(row, dataclasses.replace(row, effort="medium")),
+        checker_model=ModelRef("claude", "opus", effort="max"),
+        overview_model=ModelRef("codex", "gpt-6.2-sol", subagent_effort="ultra"),
+    )
+    save_settings(storage, settings)
+    assert current_settings(storage)[0] == settings
+    with pytest.raises(SettingsError, match="listed more than once"):
+        Settings(models=(row, dataclasses.replace(row, weight=3)))
+
+
+def test_model_overrides_are_validated_for_the_selected_cli_and_model():
+    found = problems(
+        models=[{"harness": "fake", "model": "mocked", "effort": "low"}],
+        checker_model={"harness": "claude", "model": "opus", "subagent_model": "gpt-6-luna"},
+        overview_model={
+            "harness": "codex",
+            "model": "gpt-6.3-astra",
+            "subagent_model": "gpt-6-luna",
+            "subagent_effort": "ultra",
+        },
+    )
+    assert len(found) == 3
+    assert "mocked does not support effort" in found[0]
+    assert "choose a claude sub-agent model" in found[1].lower()
+    assert "gpt-6-luna does not support sub-agent effort" in found[2]
+
+
 def test_missing_and_unknown_keys():
     settings = Settings.from_dict(
         {
