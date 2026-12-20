@@ -1,7 +1,7 @@
 """The session runner: one run of a harness command in a sandbox, logged and parsed as it goes."""
 
 import asyncio
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,21 +22,27 @@ class SessionOutcome:
 class Session:
     """A running start or resume command of a harness.
 
-    A background task appends every output line to the log file and parses it, whether or not
-    anyone reads the events.
+    A background task parses every output line and appends those the harness keeps to the log
+    file, whether or not anyone reads the events.
     """
 
-    def __init__(self, process: Process, parser: Parser, log_path: Path) -> None:
+    def __init__(
+        self,
+        process: Process,
+        parser: Parser,
+        log_path: Path,
+        logs: Callable[[str], bool] = lambda _: True,
+    ) -> None:
         self._process = process
         self._events: asyncio.Queue[Event | None] = asyncio.Queue()
-        self._pump = asyncio.create_task(self._run(parser, log_path))
+        self._pump = asyncio.create_task(self._run(parser, log_path, logs))
 
     @classmethod
     async def start(
         cls, sandbox: Sandbox, harness: Harness, command: Sequence[str], log_path: Path
     ) -> "Session":
         """Run `command`, one of `harness`'s start or resume commands, in `sandbox`."""
-        return cls(await sandbox.run(command), harness.parser(), log_path)
+        return cls(await sandbox.run(command), harness.parser(), log_path, harness.logs)
 
     async def events(self) -> AsyncIterator[Event]:
         """Yield the parsed events as they arrive, until the output ends. For one consumer."""
@@ -52,13 +58,16 @@ class Session:
         """Wait for the run to end. Raises if the log could not be written or the parser failed."""
         return await asyncio.shield(self._pump)
 
-    async def _run(self, parser: Parser, log_path: Path) -> SessionOutcome:
+    async def _run(
+        self, parser: Parser, log_path: Path, logs: Callable[[str], bool]
+    ) -> SessionOutcome:
         session_id, usage, result = None, Usage(), None
         log_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             with log_path.open("a", buffering=1, encoding="utf-8") as log:
                 async for line in self._process.lines():
-                    log.write(line + "\n")
+                    if logs(line):
+                        log.write(line + "\n")
                     for event in parser(line):
                         match event:
                             case SessionStarted():

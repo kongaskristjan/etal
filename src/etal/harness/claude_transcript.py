@@ -2,7 +2,8 @@
 
 Shown: what the agent wrote and thought, each tool call with its main argument, an excerpt of
 each tool result, sub-agent activity (lines with `parent_tool_use_id`, and the `task_*` system
-lines), errors, and the usage every `result` line reports for its turn. The `task_*` lines of
+lines), errors, and the usage every `result` line reports for its turn. The API's streaming
+events (`stream_event`) only repeat what the other lines say. The `task_*` lines of
 Bash commands (`local_bash`; their notifications carry no usage) are not a sub-agent's: they are
 shown for background commands only. Bookkeeping lines are left out; lines of an unknown kind are
 shown raw.
@@ -26,7 +27,9 @@ from etal.harness.transcript import (
 )
 
 # System lines that say nothing a reader of the transcript needs.
-_BOOKKEEPING = {"commands_changed", "background_tasks_changed", "task_updated", "thinking_tokens"}
+_BOOKKEEPING = {
+    "commands_changed", "background_tasks_changed", "task_updated", "thinking_tokens", "status",
+}  # fmt: skip
 
 # The argument that says most about a tool call, in order of preference.
 _MAIN_ARGUMENTS = (
@@ -63,6 +66,8 @@ def transcribe(line: str) -> list[Entry]:
             entries = _result(data)
         case "rate_limit_event":
             entries = _rate_limit(data)
+        case "stream_event":
+            entries = []  # they repeat the `assistant` lines; their usage is in `result`
         case _:
             entries = raw(line)
     sub_agent = None

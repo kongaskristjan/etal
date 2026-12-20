@@ -59,6 +59,21 @@ def test_claude_sub_agent_activity_is_marked_and_usage_reported():
     assert shown[-2] == (Kind.USAGE, "Turn finished", turn)
 
 
+def test_claude_streaming_events_add_nothing_to_the_transcript():
+    """The logged lines of a stream with `--include-partial-messages` read like one without."""
+    harness = ClaudeHarness()
+    lines = (FIXTURES / "partial_sub_agent.jsonl").read_text().splitlines()
+    logged = [line for line in lines if harness.logs(line)]
+    entries = [entry for line in lines for entry in harness.transcribe(line)]
+
+    assert entries == [entry for line in logged for entry in harness.transcribe(line)]
+    assert [entry.kind for entry in entries] == [
+        Kind.EVENT, Kind.TOOL, Kind.EVENT, Kind.RESULT, Kind.SAID,  # the sub-agent is launched
+        Kind.TOOL, Kind.EVENT, Kind.RESULT, Kind.SAID, Kind.EVENT, Kind.USAGE,  # it works
+        Kind.EVENT, Kind.SAID, Kind.USAGE, Kind.USAGE,  # the session wakes up and ends
+    ]  # fmt: skip
+
+
 def test_claude_bash_tasks_are_not_sub_agents():
     started = {
         "type": "system", "subtype": "task_started", "task_id": "bawpn99e8",

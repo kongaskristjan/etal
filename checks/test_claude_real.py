@@ -1,6 +1,7 @@
 """Opt-in checks of the Claude Code adapter against the real `claude` CLI (`make check-claude`).
 
 They run a handful of short real sessions through the subprocess sandbox and cost a few cents.
+Each run also checks that the cost streamed just before its result line is close to the result.
 `ETAL_CHECK_MODEL` picks the model (default: the cheapest), `ETAL_CHECK_DIR` keeps the workspace
 and the session logs (default: a pytest temporary directory). Run with `-s` to see the numbers.
 """
@@ -61,8 +62,21 @@ def show(name: str, outcome: SessionOutcome) -> None:
     print(f"\n{name}: {outcome}")
 
 
-async def run(sandbox, command, log: Path) -> SessionOutcome:
-    return await (await Session.start(sandbox, HARNESS, command, log)).wait()
+async def run(sandbox, command, log: Path, tolerance: float = 0.03) -> SessionOutcome:
+    """Run to the end; the running total streamed just before the first result line must be
+    within `tolerance` of the result's cost."""
+    session = await Session.start(sandbox, HARNESS, command, log)
+    events = [event async for event in session.events()]
+    outcome = await session.wait()
+    if Result() in events:
+        first_result = events.index(Result())
+        *_, streamed, final = [e for e in events[:first_result] if isinstance(e, Usage)]
+        print(
+            f"\nstreamed before the result: {streamed.output_tokens} output tokens, "
+            f"${streamed.cost_usd:.6f}; result: {final.output_tokens}, ${final.cost_usd:.6f}"
+        )
+        assert streamed.cost_usd == pytest.approx(final.cost_usd, rel=tolerance)
+    return outcome
 
 
 def assert_finished(outcome: SessionOutcome) -> None:
@@ -100,7 +114,7 @@ async def test_interrupt_then_resume(sandbox, check_dir):
     seen: list = []
     async for event in session.events():
         seen.append(event)
-        if sum(isinstance(e, Usage) for e in seen) == 3:
+        if sum(isinstance(e, Usage) for e in seen) == 6:
             break
     await session.interrupt()
     interrupted = await session.wait()
@@ -138,7 +152,7 @@ async def test_file_written_by_a_sub_agent(sandbox, check_dir):
         "the current directory with the content `hello from etal` using its file tool. "
         "When it is done, reply with: done"
     )
-    outcome = await run(sandbox, HARNESS.start_command(prompt, MODEL), log)
+    outcome = await run(sandbox, HARNESS.start_command(prompt, MODEL), log, tolerance=0.1)
     show("sub-agent", outcome)
     assert_finished(outcome)
     assert (check_dir / "workspace" / "hello.txt").read_text().strip() == "hello from etal"

@@ -561,6 +561,7 @@ classDiagram
         start_command(prompt, model) argv
         resume_command(session_id, message, model) argv
         parser() Parser
+        logs(line) bool
         transcribe(line) entries
     }
     class Session {
@@ -578,7 +579,7 @@ classDiagram
 
 - **Sandbox** (`sandbox/base.py`): one per agent. `run` starts a command in the workspace and can be called repeatedly. `Process.interrupt` stops one command (terminate, then kill) and leaves the sandbox usable. `stop` kills everything that still runs in it. `time_limit` makes the sandbox stop by itself.
 - **Harness** (`harness/base.py`): builds the command lines and creates a `Parser` per run, which turns one output line into events: `SessionStarted` (the harness's session id), `Usage` (the run's running token total, cost if reported) and `Result` (the harness finished by itself, with its error if any).
-- **Session** (`harness/session.py`): one run of a start or resume command. A background task appends every output line to the log file, parses it, queues the events for the caller and keeps the latest of each for the `SessionOutcome` (exit status, session id, usage, result).
+- **Session** (`harness/session.py`): one run of a start or resume command. A background task parses every output line, appends it to the log file if `Harness.logs(line)` says so (by default every line), queues the events for the caller and keeps the latest of each for the `SessionOutcome` (exit status, session id, usage, result).
 
 One run and its resume, as the agent's task drives them (see Agent run for the outcomes):
 
@@ -709,13 +710,17 @@ The LLM provider's server-side tools (eg. web search) do not pass the proxy.
 
 ### Claude Code adapter
 
-`ClaudeHarness` runs `claude -p --model <model> --output-format stream-json --verbose --dangerously-skip-permissions --safe-mode -- <prompt>`, and `--resume <session id>` for a resume. `--safe-mode` keeps the login but leaves out the customisations of the home and the workspace (CLAUDE.md, skills, plugins, hooks, MCP servers, auto memory): the human's own with the subprocess sandbox, and what other agents wrote into the shared home with Docker. Sessions live under the CLI's `$HOME/.claude/projects/<cwd>/`, so a resume needs the same home and workspace (see Credentials).
+`ClaudeHarness` runs `claude -p --model <model> --output-format stream-json --verbose --include-partial-messages --dangerously-skip-permissions --safe-mode -- <prompt>`, and `--resume <session id>` for a resume. `--safe-mode` keeps the login but leaves out the customisations of the home and the workspace (CLAUDE.md, skills, plugins, hooks, MCP servers, auto memory): the human's own with the subprocess sandbox, and what other agents wrote into the shared home with Docker. Sessions live under the CLI's `$HOME/.claude/projects/<cwd>/`, so a resume needs the same home and workspace (see Credentials).
 
 The parser (one per run) reads the JSON lines:
 
 - `session_id` from the first line (`system`/`init`, before any model call).
-- `assistant` lines, the main session's and the sub-agents' (`parent_tool_use_id` set): one line per content block, repeating the usage of the API response, so usage is kept per message id. Input and cache counts are final, output counts are not (the line is written before the response ends). Each response is priced with `request_cost` (1-hour cache writes at their own rate).
+- `stream_event` lines (`--include-partial-messages`): the API's streaming events of the main session's responses (not the sub-agents'), with `api_message_id`. `message_start` carries the final input and cache counts, `message_delta` the final output count. Of these lines only `message_delta` goes into the session log; the many text and argument deltas are parsed and dropped.
+- `assistant` lines, the main session's and the sub-agents' (`parent_tool_use_id` set): one line per content block, repeating the usage of the API response as known when the line was written: input and cache counts are final, the output count is not (thinking is in no line's content, and the count is taken at the response's start).
+- `system`/`thinking_tokens` lines: the CLI's running estimate of the thinking tokens of the main session's response being generated.
 - `result` lines, one per finished turn (more than one when a background sub-agent wakes the session again). `model_usage_since_last_result` holds the exact tokens and cost of the turn; `modelUsage` and `total_cost_usd` add up the whole session across resumes, so they are not used. `is_error` gives the `Result` error text.
+
+Usage is kept per response (message id) and priced with `request_cost` (1-hour cache writes at their own rate). A response's output count is final once its `message_delta` arrived; until then it is the largest of the streamed count, and an estimate: its text and tool arguments at 2.5 characters per token plus 50 tokens per tool call, and its thinking from the CLI's `thinking_tokens` estimate or from the length of the thinking block's signature (the only trace of a sub-agent's thinking). The constants are fitted on recorded Haiku streams; just before the result line the streamed cost is within a few percent of the result's, exact for a main session without sub-agents.
 
 The run's `Usage` = what the result lines reported + what was streamed since the last result line. An interrupted run has no result line, so its usage stays the streamed estimate.
 

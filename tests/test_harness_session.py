@@ -78,3 +78,16 @@ async def test_parser_failure_ends_the_run(sandbox, tmp_path):
     with pytest.raises(ValueError):
         await session.wait()
     assert [event async for event in session.events()] == []
+
+
+async def test_lines_the_harness_does_not_log_are_still_parsed(sandbox, tmp_path):
+    class Quiet(ScriptHarness):
+        def logs(self, line):
+            return not line.startswith("usage")
+
+    harness, log = Quiet(), tmp_path / "session.log"
+    command = harness.start_command("echo session s1; echo usage 1 1; echo result", "model")
+    outcome = await (await Session.start(sandbox, harness, command, log)).wait()
+
+    assert outcome == SessionOutcome(0, "s1", Usage(1, 1), Result())
+    assert log.read_text() == "session s1\nresult\n"

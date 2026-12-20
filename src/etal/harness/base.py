@@ -57,6 +57,10 @@ class Harness(ABC):
     def parser(self) -> Parser:
         """A parser for the output of one run. It may keep state, so every run gets a new one."""
 
+    def logs(self, line: str) -> bool:
+        """Whether an output line goes into the session log. Every line is parsed either way."""
+        return True
+
     def transcribe(self, line: str) -> list[Entry]:
         """What one output line adds to the human-readable transcript of a session.
 

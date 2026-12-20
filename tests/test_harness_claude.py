@@ -12,10 +12,14 @@ from etal.harness.pricing import FALLBACK, PRICES, prices_for, request_cost
 FIXTURES = Path(__file__).parent / "fixtures" / "claude"
 
 
-def parse(name: str) -> list:
+def lines(name: str) -> list[str]:
+    return (FIXTURES / name).read_text().splitlines()
+
+
+def parse(name: str, stop: int | None = None) -> list:
+    """The events of a recorded stream, cut before line `stop` as when the run is interrupted."""
     parser = ClaudeHarness().parser()
-    lines = (FIXTURES / name).read_text().splitlines()
-    return [event for line in lines for event in parser(line)]
+    return [event for line in lines(name)[:stop] for event in parser(line)]
 
 
 def usages(events) -> list[Usage]:
@@ -25,8 +29,8 @@ def usages(events) -> list[Usage]:
 def test_commands():
     harness = ClaudeHarness()
     flags = [
-        "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions",
-        "--safe-mode",
+        "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        "--dangerously-skip-permissions", "--safe-mode",
     ]  # fmt: skip
     assert harness.start_command("-go", "claude-haiku-5-5") == [
         "claude", "-p", "--model", "claude-haiku-5-5", *flags, "--", "-go",
@@ -36,35 +40,89 @@ def test_commands():
     ]  # fmt: skip
 
 
-def test_run_with_a_sub_agent():
-    """The session id comes first; usage is counted once per API response, the sub-agent's
-    included, priced from the table while running and taken from the result lines at the end."""
-    events = parse("sub_agent.jsonl")
+def close_to(final: Usage, cost: float, output: float):
+    """Matches a running total whose cost and output tokens are within the relative tolerances
+    of `final`'s, and whose input and cache counts equal it."""
+    return Usage(
+        final.input_tokens,
+        pytest.approx(final.output_tokens, rel=output),
+        final.cache_read_tokens,
+        final.cache_write_tokens,
+        pytest.approx(final.cost_usd, rel=cost),
+    )
 
-    assert events[0] == SessionStarted("ffc13824-6a1d-457b-a045-0fa3d6e3d041")
+
+def test_running_total_is_close_to_the_result_and_replaced_by_it():
+    """A main session that thinks and a sub-agent that thinks: the main session's responses are
+    counted from the API's streaming events, the sub-agent's estimated from their content."""
+    events = parse("partial_sub_agent.jsonl")
+
+    assert events[0] == SessionStarted("241470b9-47a0-40a9-b88a-c4349f517be4")
     assert events.count(events[0]) == 1
-    *running, before_result, _, final = usages(events)
-    assert len(running) == 4  # five responses; the sub-agent's first one spans two lines
-    # Streamed output counts are not final; input and cache counts are.
-    assert before_result == Usage(12, 33, 80605, 36274, pytest.approx(0.006615))
-    assert final == Usage(12, 613, 80605, 36274, 0.006905)
+    *_, before_result, final, after_wake_up = usages(events)
+    assert final == after_wake_up == Usage(12, 4241, 73738, 15008, pytest.approx(0.005360955))
+    assert before_result == close_to(final, cost=0.05, output=0.1)
+    assert before_result.output_tokens > 3000  # the stream's assistant lines say 27
     assert [e for e in events if isinstance(e, Result)] == [Result(), Result()]
 
 
-def test_interrupted_run_has_the_running_usage_and_no_result():
-    events = parse("interrupted.jsonl")
+def test_main_session_responses_are_counted_exactly():
+    """Six responses of the main session, each with its final usage in a `message_delta`."""
+    cache = [(14923, 4586), (19509, 105), (19614, 105), (19719, 105), (19824, 105), (19929, 105)]
+    cost = sum(request_cost("claude-haiku-5-5", 2, 75, r, w, w) for r, w in cache)
 
-    assert usages(events)[-1] == Usage(6, 41, 63698, 16373, pytest.approx(0.00393268))
+    assert usages(parse("partial_interrupted.jsonl"))[-1] == Usage(
+        12, 450, 113518, 5111, pytest.approx(cost)
+    )
+
+
+def test_interrupted_run_has_the_running_usage_and_no_result():
+    """Cut while the sub-agent is at work, after two responses of the main session (1747 and 233
+    output tokens) and one of the sub-agent's, whose thinking and tool call are estimated."""
+    recorded = lines("partial_sub_agent.jsonl")
+    stop = next(i for i, line in enumerate(recorded) if "task_progress" in line)
+    events = parse("partial_sub_agent.jsonl", stop)
+
     assert not any(isinstance(event, Result) for event in events)
+    assert usages(events)[-1].output_tokens > 1747 + 233 + 900  # the sub-agent's line says 2
+
+
+def test_run_without_streaming_events_estimates_from_content():
+    """Recorded without `--include-partial-messages`: every response is estimated."""
+    *_, before_result, _, final = usages(parse("sub_agent.jsonl"))
+
+    assert final == Usage(12, 613, 80605, 36274, 0.006905)
+    assert before_result == close_to(final, cost=0.05, output=0.25)
+    assert usages(parse("interrupted.jsonl"))[-1].output_tokens > 200  # the stream says 41
 
 
 def test_resumed_run_counts_only_its_own_usage():
     """The result line's `total_cost_usd` and `modelUsage` also cover the interrupted run."""
-    events = parse("resumed.jsonl")
+    for name, usage in (
+        ("resumed.jsonl", Usage(2, 3, 28823, 1407, 0.00057133)),
+        ("partial_resumed.jsonl", Usage(2, 3, 20034, 192, 0.00024044)),
+    ):
+        events = parse(name)
+        assert usages(events)[-1] == usage
+        assert events[-1] == Result()
+    assert parse("partial_resumed.jsonl")[0] == SessionStarted(
+        "32ddb08b-7d3c-4061-8524-9d59990ce618"
+    )
 
-    assert events[0] == SessionStarted("4c299d01-33c1-4b03-b30c-dfe135e5963a")
-    assert usages(events)[-1] == Usage(2, 3, 28823, 1407, 0.00057133)
-    assert events[-1] == Result()
+
+def test_only_the_final_usage_of_the_streaming_events_is_logged():
+    harness = ClaudeHarness()
+    recorded = lines("partial_sub_agent.jsonl")
+    logged = [line for line in recorded if harness.logs(line)]
+    stream_events = [line for line in logged if '"stream_event"' in line[:30]]
+
+    assert len(recorded) > 5 * len(logged)
+    assert len(stream_events) == 3 and all("message_delta" in line for line in stream_events)
+    parser = harness.parser()
+    assert (
+        usages([e for line in logged for e in parser(line)])[-1]
+        == usages(parse("partial_sub_agent.jsonl"))[-1]
+    )
 
 
 def test_error_result():
