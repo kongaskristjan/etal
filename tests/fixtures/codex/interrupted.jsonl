@@ -1,0 +1,16 @@
+Reading additional input from stdin. Close stdin to start the turn.
+{"type":"thread.started","thread_id":"thread-2"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll run each `echo` as its own shell command, in order, and keep the requested word in mind.","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"/bin/bash -lc 'echo 1'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"/bin/bash -lc 'echo 1'","aggregated_output":"1\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_3","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_4","type":"command_execution","command":"/bin/bash -lc 'echo 2'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_4","type":"command_execution","command":"/bin/bash -lc 'echo 2'","aggregated_output":"2\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_5","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_6","type":"command_execution","command":"/bin/bash -lc 'echo 3'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_6","type":"command_execution","command":"/bin/bash -lc 'echo 3'","aggregated_output":"3\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_5","type":"tool_call","tool":"exec"}}

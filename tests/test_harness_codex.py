@@ -1,5 +1,4 @@
-"""Tests for the Codex adapter and the OpenAI prices, on streams constructed from the documented
-format (fixtures/codex/constructed/), not recorded from the real CLI."""
+"""Codex adapter on scrubbed CLI 0.179.0 streams from make check-codex, and OpenAI pricing."""
 
 from pathlib import Path
 
@@ -9,9 +8,7 @@ from etal.harness.base import Result, SessionStarted, Usage
 from etal.harness.codex import CodexHarness
 from etal.harness.pricing import PRICES, prices_for, request_cost, summed_cost
 
-FIXTURES = Path(__file__).parent / "fixtures" / "codex" / "constructed"
-THREAD = SessionStarted("019b3c4e-7a10-7d21-9c3e-5f2a8b6d4e01")
-START_USAGE = Usage(315, 122, 24192, 256)
+FIXTURES = Path(__file__).parent / "fixtures" / "codex"
 
 
 def parse(harness: CodexHarness, name: str) -> list:
@@ -30,31 +27,30 @@ def test_commands():
     ]  # fmt: skip
 
 
-def test_run_reports_its_thread_then_the_usage_of_its_turn():
-    """Usage arrives only with the completed turn; cached input and cache writes are taken out of
-    the input tokens, reasoning tokens stay in the output tokens."""
-    assert parse(CodexHarness(), "start.jsonl") == [THREAD, START_USAGE, Result()]
-
-
 def test_resumed_run_counts_only_its_own_usage():
     harness = CodexHarness()
-    parse(harness, "start.jsonl")
-
-    assert parse(harness, "resumed.jsonl") == [THREAD, Usage(288, 9, 24704, 128), Result()]
+    thread = SessionStarted("thread-1")
+    assert parse(harness, "start.jsonl") == [thread, Usage(1962, 5, 9600), Result()]
+    assert parse(harness, "resumed.jsonl") == [thread, Usage(30, 17, 11559), Result()]
 
 
 def test_resume_after_an_interruption_counts_the_interrupted_usage():
     """An interrupted run reports nothing, so the thread total of the resume is all new."""
     harness = CodexHarness()
-    assert parse(harness, "interrupted.jsonl") == [THREAD]
+    thread = SessionStarted("thread-2")
+    assert parse(harness, "interrupted.jsonl") == [thread]
+    assert parse(harness, "after_interrupt.jsonl") == [thread, Usage(2293, 141, 44654), Result()]
 
-    assert parse(harness, "resumed.jsonl") == [THREAD, Usage(603, 131, 48896, 384), Result()]
+
+def test_missing_login_is_an_error_before_the_thread_starts():
+    assert parse(CodexHarness(), "not_logged_in.jsonl") == [
+        Result("Not logged in. Run `codex login` or set CODEX_API_KEY.")
+    ]
 
 
 def test_failed_turn_is_an_error_result():
-    events = parse(CodexHarness(), "failed.jsonl")
-
-    assert events == [THREAD, Result("You've hit your usage limit. Try again later.")]
+    events = CodexHarness().parser()('{"type":"turn.failed","error":{"message":"limit"}}')
+    assert list(events) == [Result("limit")]
 
 
 def test_lines_that_are_not_events_are_ignored():
@@ -66,8 +62,12 @@ def test_lines_that_are_not_events_are_ignored():
 
 def test_cost_of_a_run_from_the_price_table():
     """A run's usage adds up many requests, so it is priced without the long-prompt rates."""
-    tokens = (START_USAGE.input_tokens, START_USAGE.output_tokens, 24192, 256)
-    assert summed_cost("gpt-6.2-sol", *tokens) == pytest.approx(
+    events = CodexHarness().parser()(
+        '{"type":"turn.completed","usage":{"input_tokens":24763,"cached_input_tokens":24192,'
+        '"cache_write_input_tokens":256,"output_tokens":122}}'
+    )
+    assert list(events) == [Usage(315, 122, 24192, 256), Result()]
+    assert summed_cost("gpt-6.2-sol", 315, 122, 24192, 256) == pytest.approx(
         (315 * 2 + 122 * 10 + 24192 * 0.10 + 256 * 2.5) / 1e6
     )
     assert summed_cost("gpt-6.2-sol", 300_000, 0) == pytest.approx(0.6)

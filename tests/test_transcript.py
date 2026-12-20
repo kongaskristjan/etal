@@ -1,5 +1,4 @@
-"""Tests for the session transcripts: Claude Code's recorded streams, Codex's constructed ones,
-the fake agent's lines and the raw fallback."""
+"""Session transcripts from recorded Claude Code and Codex streams, fake agents and raw lines."""
 
 import json
 from pathlib import Path
@@ -131,23 +130,33 @@ def test_claude_results_are_excerpts_and_unknown_lines_stay_raw():
 
 
 def codex(name):
-    lines = (FIXTURES.parent / "codex" / "constructed" / f"{name}.jsonl").read_text().splitlines()
-    entries = [entry for line in lines[2:] for entry in CodexHarness().transcribe(line)]
+    lines = (FIXTURES.parent / "codex" / f"{name}.jsonl").read_text().splitlines()
+    entries = [entry for line in lines for entry in CodexHarness().transcribe(line)]
     return [(entry.kind, entry.label, entry.text) for entry in entries]
 
 
 def test_codex_events():
-    assert codex("start") == [
-        (Kind.EVENT, "Session started", "019b3c4e-7a10-7d21-9c3e-5f2a8b6d4e01"),
-        (Kind.THINKING, "", "**Creating the file**"),
-        (Kind.TOOL, "shell", "/bin/bash -lc ls"),
-        (Kind.RESULT, "", "reports"),
-        (Kind.TOOL, "file change", "add /work/hello.txt"),
+    assert codex("file") == [
+        (Kind.EVENT, "Session started", "thread-3"),
+        (
+            Kind.SAID,
+            "",
+            "I\u2019ll write `hello.txt` in the current directory with the requested text.",
+        ),
+        (Kind.TOOL, "shell", "/bin/bash -lc \"printf '%s' 'hello from etal' > hello.txt\""),
+        (Kind.RESULT, "", "(no output)"),
         (Kind.SAID, "", "done"),
-        (Kind.USAGE, "Turn finished", "24.8k input · 24.2k of it cached · 122 output"),
+        (Kind.USAGE, "Turn finished", "23.3k input · 21.2k of it cached · 66 output"),
     ]
-    limit = "You've hit your usage limit. Try again later."
-    assert codex("failed")[-2:] == [(Kind.ERROR, "", limit), (Kind.ERROR, "Turn failed", limit)]
+    assert codex("sub_agent")[2:-2] == [
+        (Kind.TOOL, "spawn_agent", ""),
+        (Kind.TOOL, "wait", ""),
+        (Kind.EVENT, "Sub-agent", "completed"),
+    ]
+    assert codex("not_logged_in")[-1][0] == Kind.ERROR
+
+
+def test_codex_failed_command_and_raw_fallback():
     failed = {"type": "command_execution", "aggregated_output": "no such file\n", "exit_code": 2}
     [entry] = CodexHarness().transcribe(json.dumps({"type": "item.completed", "item": failed}))
     assert (entry.kind, entry.text) == (Kind.ERROR, "no such file\n(exit status 2)")

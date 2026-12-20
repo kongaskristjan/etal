@@ -133,8 +133,7 @@ src/etal/
       <page>.css, <page>.js   a page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
 tests/           pytest suite; conftest.py has the fake swarm fixtures and QuickServer;
-                 fixtures/claude/ holds recorded (scrubbed) Claude Code streams,
-                 fixtures/codex/constructed/ Codex streams written by hand from its documentation;
+                 fixtures/claude/ and fixtures/codex/ hold scrubbed CLI streams;
                  fake_docker.py stands in for the docker CLI;
                  schemas/v<N>.json records each data directory version (tables, settings fields,
                  sample rows), written by schema_record.py (`make schema`)
@@ -676,7 +675,7 @@ A session log is the harness CLI's raw output, plus one line of the orchestrator
 | Harness | Shown |
 |---|---|
 | Claude Code | text and thinking blocks, tool calls with their main argument, tool results, sub-agent lines (`parent_tool_use_id`, `task_*`; the `task_*` lines of Bash commands only for background ones, as commands), API errors, the usage of each `result` line; bookkeeping lines are dropped |
-| Codex | messages, reasoning, commands (when they start) with their output and exit status, file changes, errors, the usage of each completed turn |
+| Codex | messages, reasoning, commands with output and exit status, file changes, sub-agent activity, errors and the usage of each completed turn |
 | fake | session, running usage, result |
 | any other, and every line that is not understood | the line as it is |
 
@@ -789,9 +788,10 @@ The run's `Usage` = what the result lines reported + what was streamed since the
 
 ### Codex adapter
 
-`CodexHarness` runs `codex exec --model <model> --json --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -- <prompt>`, and `codex exec ... resume <thread id> -- <message>` for a resume. Threads live under `$CODEX_HOME/sessions` (default `$HOME/.codex`) next to the login's `auth.json`; `CODEX_API_KEY` in the sandbox env takes precedence. Written from the CLI's source and docs, unverified until `make check-codex` has run (see the module docstring).
+`CodexHarness` runs `codex exec --model <model> --json --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -- <prompt>`, and `codex exec ... resume <thread id> -- <message>` for a resume. Threads live under `$CODEX_HOME/sessions` (default `$HOME/.codex`) next to the login's `auth.json`. `CODEX_API_KEY` in the sandbox env takes precedence. `make check-codex` exercises the adapter with the real CLI.
 
-- `thread.started` carries the thread id, on a resume too.
+- `thread.started` carries the thread id, on a resume too. Startup failures such as a missing login arrive as plain `Error:` lines before any thread exists.
+- `collab_tool_call` and `sub_agent_activity` report sub-agent activity. The sub-agents' own turns and their token counts stay in their separate threads.
 - `turn.completed` is the only line with usage, so a run's usage (and cost limit) is known only when it ends; the deadline still interrupts it. Its `input_tokens` include cached input and cache writes.
 - `turn.failed` gives the `Result` error. An interrupted run writes neither line.
 - A resumed thread's first `turn.completed` also counts the thread's earlier usage. The harness remembers per thread what it has reported and subtracts it, so the usage of an interrupted run is logged with its resume.

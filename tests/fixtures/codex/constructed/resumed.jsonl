@@ -1,7 +1,0 @@
-# Constructed by hand from the documented format (Codex CLI rust-v0.179.0: codex-rs/exec/src/exec_events.rs, docs/non-interactive-mode), NOT recorded from the CLI.
-# The resumed thread's first turn.completed counts the thread's earlier usage too (start.jsonl or interrupted.jsonl).
-Reading additional input from stdin. Close stdin to start the turn.
-{"type":"thread.started","thread_id":"019b3c4e-7a10-7d21-9c3e-5f2a8b6d4e01"}
-{"type":"turn.started"}
-{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"done"}}
-{"type":"turn.completed","usage":{"input_tokens":49883,"cached_input_tokens":48896,"cache_write_input_tokens":384,"output_tokens":131,"reasoning_output_tokens":64}}
