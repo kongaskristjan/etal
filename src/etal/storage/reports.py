@@ -37,6 +37,10 @@ Overviews are digests for the human: they are never given to agents, and their c
 not count as citations of the reports they mention."""
 
 
+_PYTHON_CACHES = shutil.ignore_patterns("__pycache__")
+"""Left out when a report is copied: the bytecode of the agent's last runs."""
+
+
 class CitationType(StrEnum):
     BUILDS_UPON = "builds upon"
     REPRODUCES = "reproduces"
@@ -143,7 +147,7 @@ class ReportsStore(StoreBase):
                 if move:
                     shutil.move(source_dir, target)
                 else:
-                    shutil.copytree(source_dir, target)
+                    shutil.copytree(source_dir, target, ignore=_PYTHON_CACHES)
             except BaseException:
                 shutil.rmtree(target, ignore_errors=True)
                 raise

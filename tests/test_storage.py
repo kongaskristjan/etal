@@ -34,6 +34,7 @@ def make_report(storage, tmp_path, agent=None, citations=(), **overrides):
     agent = agent or make_agent(storage)
     source = tmp_path / f"source-{agent.id}"
     (source / "assets").mkdir(parents=True, exist_ok=True)
+    (source / "code" / "__pycache__").mkdir(parents=True, exist_ok=True)
     (source / "report.md").write_text("# Title\n")
     values = {
         "report_id": f"{agent.type}-{agent.id}",
@@ -116,6 +117,8 @@ def test_store_report_and_citations_in_both_directions(storage, tmp_path):
     seed = storage.get_report(seed.id)
     assert (storage.report_dir(report.id) / "report.md").read_text() == "# Title\n"
     assert (storage.report_dir(report.id) / "assets").is_dir()
+    assert (storage.report_dir(report.id) / "code").is_dir()
+    assert not (storage.report_dir(report.id) / "code" / "__pycache__").exists()
     assert (tmp_path / f"source-{author.id}").exists()
     assert storage.get_agent(author.id).report_id == report.id
     assert storage.list_reports() == [seed, base, report]
