@@ -97,6 +97,21 @@ class Hosts(Text):
         return [Leaf(self.label, "\n".join(value), long=True)]
 
 
+class Switch(Field):
+    """On or off, as a checkbox."""
+
+    widget = "switch"
+
+    def to_form(self, value: bool) -> dict[str, str]:
+        return {self.name: "on" if value else ""}
+
+    def from_form(self, form: Form) -> bool:
+        return form.get(self.name) == "on"
+
+    def leaves(self, value: bool) -> list[Leaf]:
+        return [Leaf(self.label, "on" if value else "off")]
+
+
 class PerType(Field):
     """A value for each regular agent type."""
 
@@ -325,11 +340,18 @@ GROUPS = (
         ),
     ),
     Group(
-        "Report limits",
+        "Storage",
         (
             Field(
                 "max_report_mb",
                 "A submitted report folder (text, assets and code) above this size is refused.",
+            ),
+            Switch(
+                "delete_workspaces",
+                "An agent's report, code and assets are kept with the reports. When it is done, "
+                "its workspace with the copies of the reports it was given, datasets and "
+                "checkpoints is deleted; a failed agent keeps its own files, without the copies "
+                "of reports. Logs are always kept.",
             ),
         ),
     ),

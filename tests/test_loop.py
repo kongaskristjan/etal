@@ -394,7 +394,36 @@ async def test_swarm_of_fake_agents_end_to_end(swarm):
     assert len(assigned) == 2
     for agent in assigned:
         assert storage.list_proposals(agent.id)[0].verdict == Verdict.DUPLICATE
-        assert (storage.agent_dir(agent.id) / "checker" / "verdict.json").is_file()
+        assert (storage.logs_dir(agent.id) / "verdict.json").is_file()
+    # Only the logs of the agents and their checks are left; the reports hold the rest.
+    assert {path.name for agent in agents for path in storage.agent_dir(agent.id).iterdir()} == {
+        "logs"
+    }
+
+
+async def test_ended_agents_leave_their_logs_and_what_they_wrote(swarm):
+    storage = swarm.storage
+    [author] = await run_agents(swarm)
+    assert not storage.workspace_dir(author.id).exists()
+    assert [path.name for path in storage.agent_dir(author.id).iterdir()] == ["logs"]
+
+    storage.create_assignment(
+        agent_type=AgentType.COMPOUND, count=1, message="Go on.", report_ids=[author.report_id]
+    )
+    [crashed] = await run_agents(swarm, models=fake("crash"))
+    assert crashed.status == AgentStatus.FAILED
+    reports = storage.workspace_dir(crashed.id) / "reports"
+    assert [folder.name for folder in reports.iterdir()] == [f"{crashed.type}-{crashed.id}"]
+    assert not (storage.agent_dir(crashed.id) / "checker").exists()
+    assert json.loads((storage.logs_dir(crashed.id) / "verdict.json").read_text())["notes"]
+
+    writer = swarm.orchestrator.launch_overview()
+    await until(lambda: not swarm.orchestrator.running_agent_ids)
+    assert storage.get_agent(writer.id).report_id
+    assert not storage.workspace_dir(writer.id).exists()
+
+    [kept] = await run_agents(swarm, models=fake("ok"), delete_workspaces=False)
+    assert (storage.workspace_dir(kept.id) / "reports" / kept.report_id / "report.md").is_file()
 
 
 @pytest.mark.parametrize("end", ["stopped", "out of time"])

@@ -26,6 +26,7 @@ from etal.orchestrator.api import (
     WORKSPACE_REPORTS,
     agent_api_router,
     can_write,
+    clear_workspace,
     create_report_folder,
     deliver_report,
     gpu_usage_logger,
@@ -310,11 +311,14 @@ class Orchestrator:
             finally:
                 if agent.id in self._stopped:
                     stopped, failure = True, STOPPED_REASON
-                succeeded = bool(self.storage.get_agent(agent.id).report_id)
+                ended = self.storage.get_agent(agent.id)
+                succeeded = bool(ended.report_id)
                 if not succeeded:
                     self.storage.update_agent(
                         agent.id, status=AgentStatus.FAILED, failure_reason=failure
                     )
+                if self.settings().delete_workspaces:
+                    clear_workspace(self.storage, ended)
                 del self._runs[agent.id]
                 del self._submitted[agent.id]
                 if agent.id in self._special:

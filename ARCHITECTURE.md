@@ -265,15 +265,17 @@ DATA_DIR/
   etal.db                     the SQLite index (plus its -wal and -shm files)
   reports/<report id>/        a stored report folder: report.md, assets/, code/, citations.json
   agents/<agent id>/
-    workspace/                the agent's working directory
-    logs/                     prompt.md, session.log, resume.md; checker-prompt.md, checker.log;
-                              denied-hosts.log (hosts the proxy refused the agent's containers)
-    checker/                  the workspace of the duplicate check of the agent's proposal
+    workspace/                the agent's working directory; cleared when the agent ends (below)
+    logs/                     prompt.md, session.log, resume.md; checker-prompt.md, checker.log,
+                              verdict.json; denied-hosts.log (hosts the proxy refused the agent)
+    checker/                  the workspace of a running duplicate check, deleted when it ends
   kit/                        the agent kit, on PATH and PYTHONPATH of every sandbox
   home/                       the home directory of every Docker sandbox: CLI logins, sessions, caches
 ```
 
 `store_report` indexes a report and copies or moves its folder into `reports/` as one step: the rows are only committed once the folder is in place. `create_agent` creates the agent's `workspace/` and `logs/`.
+
+Only `reports/` and `logs/` are read by the pages. With the `delete_workspaces` setting on (the default), `clear_workspace` runs when an agent's task ends, and at startup for the agents a restart interrupted: a `done` agent's workspace is deleted (its report, code and assets are in `reports/`), a failed agent's keeps what it wrote but loses the copies of stored reports in `workspace/reports/`.
 
 ## Report ingestion
 

@@ -4,7 +4,8 @@ not duplicate existing research.
 `Checker` is the interface the propose route awaits. `SessionChecker` is the real one: an LLM
 session in its own sandbox, on a workspace holding the library of all research reports (see
 `library.py`) and the proposal, that writes its verdict as a small JSON file. A check never blocks
-research: whenever it fails, the agent's first direction is accepted.
+research: whenever it fails, the agent's first direction is accepted. Its workspace is deleted
+once it ends; the prompt, the session log and the verdict file stay in the agent's logs.
 """
 
 import asyncio
@@ -28,7 +29,8 @@ from etal.storage import Agent, Report, Storage
 logger = logging.getLogger(__name__)
 
 CHECKER_DIR = "checker"
-"""The checker's workspace inside the folder of the agent whose proposal it checks."""
+"""The checker's workspace inside the folder of the agent whose proposal it checks. It is
+deleted after the check; the verdict file is kept in the agent's logs."""
 CHECKER_LOG = "checker.log"
 CHECKER_PROMPT_FILE = "checker-prompt.md"
 PROPOSAL_FILE = "proposal.json"
@@ -131,6 +133,13 @@ def _unchecked(reason: str) -> CheckResult:
     )
 
 
+def _keep_verdict(verdict: Path, kept: Path) -> None:
+    """Copy the session's verdict file next to the logs, unless it is not a plain file."""
+    kept.unlink(missing_ok=True)
+    if verdict.is_file() and not verdict.is_symlink():
+        shutil.copyfile(verdict, kept)
+
+
 class SessionChecker:
     """Runs each check as a harness session of `settings.checker_model` in its own sandbox.
 
@@ -228,6 +237,8 @@ class SessionChecker:
                 command = harness.resume_command(end.outcome.session_id, message, ref.model)
         finally:
             await sandbox.stop()
+            _keep_verdict(workspace / VERDICT_FILE, logs / VERDICT_FILE)
+            shutil.rmtree(workspace, ignore_errors=True)
 
     def _prepare(self, agent: Agent, directions: Sequence[str], reports: Sequence[Report]) -> Path:
         """Lay out a fresh checker workspace: the library of the reports and the proposal."""

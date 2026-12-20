@@ -5,6 +5,7 @@ import json
 import pytest
 from test_loop import STEP_COST, configure, fake, run_agents, serve, until
 
+from etal.orchestrator import checker, library
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, LaunchError
 from etal.reports.seed import import_seed
 from etal.storage import (
@@ -56,6 +57,7 @@ async def test_seed_given_to_all_reaches_independent_agents_until_switched_off(s
     (folder / "report.md").write_text("# Fast baseline\n\n## Abstract\n\nA fast loop.\n")
     seed, problems = import_seed(storage, folder, max_bytes=10**6)
     assert problems == []
+    configure(swarm, delete_workspaces=False)
 
     [agent] = await run_agents(swarm)
     assert (agent.type, agent.status) == (AgentType.INDEPENDENT, AgentStatus.DONE)
@@ -71,8 +73,18 @@ async def test_seed_given_to_all_reaches_independent_agents_until_switched_off(s
     assert "## Baseline" not in prompt_of(storage, agent)
 
 
-async def test_overview_runs_beside_a_full_paused_swarm_and_stays_out_of_its_way(swarm):
+async def test_overview_runs_beside_a_full_paused_swarm_and_stays_out_of_its_way(
+    swarm, monkeypatch
+):
     storage, orchestrator = swarm.storage, swarm.orchestrator
+    configure(swarm, delete_workspaces=False)
+    checked = []
+
+    def write_library(storage, workspace, reports, **options):
+        checked.append([report.id for report in reports])
+        library.write_library(storage, workspace, reports, **options)
+
+    monkeypatch.setattr(checker, "write_library", write_library)
     with pytest.raises(LaunchError, match="no reports"):
         orchestrator.launch_overview()
     await run_agents(swarm, count=3)
@@ -118,8 +130,7 @@ async def test_overview_runs_beside_a_full_paused_swarm_and_stays_out_of_its_way
     assert reader.spawned_type == AgentType.COMPOUND and reader.status == AgentStatus.DONE
     given = [delivery.report_id for delivery in storage.deliveries_to_agent(reader.id)]
     assert sorted(given) == sorted([*written, early.report_id])
-    checked = json.loads((storage.agent_dir(reader.id) / "checker" / "index.json").read_text())
-    assert [entry["id"] for entry in checked] == [*written, early.report_id]
+    assert checked[-1] == [*written, early.report_id]
 
 
 async def test_overview_agent_out_of_budget_writes_up_without_a_proposal(swarm):

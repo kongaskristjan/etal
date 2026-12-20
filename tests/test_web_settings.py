@@ -94,6 +94,15 @@ def test_save_creates_a_revision_that_is_in_effect(client):
     assert 'name="models.1.model" value="claude-opus-4-8"' in page
 
 
+def test_a_switch_is_off_when_its_checkbox_is_not_posted(client):
+    assert 'name="delete_workspaces" value="on" checked' in client.get("/settings").text
+    form = to_form(Settings()) | {"base": ""}
+    del form["delete_workspaces"]
+    client.post("/settings", data=form)
+    assert not current_settings(client.storage)[0].delete_workspaces
+    assert 'name="delete_workspaces" value="on" aria' in client.get("/settings").text
+
+
 def test_problems_are_shown_with_the_entered_values(client):
     response = save(client, goal=GOAL, concurrency="0", **{"models.0.model": " "})
     assert response.status_code == 422

@@ -27,7 +27,7 @@ FILES = {
     "prompt.md": Path("logs", "prompt.md"),
     "resume.md": Path("logs", "resume.md"),
     "checker-prompt.md": Path("logs", "checker-prompt.md"),
-    "verdict.json": Path("checker", "verdict.json"),
+    "verdict.json": Path("logs", "verdict.json"),
 }
 
 
