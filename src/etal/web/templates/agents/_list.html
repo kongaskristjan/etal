@@ -17,9 +17,9 @@
         <th class="col-type">Type{{ tip("Type", am.type_help, "col-type") }}</th>
         <th class="col-model">Model{{ tip("Model", "The model, and the harness: the coding-agent program that runs it.", "col-model") }}</th>
         <th class="col-direction">Direction and outcome{{ tip("Direction and outcome", "The direction the duplicate checker accepted, then the report the agent wrote or why it failed, and the assignments it received.", "col-direction") }}</th>
-        <th class="col-cost">Cost{{ tip("Cost", am.cost_help, "col-cost") }}</th>
-        <th class="col-time">Time{{ tip("Time", am.time_help, "col-time") }}</th>
-        <th class="col-gpu">GPU{{ tip("GPU", "The GPU memory the agent holds or waits for now. Once it holds none, the memory it held multiplied by how long.", "col-gpu") }}</th>
+        <th class="col-cost num">Cost{{ tip("Cost", am.cost_help, "col-cost") }}</th>
+        <th class="col-time num">Time{{ tip("Time", am.time_help, "col-time") }}</th>
+        <th class="col-gpu num">GPU{{ tip("GPU", "The GPU memory the agent holds or waits for now. Once it holds none, the memory it held multiplied by how long.", "col-gpu") }}</th>
         <th class="col-age num">Age{{ tip("Age", "How long ago the agent was spawned. Hover a cell for the date.", "col-age") }}</th>
       </tr>
     </thead>
@@ -42,9 +42,9 @@
           {% if a.status == "failed" and a.failure_reason %}<p class="failure" title="{{ a.failure_reason }}">{{ a.failure_reason }}</p>{% endif %}
           {% if assignment_ids.get(a.id) %}<p class="origin">{% for id in assignment_ids[a.id] %}<a href="/assignments#assignment-{{ id }}">assignment {{ id }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
         </td>
-        <td class="col-cost">{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd if a.cost_budget_usd is not none, "Cost") }}</td>
-        <td class="col-time">{{ am.meter(row.time, row.time.used | duration, a.time_budget_s | duration if a.time_budget_s is not none, "Time") }}</td>
-        <td class="col-gpu">{{ am.gpu_now(row) }}</td>
+        <td class="col-cost num">{{ am.meter(row.cost, row.usage.cost_usd | usd, a.cost_budget_usd | usd if a.cost_budget_usd is not none, "Cost") }}</td>
+        <td class="col-time num">{{ am.meter(row.time, row.time.used | duration, a.time_budget_s | duration if a.time_budget_s is not none, "Time") }}</td>
+        <td class="col-gpu num">{{ am.gpu_now(row) }}</td>
         <td class="col-age num" title="Spawned {{ a.created_at | when }}">{{ a.created_at | age }}</td>
       </tr>
       {% endfor %}

@@ -43,6 +43,8 @@ class Field:
     mentions: tuple[str, ...] = ()
 
     widget: ClassVar[str] = "number"
+    # Drawn across the group under its title, which stands for the label.
+    wide: ClassVar[bool] = False
 
     @property
     def label(self) -> str:
@@ -187,6 +189,7 @@ class AgentTypes(Rows):
     its position, and is shown on its card."""
 
     widget = "agent_types"
+    wide = True
     parts = ("name", "instruction", "weight", "reports", "min_reports")
     hints: ClassVar[dict[str, str]] = {
         "name": "Lower-case letters, digits and hyphens. It starts the ids of the type's "

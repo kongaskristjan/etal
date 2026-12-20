@@ -170,14 +170,19 @@ button.primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--t
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+/* Words around a control: an explanation under it, an optional field's mark, a unit */
+.hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.optional { margin-left: 0.3rem; color: var(--muted); font-weight: normal; font-size: 0.9rem; }
+.unit { color: var(--muted); }
+
 /* A row of filters above a list, the line that counts what is listed, and a segmented choice */
 
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
 .count { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; }
 
-.segments { display: inline-flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; background: var(--surface); }
-.segments label { cursor: pointer; }
-.segments label + label { border-left: 1px solid var(--border); }
+.segments { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; background: var(--surface); }
+/* Each segment draws the line above and before it; the box clips those of the first row and column. */
+.segments label { margin: -1px 0 0 -1px; border-top: 1px solid var(--border); border-left: 1px solid var(--border); cursor: pointer; }
 .segments input { position: absolute; opacity: 0; pointer-events: none; }
 .segments span { display: block; min-width: 3rem; padding: 0.25rem 0.5rem; text-align: center; font-variant-numeric: tabular-nums; }
 .segments label:hover span { background: var(--hover); }
@@ -255,12 +260,16 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 
 .tip {
   position: relative; display: inline-grid; place-items: center; flex: none;
-  width: 1.05rem; height: 1.05rem; margin: 0 0 0 0.3rem; padding: 0; vertical-align: -0.15em;
+  width: 1.05rem; height: 1.05rem; margin: 0 0 0 0.3rem; padding: 0; vertical-align: middle;
   font: 700 0.72rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-transform: none; letter-spacing: 0;
   color: var(--muted); background: none; border: 1px solid currentColor; border-radius: 50%; cursor: help; opacity: 0.8;
 }
 /* Keeps an icon with the label or control before it */
 .with-tip { display: inline-flex; align-items: center; }
+/* A wrapping label keeps the icon on the line of its last word: the label reserves the room
+   at its end, and the icon, pulled back into it, adds no width the line could break at. */
+label:has(+ .tip) { padding-right: 1.35rem; }
+label + .tip { margin-left: -1.05rem; }
 /* A larger target for a finger than the icon shows */
 .tip::after { content: ""; position: absolute; inset: -0.45rem -0.25rem; }
 .tip:hover, .tip.is-open { color: var(--accent); background: none; opacity: 1; }

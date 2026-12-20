@@ -172,7 +172,7 @@ button.danger:hover { background: var(--bad-bg); }
   table.agents tr.is-active > td:first-child { box-shadow: none; }
   table.agents tr.is-active { box-shadow: inset 3px 0 0 var(--accent); }
   table.agents .col-direction { flex: 0 0 100%; }
-  table.agents .col-cost, table.agents .col-time { flex: 1 1 0; }
+  table.agents .col-cost, table.agents .col-time { flex: 1 1 0; text-align: left; }
   .was { display: inline; margin: 0 0 0 0.2rem; }
   .t { grid-template-columns: minmax(0, 1fr); }
   .t-time:empty { display: none; }

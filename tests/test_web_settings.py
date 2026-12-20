@@ -63,6 +63,9 @@ def test_form_covers_every_setting_and_shows_the_values_in_effect(client):
     assert '<option value="fake" selected>fake</option>' in page
     assert 'name="models.0.model" value="mocked"' in page
     assert "Cost budget per agent</label>" in page
+    # The type cards' group title stands for their label and carries its tooltip.
+    assert '<h2>Agent types<button type="button" class="tip" id="tip-agent_types"' in page
+    assert "Agent types</label>" not in page
     assert '<option value="claude">claude</option>' in page
     assert "You are the duplicate checker of a research swarm." in page
 

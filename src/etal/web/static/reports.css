@@ -77,7 +77,6 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 .visibility p { margin-bottom: 0; }
 .give-to-all { margin: 0; }
 .give-to-all .check { font-weight: 600; }
-.hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.88rem; }
 
 /* Forms that add a seed report and ask for an overview */
 
@@ -92,8 +91,6 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 .action-form input[type="text"], .action-form textarea { display: block; width: 100%; }
 .action-form input[type="text"] { font-family: var(--mono); }
 .action-form textarea { min-height: 4.5rem; resize: vertical; line-height: 1.45; }
-.action-form .hint { font-size: 0.9rem; line-height: 1.5; }
-.optional { margin-left: 0.3rem; color: var(--muted); font-weight: normal; font-size: 0.9rem; }
 .submit-row { display: flex; align-items: center; gap: 1rem; margin: 1.1rem 0 0; }
 
 .overview-runs h2 { margin: 0 0 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
