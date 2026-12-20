@@ -53,6 +53,20 @@ SANDBOX=docker make run
 
 Docker keeps these logins in `DATA_DIR/home`, separate from your host CLI logins. Run only the login commands for the providers you use. For API billing, skip login, set the provider’s key in the server environment and choose **API key** in Settings.
 
+On Bash, run `make install` from this checkout to add the `etal-swarm` function to
+`~/.bashrc` if it is not already defined there. Open a new Bash shell or run
+`source ~/.bashrc`. From any research project directory you can then run
+
+```sh
+etal-swarm image
+etal-swarm login-codex
+etal-swarm run
+```
+
+The function uses Docker and stores each project's swarm data and logins in its
+`.etal/` directory. Add `.etal/` to the project's `.gitignore` to keep that data
+and credentials out of Git.
+
 `HANDOVER.md` has the prerequisites, the logins and a first-run checklist for the node.
 
 | Variable | Default | |

@@ -1,4 +1,4 @@
-.PHONY: run test test-min-python lint format schema check-claude check-codex check-docker check-gpu \
+.PHONY: install run test test-min-python lint format schema check-claude check-codex check-docker check-gpu \
 	image login-claude login-codex agent-shell
 
 DATA_DIR ?= data
@@ -10,6 +10,9 @@ AGENT_HOME = docker run --rm -it --user $$(id -u):$$(id -g) --env HOME=/home/age
 
 run:
 	uv run python -m etal
+
+install:
+	bash scripts/install.sh
 
 test:
 	uv run pytest -q

@@ -25,11 +25,12 @@ flowchart LR
 
 ```
 pyproject.toml   uv project, ruff and pytest config
-Makefile         run, test, test-min-python (the suite on Python 3.12), lint, format;
+Makefile         install, run, test, test-min-python (the suite on Python 3.12), lint, format;
                  check-claude, check-codex (opt-in real CLI sessions);
                  check-docker, check-gpu (opt-in checks in real containers);
                  image, login-claude, login-codex, agent-shell (the Docker sandboxes)
 docker/Dockerfile  the image of the Docker sandboxes
+scripts/install.sh  installs the per-project Bash launcher into ~/.bashrc
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data), SANDBOX
                  (subprocess, or docker on Linux only), DOCKER_IMAGE; plus the

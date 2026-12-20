@@ -2,6 +2,7 @@
 .venv-container/
 .venv-py3.12/
 data/
+.etal/
 __pycache__/
 *.py[cod]
 .pytest_cache/
