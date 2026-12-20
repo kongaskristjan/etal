@@ -243,7 +243,8 @@ def _check_link(
     report_id, _, rest = resolved.partition("/")
     if report_id == folder.name:
         base = folder
-    elif os.path.isdir(reports_root / report_id):  # os.path: never raises for odd names
+    # os.path never raises for odd names; the listing is exact where the file system ignores case.
+    elif os.path.isdir(reports_root / report_id) and report_id in os.listdir(reports_root):
         base = reports_root / report_id
     else:
         return f"{what} refers to report `{report_id}`, which does not exist.", None

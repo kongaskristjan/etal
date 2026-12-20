@@ -85,6 +85,7 @@ def test_structure_problems(roots, header, problem):
         (f"[prior (agrees)](../{PRIOR}/report.md)", "unknown type `(agrees)`"),
         ("[x (relates)](../compound-999999/report.md)", "`compound-999999`, which does not exist"),
         (f"[x (relates)](../{'a' * 300}/report.md)", "which does not exist"),
+        (f"[x (relates)](../{PRIOR.upper()}/report.md)", "which does not exist"),
         (f"![long](assets/{'a' * 300}.png)", "not an existing file"),
         (f"[x (relates)](../{PRIOR}/missing.md)", "not an existing file"),
         ("![missing](assets/nope.png)", "not an existing file"),
