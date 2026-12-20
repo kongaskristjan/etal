@@ -1,0 +1,12 @@
+{# A refused or failed request, as a page. It leaves out the swarm control, which reads the
+   storage that may be what failed. #}
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block swarm %}{% endblock %}
+{% block content %}
+<div class="action-page">
+  <h1>{{ title }}</h1>
+  <div class="notice notice-bad" role="alert">{{ message }}</div>
+  <p>Go back with your browser, or open one of the pages above.</p>
+</div>
+{% endblock %}

@@ -13,13 +13,15 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from etal.web import pages
+from etal.web import errors, pages
 from etal.web.swarm import swarm_status
 from etal.web.ui import WEB_DIR, require_same_origin, templates
 
 
 def install(app: FastAPI) -> None:
-    """Mount the static files and every page; `/` opens the first page of the navigation."""
+    """Mount the static files and every page, and answer errors (see `errors`); `/` opens the
+    first page of the navigation."""
+    errors.install(app)
     modules = [
         importlib.import_module(f"{pages.__name__}.{info.name}")
         for info in pkgutil.iter_modules(pages.__path__)
