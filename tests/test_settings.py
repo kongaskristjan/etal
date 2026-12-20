@@ -148,3 +148,16 @@ def test_all_problems_are_reported_at_once():
 )
 def test_invalid_values(values, message):
     assert message in problems(**values)
+
+
+def test_network_allowlist_is_normalised_and_checked():
+    settings = Settings.from_dict({"network_allowlist": [" PyPI.org ", "*.hf.co", "pypi.org"]})
+    assert settings.network_allowlist == ("pypi.org", "hf.co")
+    assert Settings.from_dict(settings.to_dict()) == settings
+    assert Settings(network_allowlist=()).network_allowlist == ()
+
+    [problem] = problems(network_allowlist=["https://pypi.org/simple"])
+    assert "`https://pypi.org/simple` is not a host name" in problem
+    assert problems(network_allowlist="pypi.org") == [
+        "Network allowlist must be a list of host names."
+    ]

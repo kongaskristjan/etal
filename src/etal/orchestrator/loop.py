@@ -19,6 +19,7 @@ from etal.agentkit import install_kit
 from etal.harness.base import Harness
 from etal.harness.claude import ClaudeHarness
 from etal.harness.codex import CodexHarness
+from etal.harness.credentials import credentials_env
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.api import agent_api_router, deliver_report, gpu_usage_logger, proposal_state
 from etal.orchestrator.checker import SessionChecker
@@ -42,6 +43,12 @@ SANDBOX_MARGIN_S = 120.0
 SHUTDOWN_REASON = "The orchestrator was shut down while the agent was running."
 
 
+def default_harnesses(fake: FakeHarness | None = None) -> dict[str, Harness]:
+    """Every harness by its name in the settings. `fake` replaces the fake harness, whose
+    command depends on where the sandbox has the fake agent."""
+    return {"fake": fake or FakeHarness(), "claude": ClaudeHarness(), "codex": CodexHarness()}
+
+
 def session_log(storage: Storage, agent_id: str) -> Path:
     """The file an agent's harness output is appended to, across its start and its resume."""
     return storage.logs_dir(agent_id) / SESSION_LOG
@@ -50,7 +57,9 @@ def session_log(storage: Storage, agent_id: str) -> Path:
 class Orchestrator:
     """The swarm of one data directory. Use it as an async context manager, or `start`/`stop`.
 
-    `base_url` is where the agents reach `router`, which the app has to mount. `tick_s` is
+    `base_url` is where the agents reach `router`, which the app has to mount. `gpus_mb` is
+    the memory of the node's GPUs; without any, agents share the fake GPU of the settings.
+    `kit_path` is where the sandboxes see the agent kit, if not at its host path. `tick_s` is
     how often the settings and assignments are looked at when nothing else happens; `wake`
     makes the next look immediate. `end_after_submit_s` is how long a session may go on after
     its report was accepted before it is interrupted.
@@ -64,19 +73,20 @@ class Orchestrator:
         harnesses: Mapping[str, Harness] | None = None,
         sandbox_factory: Callable[[], Sandbox] | None = None,
         sandbox_env: Mapping[str, str] | None = None,
+        gpus_mb: Sequence[int] = (),
+        kit_path: str | None = None,
         rng: random.Random | None = None,
         tick_s: float = 1.0,
         end_after_submit_s: float = 10.0,
     ) -> None:
         self.storage = storage
-        self.harnesses: Mapping[str, Harness] = harnesses or {
-            "fake": FakeHarness(),
-            "claude": ClaudeHarness(),
-            "codex": CodexHarness(),
-        }
-        self.pool = GpuPool([self.settings().fake_gpu_mb], on_release=gpu_usage_logger(storage))
+        self.harnesses: Mapping[str, Harness] = harnesses or default_harnesses()
+        self.pool = GpuPool(
+            gpus_mb or [self.settings().fake_gpu_mb], on_release=gpu_usage_logger(storage)
+        )
         self._kit = (storage.data_dir / KIT_DIR).resolve()
         install_kit(self._kit)
+        self._kit_path = kit_path or str(self._kit)
         self._new_sandbox = sandbox_factory or (lambda: SubprocessSandbox(path=[self._kit]))
         self._sandbox_env = dict(sandbox_env or {})
         self.checker = SessionChecker(
@@ -282,9 +292,10 @@ class Orchestrator:
         log_hint = f"the end of {session_log(storage, agent.id)} shows what happened."
         env = {
             **self._sandbox_env,
+            **credentials_env(agent.harness),
             "ETAL_URL": self._base_url,
             "ETAL_TOKEN": agent.api_token,
-            "PYTHONPATH": str(self._kit),
+            "PYTHONPATH": self._kit_path,
         }
         clock = asyncio.get_running_loop().time
         storage.update_agent(agent.id, status=AgentStatus.STARTING)

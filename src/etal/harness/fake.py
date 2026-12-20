@@ -9,16 +9,18 @@ from etal.harness.base import Event, Harness, Parser, Result, SessionStarted, Us
 
 
 class FakeHarness(Harness):
-    """Starts the fake agent with the orchestrator's own Python, so it only fits a sandbox that
-    shares the orchestrator's file system (the subprocess backend)."""
+    """Starts the fake agent with `python` and the `script` path as the sandbox sees them. The
+    defaults are the orchestrator's own, which fit a sandbox that shares its file system (the
+    subprocess backend)."""
+
+    def __init__(self, python: str = sys.executable, script: str = fake_agent.__file__) -> None:
+        self._command = [python, script]
 
     def start_command(self, prompt: str, model: str) -> list[str]:
-        return [sys.executable, fake_agent.__file__, "--model", model, prompt]
+        return [*self._command, "--model", model, prompt]
 
     def resume_command(self, session_id: str, message: str, model: str) -> list[str]:
-        return [
-            sys.executable, fake_agent.__file__, "--model", model, "--resume", session_id, message
-        ]  # fmt: skip
+        return [*self._command, "--model", model, "--resume", session_id, message]
 
     def parser(self) -> Parser:
         return parse_line

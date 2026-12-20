@@ -84,6 +84,19 @@ class Text(Field):
         return [Leaf(self.label, value, long=True)]
 
 
+class Hosts(Text):
+    """A list of host names, edited as one per line."""
+
+    def to_form(self, value: tuple[str, ...]) -> dict[str, str]:
+        return {self.name: "\n".join(value)}
+
+    def from_form(self, form: Form) -> list[str]:
+        return form.get(self.name, "").replace(",", " ").split()
+
+    def leaves(self, value: tuple[str, ...]) -> list[Leaf]:
+        return [Leaf(self.label, "\n".join(value), long=True)]
+
+
 class PerType(Field):
     """A value for each regular agent type."""
 
@@ -291,6 +304,18 @@ GROUPS = (
                 "fake_gpu_mb",
                 "Size of the simulated GPU that agents share when the node has no real one. "
                 "Read when the server starts.",
+            ),
+        ),
+    ),
+    Group(
+        "Network",
+        (
+            Hosts(
+                "network_allowlist",
+                "The hosts that agents in Docker sandboxes can reach, one per line; a name "
+                "includes its subdomains. A change applies at once, also to agents at work. "
+                "What an agent was denied is listed in its logs/denied-hosts.log.",
+                rows=10,
             ),
         ),
     ),

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Protocol
 
 from etal.harness.base import Harness
+from etal.harness.credentials import credentials_env
 from etal.orchestrator.prompts import checker_prompt, checker_retry_message
 from etal.orchestrator.sessions import harness_failure, run_session
 from etal.sandbox.base import Sandbox
@@ -186,9 +187,8 @@ class SessionChecker:
         command = harness.start_command(prompt, ref.model)
         sandbox = self._new_sandbox()
         try:
-            await sandbox.start(
-                workspace, self._sandbox_env, settings.checker_time_s + SANDBOX_MARGIN_S
-            )
+            env = {**self._sandbox_env, **credentials_env(ref.harness)}
+            await sandbox.start(workspace, env, settings.checker_time_s + SANDBOX_MARGIN_S)
             for last_try in (False, True):
                 end = await run_session(
                     self._storage, agent.id, sandbox, harness, command, logs / CHECKER_LOG,

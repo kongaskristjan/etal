@@ -274,3 +274,13 @@ def test_swarm_does_not_run_without_a_goal(client):
     assert cleared.status_code == 422
     assert escape("Research goal is empty") in cleared.text
     assert current_settings(client.storage)[0].goal == GOAL
+
+
+def test_network_allowlist_is_edited_one_host_per_line(client):
+    save(client, network_allowlist="pypi.org\r\n  arxiv.org, example.com\r\n")
+    assert current_settings(client.storage)[0].network_allowlist == (
+        "pypi.org",
+        "arxiv.org",
+        "example.com",
+    )
+    assert "pypi.org\narxiv.org\nexample.com</textarea>" in client.get("/settings").text

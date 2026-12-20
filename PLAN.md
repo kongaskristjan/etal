@@ -84,7 +84,7 @@ The orchestrator spawns regular agents with a random type. The agent types are c
 | Duplication checker | every regular agent | Full | Picks the first of an agent's proposed directions that doesn't duplicate existing research, so agents don't waste time on identical research |
 | Full overview | human launched | Full | A summary of the most useful directions and results |
 
-For improved diversity, different models and coding harnesses are sampled. Initially Claude Code and Codex will be supported, each as the vendor's unmodified CLI, authenticated with either a subscription login or an API key. Transferring the actual credentials into the sandbox is deferred.
+For improved diversity, different models and coding harnesses are sampled. Initially Claude Code and Codex will be supported, each as the vendor's unmodified CLI, authenticated with either a subscription login or an API key. An API key in the orchestrator's environment is passed into the sandboxes of its harness. Subscription logins live in one agent home directory inside the data directory, which is the home of every container and which the human logs into once per CLI; nothing of the human's own home is mounted.
 
 Note that the exact parameters and prompts of each of the researchers should be changeable during a swarm session.
 

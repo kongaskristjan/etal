@@ -6,6 +6,7 @@ tolerantly: unknown keys are ignored and missing keys get their defaults.
 """
 
 import math
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, fields
 from types import MappingProxyType
@@ -113,6 +114,41 @@ so name at least one whenever you call a direction a duplicate.
 
 Do nothing else: run no experiments and change no other file. Finish once the file is written."""
 
+DEFAULT_NETWORK_ALLOWLIST = (
+    # LLM providers of the harness CLIs: API, login and token refresh
+    "anthropic.com",
+    "claude.ai",
+    "claude.com",
+    "openai.com",
+    "chatgpt.com",
+    # Python packages
+    "pypi.org",
+    "pythonhosted.org",
+    "pytorch.org",
+    "conda.anaconda.org",
+    "repo.anaconda.com",
+    # Code
+    "github.com",
+    "githubusercontent.com",
+    # Models and datasets: Hugging Face with its file CDNs, torchvision's MNIST and CIFAR sources
+    "huggingface.co",
+    "hf.co",
+    "ossci-datasets.s3.amazonaws.com",
+    "www.cs.toronto.edu",
+    "zenodo.org",
+    # Papers
+    "arxiv.org",
+    "openreview.net",
+    "semanticscholar.org",
+    "aclanthology.org",
+    "proceedings.mlr.press",
+    "proceedings.neurips.cc",
+    "papers.nips.cc",
+    "jmlr.org",
+    "openaccess.thecvf.com",
+)
+_HOST_NAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
+
 LABELS = {
     "running": "Running",
     "goal": "Research goal",
@@ -133,6 +169,7 @@ LABELS = {
     "gpu_limit_mb": "GPU memory per agent (MB)",
     "fake_gpu_mb": "Fake GPU memory (MB)",
     "max_report_mb": "Report size limit (MB)",
+    "network_allowlist": "Network allowlist",
     "models": "Models",
     "checker_model": "Duplicate checker model",
     "checker_prompt": "Duplicate checker prompt",
@@ -211,6 +248,7 @@ class Settings:
     gpu_limit_mb: int = 8192
     fake_gpu_mb: int = 16384
     max_report_mb: int = 200
+    network_allowlist: tuple[str, ...] = DEFAULT_NETWORK_ALLOWLIST
     models: tuple[ModelChoice, ...] = (ModelChoice("fake", "ok"),)
     checker_model: ModelRef = ModelRef("fake", "checker")
     checker_prompt: str = DEFAULT_CHECKER_PROMPT
@@ -227,6 +265,7 @@ class Settings:
         set_(self, "type_objectives", self._objectives(problems))
         set_(self, "type_probabilities", self._probabilities(problems))
         set_(self, "models", self._models(problems))
+        set_(self, "network_allowlist", self._hosts(problems))
         set_(self, "checker_model", _model_ref(self.checker_model, problems))
         for name, minimum in _AT_LEAST.items():
             if getattr(self, name) < minimum:
@@ -272,6 +311,20 @@ class Settings:
             problems.append(f"{harness} {model} is listed more than once; keep one entry.")
         return models
 
+    def _hosts(self, problems: list[str]) -> tuple[str, ...]:
+        """Lower-case host names without a leading `*.` or dot, each once."""
+        hosts = []
+        for entry in self.network_allowlist:
+            host = entry.strip().lower().removeprefix("*").strip(".")
+            if not _HOST_NAME.fullmatch(host):
+                problems.append(
+                    f"{LABELS['network_allowlist']}: `{entry}` is not a host name. Enter names "
+                    "like `pypi.org`, without `https://`, a port or a path."
+                )
+            elif host not in hosts:
+                hosts.append(host)
+        return tuple(hosts)
+
     def to_dict(self) -> dict[str, Any]:
         """A JSON-serialisable document that `from_dict` reads back to equal settings."""
         data = {f.name: getattr(self, f.name) for f in fields(self)}
@@ -279,6 +332,7 @@ class Settings:
         data["type_probabilities"] = {str(k): v for k, v in self.type_probabilities.items()}
         data["models"] = [asdict(m) for m in self.models]
         data["checker_model"] = asdict(self.checker_model)
+        data["network_allowlist"] = list(self.network_allowlist)
         return data
 
     @classmethod
@@ -397,6 +451,12 @@ def _models(value: Any) -> tuple[ModelChoice, ...]:
     return tuple(_model(item, weighted=True) for item in value)
 
 
+def _hosts(value: Any) -> tuple[str, ...]:
+    if isinstance(value, list | tuple) and all(isinstance(item, str) for item in value):
+        return tuple(value)
+    raise _Invalid(f"{LABELS['network_allowlist']} must be a list of host names.")
+
+
 _PARSERS: dict[str, Callable[[Any], Any]] = {
     "type_objectives": _type_map("type_objectives", "objective", str, DEFAULT_OBJECTIVES),
     "type_probabilities": _type_map(
@@ -405,6 +465,7 @@ _PARSERS: dict[str, Callable[[Any], Any]] = {
     "spend_cap_usd": _scalar("spend_cap_usd", float, optional=True),
     "models": _models,
     "checker_model": lambda value: _model(value, weighted=False),
+    "network_allowlist": _hosts,
 }
 _PARSERS |= {
     f.name: _scalar(f.name, f.type) for f in fields(Settings) if f.type in (bool, str, int, float)

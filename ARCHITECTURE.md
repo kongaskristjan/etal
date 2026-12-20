@@ -4,7 +4,7 @@ See `PLAN.md` for the target design. This file describes what exists.
 
 ## Process
 
-One Python process: a FastAPI app served by uvicorn on `127.0.0.1:$PORT`. Its lifespan hook owns the process-wide resources: it opens the `Storage` on `DATA_DIR` (`app.state.storage`), marks agents interrupted by the previous shutdown as failed, builds the `Orchestrator` (`app.state.orchestrator`), mounts its agent API and runs it until shutdown. Agents reach the API at the server's own address, `http://127.0.0.1:$PORT`.
+One Python process: a FastAPI app served by uvicorn on `127.0.0.1:$PORT`. Its lifespan hook owns the process-wide resources: it opens the `Storage` on `DATA_DIR` (`app.state.storage`), marks agents interrupted by the previous shutdown as failed, brings up the sandbox backend chosen by `SANDBOX` (`backend.py`), builds the `Orchestrator` (`app.state.orchestrator`) with it, mounts its agent API and runs it until shutdown. With the subprocess backend, agents reach the API at the server's own address, `http://127.0.0.1:$PORT`; the Docker backend serves it to its containers on a second listener (see Docker sandbox).
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,8 @@ flowchart LR
     app --> healthz["GET /healthz"]
     app --> web["web.install(app)<br/>human UI pages, /static"]
     app --> storage["storage.Storage<br/>app.state.storage"]
+    app --> backend["backend.sandbox_backend<br/>subprocess or docker"]
+    backend --> orchestrator
     app --> orchestrator["orchestrator.loop.Orchestrator<br/>app.state.orchestrator"]
     orchestrator --> api["/agent-api/*"]
     orchestrator --> storage
@@ -23,12 +25,17 @@ flowchart LR
 
 ```
 pyproject.toml   uv project, ruff and pytest config
-Makefile         run, test, lint, format; check-claude, check-codex (opt-in real CLI sessions)
+Makefile         run, test, lint, format; check-claude, check-codex (opt-in real CLI sessions);
+                 image, login-claude, login-codex, agent-shell (the Docker sandboxes)
+docker/Dockerfile  the image of the Docker sandboxes
 src/etal/
-  config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data)
+  config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data), SANDBOX
+                 (subprocess or docker), DOCKER_IMAGE; plus the detected GPUs
   app.py         create_app(config): FastAPI app with /healthz and the human UI; its lifespan
-                 owns the storage and the orchestrator
-  __main__.py    runs the app with uvicorn on 127.0.0.1
+                 owns the storage, the sandbox backend and the orchestrator
+  backend.py     sandbox_backend(config, storage): what the orchestrator needs for the chosen
+                 backend; for Docker also the containers' agent API listener and the proxy
+  __main__.py    detects the GPUs, runs the app with uvicorn on 127.0.0.1
   settings.py    Settings (immutable, validated swarm settings) and their revisions in storage
   storage/       persistence behind one client; re-exports Storage and the row types
     client.py              Storage: opens the connection, creates the schema, composes the areas
@@ -42,7 +49,10 @@ src/etal/
     settings_revisions.py  SettingsRevisionsStore: opaque JSON revisions
   sandbox/
     base.py        Sandbox and Process interfaces
-    subprocess.py  SubprocessSandbox: local processes with a small environment
+    subprocess.py  SubprocessSandbox: local processes with a small environment; spawn()
+    docker.py      DockerSandbox: a container per agent through the docker CLI;
+                   ensure_network(), remove_stale_containers()
+    proxy.py       AllowlistProxy: the containers' only way out, by host name; host_allowed()
   harness/
     base.py        Harness interface, the events SessionStarted/Usage/Result, Parser
     session.py     Session (runs one harness command, logs and parses its output), SessionOutcome
@@ -50,6 +60,7 @@ src/etal/
     codex.py       CodexHarness: the Codex CLI (`codex exec --json`) and its parser
     pricing.py     list prices per model, request_cost(), summed_cost(); a fallback price for
                    unknown models
+    credentials.py credentials_env(harness): the key variables passed into its sandboxes
     fake.py        FakeHarness: runs fake_agent.py; the model name is its behaviour
     fake_agent.py  scripted agent and scripted duplicate checker without an LLM
   orchestrator/
@@ -59,7 +70,8 @@ src/etal/
     sessions.py  run_session: one harness run with usage logging, cost limit and deadline
     api.py       agent_api_router: the agent-facing HTTP API; deliver_report, gpu_usage_logger
     checker.py   Checker protocol, CheckResult; SessionChecker (LLM session), parse_verdict
-    gpu.py       GpuPool (VRAM leases, FIFO queue) and gpu_router (the lease endpoint)
+    gpu.py       GpuPool (VRAM leases, FIFO queue), gpu_router (the lease endpoint),
+                 detect_gpus (nvidia-smi)
   agentkit/      stdlib-only files shipped into the sandbox; install_kit(directory)
     cli.py       the `etal` command: the agent's only way to the agent API
     gpu.py       request_gpu(mb): holds a lease for the process's life, limits torch
@@ -92,7 +104,8 @@ src/etal/
       settings.css, settings.js the Settings page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
 tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams,
-                 fixtures/codex/constructed/ Codex streams written by hand from its documentation
+                 fixtures/codex/constructed/ Codex streams written by hand from its documentation;
+                 fake_docker.py stands in for the docker CLI
 checks/          opt-in checks against the real CLIs, not part of `make test`
 ```
 
@@ -227,9 +240,11 @@ DATA_DIR/
   reports/<report id>/        a stored report folder: report.md, assets/, code/, citations.json
   agents/<agent id>/
     workspace/                the agent's working directory
-    logs/                     prompt.md, session.log, resume.md; checker-prompt.md, checker.log
+    logs/                     prompt.md, session.log, resume.md; checker-prompt.md, checker.log;
+                              denied-hosts.log (hosts the proxy refused the agent's containers)
     checker/                  the workspace of the duplicate check of the agent's proposal
   kit/                        the agent kit, on PATH and PYTHONPATH of every sandbox
+  home/                       the home directory of every Docker sandbox: CLI logins, sessions, caches
 ```
 
 `store_report` indexes a report and copies or moves its folder into `reports/` as one step: the rows are only committed once the folder is in place. `create_agent` creates the agent's `workspace/` and `logs/`.
@@ -322,7 +337,7 @@ Submitting needs a decided proposal; after success it only reports that the repo
 fake_agent.py --model ok|slow|crash|bad-report|linger|checker [--resume <session id>] "<prompt or message>"
 ```
 
-It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. `FakeHarness` (`harness/fake.py`) builds the command line and parses these lines.
+It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. `FakeHarness` (`harness/fake.py`) builds the command line, from the Python and the script path as its sandbox sees them, and parses these lines.
 
 Its steps: look at the given reports and fetch one related report, propose three directions, run a pure-Python logistic regression that takes a GPU lease, write the report (stating its direction) with an SVG loss curve and typed citations of every report it has, submit. Each step is skipped or safely repeated when its result exists, which is what makes `--resume` work. `slow` sleeps after training (`ETAL_FAKE_SLOW_S`), `crash` exits non-zero after proposing, `bad-report` first submits an invalid report and fixes it, `linger` goes on printing usage lines after submitting.
 
@@ -332,7 +347,7 @@ The directions are questions drawn from a pool by the agent id. An agent that wa
 
 ## Settings
 
-`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, the number of failed agents in a row that pauses the swarm, GPU and report size limits, the weighted `models` regular agents are sampled from, and the duplicate checker's model, prompt and time limit. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1).
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, the number of failed agents in a row that pauses the swarm, GPU and report size limits, the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, and the duplicate checker's model, prompt and time limit. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1, allowlist entries as lower-case host names).
 
 Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
 
@@ -358,7 +373,7 @@ classDiagram
         start()
         stop()
     }
-    Orchestrator --> GpuPool : one fake GPU of fake_gpu_mb
+    Orchestrator --> GpuPool : the node's GPUs, or one fake GPU of fake_gpu_mb
     Orchestrator --> SessionChecker
     Orchestrator --> Harness : by name
     Orchestrator --> Sandbox : one per agent and per check
@@ -440,7 +455,7 @@ The session's usage is logged to the agent whose proposal is checked, so it coun
 
 ## GPU leases
 
-`GpuPool` holds the VRAM of the node's devices (a fake GPU is one device of a configured size). An agent asks for MB up to its per-agent limit, counting what it already holds or waits for; requests that can never be granted fail at once. Others are granted first-fit over the devices from one strict FIFO queue: the head is never overtaken, so large requests cannot starve. Every ended lease reports its MB-seconds through the `on_release` hook; `gpu_usage_logger(storage)` is the hook that appends them to the usage log.
+`GpuPool` holds the VRAM of the node's devices. `detect_gpus()` reads them at startup from `nvidia-smi --query-gpu=index,memory.total`; a node without any gets a fake GPU, one device of the size in the settings. A lease's device is the `nvidia-smi` index. Docker sandboxes get all GPUs and `CUDA_DEVICE_ORDER=PCI_BUS_ID`, which makes CUDA number them like `nvidia-smi` instead of fastest first, so the index is the same `cuda:N` inside. An agent asks for MB up to its per-agent limit, counting what it already holds or waits for; requests that can never be granted fail at once. Others are granted first-fit over the devices from one strict FIFO queue: the head is never overtaken, so large requests cannot starve. Every ended lease reports its MB-seconds through the `on_release` hook; `gpu_usage_logger(storage)` is the hook that appends them to the usage log.
 
 A lease lives exactly as long as the HTTP connection of `POST /agent-api/gpu/lease`. The training process calls `request_gpu(mb)`, which keeps the socket open until the process exits; the kernel closes it on exit, crash or container death, and the server releases the lease when it sees the disconnect. Keep-alive newlines make a dead peer surface as a send error too.
 
@@ -490,6 +505,7 @@ classDiagram
         wait() SessionOutcome
     }
     Sandbox <|-- SubprocessSandbox
+    Sandbox <|-- DockerSandbox
     Sandbox --> Process : run
     Session --> Process : reads
     Session --> Harness : parser
@@ -534,9 +550,90 @@ sequenceDiagram
 - `stop` kills the group of every command that was run, then repeatedly scans `/proc/*/environ` for the marker and kills what carries it, until nothing does. The scan finds processes that left their group (`setsid`, daemons); it needs Linux.
 - A command's output ends when the command exits, even if a background process it left behind keeps the pipe open: the pipe is drained once more after the exit and then closed.
 
+### Docker sandbox
+
+`sandbox/docker.py` drives the `docker` CLI; `backend.py` sets up what its containers talk to. Verified by hand on a GPU node (`README.md` has the procedure); the tests run it against a fake `docker` that records its arguments and executes the containers' commands locally.
+
+| Call | Command |
+|---|---|
+| `start` | `docker run --detach --rm --init --name etal-<random> --label etal.instance=<data dir> --network etal --user <workspace owner> --cap-drop ALL --security-opt no-new-privileges --shm-size 8g [--gpus all] --workdir <workspace> --volume ... --env ... <image> sleep <time limit>` |
+| `run` | `docker exec --workdir <workspace> <name> setsid --wait sh -c 'echo $$ > "$0" && exec "$@" < /dev/null' <pid file> <argv>` |
+| `interrupt` | `docker exec <name> sh -c 'kill -s "$1" -- -"$(cat "$0")"' <pid file> TERM`, after a grace period `KILL`, then the local `docker exec` client is killed |
+| `stop` | `docker rm --force <name>` |
+
+- **Time limit.** The container's main process is `sleep <time limit>` under Docker's init, so the container ends and removes itself (`--rm`) without the orchestrator.
+- **Process tree.** Killing a `docker exec` client leaves its command running. `setsid` makes every command the leader of a process group whose id it writes to a file in the container, and `interrupt` signals that group. The output of a command is the client's, read like a local process's; the Docker daemon ends it within 2 s of the command's exit even if a background process holds the pipe.
+- **Mounts.** The workspace at its host path, so each agent has a working directory of its own name (the CLIs key their sessions and memory by it); the kit read-only at `/opt/etal/kit`, which the image has on `PATH` and the orchestrator puts on `PYTHONPATH` (its `kit_path` option); `fake_agent.py` at `/opt/etal/fake_agent.py`; `DATA_DIR/home` at `/home/agent`.
+- **User.** The workspace's owner, who is the user running the orchestrator. `make image` builds the image with that uid as its `agent` user.
+- **Stale containers.** Containers carry the label `etal.instance=<data dir>`; those found at startup were left by a crashed orchestrator and are removed.
+- **Image** (`docker/Dockerfile`): a PyTorch + CUDA base, the research Python stack, uv, git and build tools, Node with the Claude Code and Codex CLIs from npm. `PYTHONUSERBASE` points into the container, so an agent's `pip install` does not land in the shared home.
+
+#### Network
+
+```mermaid
+flowchart LR
+    subgraph host [Host]
+        ui["127.0.0.1:PORT<br/>human UI + agent API"]
+        subgraph gw ["gateway address of the etal network"]
+            api["agent API only<br/>second uvicorn listener"]
+            proxy["AllowlistProxy"]
+        end
+    end
+    subgraph net ["Docker network etal: --internal, enable_icc=false"]
+        a["agent container"]
+        b["agent container"]
+    end
+    a -->|"ETAL_URL"| api
+    a -->|"HTTP(S)_PROXY"| proxy
+    proxy -->|"allowlisted hosts"| internet(("internet"))
+    a -.-x|"no route"| internet
+    a -.-x|"not listening there"| ui
+    a -.-x|"icc off"| b
+```
+
+`ensure_network()` creates the bridge network `etal` once and returns its gateway, which is the host's own address on the bridge. An internal network has no route to other networks, but its containers can reach that address, so what the orchestrator binds to it is all they can talk to: the proxy and a listener whose app holds nothing but the agent API router. Both get a port from the system; containers learn them through `ETAL_URL` and the proxy variables. The human's interface listens on `127.0.0.1` only, which no container can address. Other host services that listen on all addresses are reachable at the gateway.
+
+`AllowlistProxy` (`sandbox/proxy.py`, asyncio streams) reads one request head per connection:
+
+```mermaid
+flowchart TD
+    head["request head"] --> kind{"CONNECT host:port<br/>or GET http://host/..."}
+    kind -->|neither| bad["400"]
+    kind --> allowed{"host or a parent domain<br/>on network_allowlist?"}
+    allowed -->|no| deny["403 with the reason<br/>on_denied(client, host), once per pair"]
+    allowed -->|yes| local{"resolves to the host itself<br/>(loopback)?"}
+    local -->|yes| refuse["502"]
+    local -->|no| connect["connect"]
+    connect -->|CONNECT| tunnel["200, then copy bytes both ways"]
+    connect -->|plain HTTP| forward["send the head on in origin form<br/>with Connection: close, copy both ways"]
+```
+
+The allowlist is read from the settings on every request. TLS is not opened, so only the host name is checked. A sandbox registers its container's address with its workspace in the proxy's `clients`, and `denied_host_logger` turns a denial into a line in that agent's `logs/denied-hosts.log`.
+
+Containers get `HTTP_PROXY`, `HTTPS_PROXY` (both also in lower case) and `NO_PROXY` for the gateway. What honours them:
+
+| Tool | Proxy variables |
+|---|---|
+| Claude Code | yes, both cases (its network configuration docs) |
+| Codex CLI | yes by its HTTP library's default (reqwest); not stated in its docs |
+| pip, `requests`, `huggingface_hub`, `datasets` | yes (requests reads the environment) |
+| `urllib` (`torch.hub`, torchvision downloads) | yes |
+| uv | yes (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`) |
+| git over https, curl | yes; curl reads `http_proxy` only in lower case |
+| `aiohttp`, Node's own `fetch` | not by default (`trust_env=True`, `NODE_USE_ENV_PROXY=1`) |
+
+The LLM provider's server-side tools (eg. web search) do not pass the proxy.
+
+### Credentials
+
+- **Keys.** `credentials_env(harness)` picks the harness's variables out of the orchestrator's environment (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`; `CODEX_API_KEY`), and they go into the sandboxes of that harness's agents and checks, with either backend. The CLIs prefer them to a login.
+- **Logins, subprocess backend.** The sandbox passes `HOME`, so the CLIs use the logins of the user running the orchestrator.
+- **Logins, Docker backend.** `DATA_DIR/home` is the home of every container; `make login-claude` and `make login-codex` run the CLIs' interactive logins in the image on that directory. It holds the logins (`.claude/.credentials.json`, `.codex/auth.json`) and the sessions, so a resume finds its session and a refreshed token reaches every container. Claude Code coordinates token renewal between parallel sessions of one saved login; Codex's documentation advises against sharing one `auth.json` between concurrent jobs, so a key is the safer choice for it.
+- The home is shared and writable, so it also carries the package and dataset caches from one agent to the next.
+
 ### Claude Code adapter
 
-`ClaudeHarness` runs `claude -p --model <model> --output-format stream-json --verbose --dangerously-skip-permissions -- <prompt>`, and `--resume <session id>` for a resume. Sessions live under the CLI's `$HOME/.claude/projects/<cwd>/`, so a resume needs the same home and workspace; the subprocess sandbox passes `HOME`, so the CLI uses the machine's login (or `ANTHROPIC_API_KEY` if given in the sandbox env).
+`ClaudeHarness` runs `claude -p --model <model> --output-format stream-json --verbose --dangerously-skip-permissions --safe-mode -- <prompt>`, and `--resume <session id>` for a resume. `--safe-mode` keeps the login but leaves out the customisations of the home and the workspace (CLAUDE.md, skills, plugins, hooks, MCP servers, auto memory): the human's own with the subprocess sandbox, and what other agents wrote into the shared home with Docker. Sessions live under the CLI's `$HOME/.claude/projects/<cwd>/`, so a resume needs the same home and workspace (see Credentials).
 
 The parser (one per run) reads the JSON lines:
 

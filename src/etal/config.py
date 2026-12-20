@@ -5,16 +5,30 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HOST = "127.0.0.1"
+SANDBOXES = ("subprocess", "docker")
 
 
 @dataclass(frozen=True)
 class Config:
     port: int = 8000
     data_dir: Path = Path("data")
+    sandbox: str = "subprocess"
+    """The sandbox backend agents run in, one of `SANDBOXES`."""
+    docker_image: str = "etal-agent"
+    """The image of the Docker sandboxes, built by `make image`."""
+    gpus_mb: tuple[int, ...] = ()
+    """The memory of the node's GPUs, detected at startup. Without any, agents share the fake
+    GPU of the settings."""
+
+    def __post_init__(self) -> None:
+        if self.sandbox not in SANDBOXES:
+            raise ValueError(f"SANDBOX must be one of {', '.join(SANDBOXES)}, not {self.sandbox!r}")
 
     @classmethod
     def from_env(cls) -> "Config":
         return cls(
             port=int(os.environ.get("PORT", cls.port)),
             data_dir=Path(os.environ.get("DATA_DIR", cls.data_dir)),
+            sandbox=os.environ.get("SANDBOX", cls.sandbox),
+            docker_image=os.environ.get("DOCKER_IMAGE", cls.docker_image),
         )

@@ -25,6 +25,11 @@ Environment variables:
 
 - `PORT` - server port (default `8000`); the server only listens on localhost.
 - `DATA_DIR` - where the swarm's database, reports and agent workspaces live (default `./data`). One data directory per swarm.
+- `SANDBOX` - where agents run: `subprocess` (default; plain local processes without isolation, for development) or `docker` (see [Running real agents on a GPU node](#running-real-agents-on-a-gpu-node)).
+- `DOCKER_IMAGE` - the image of the Docker sandboxes (default `etal-agent`, built by `make image`).
+- `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_API_KEY` - if set, passed to the agents of that CLI, which then use them instead of a login.
+
+With the subprocess sandbox, real agents use the CLI logins of your own account (or the keys above). Claude Code is started with `--safe-mode`, so your personal `CLAUDE.md`, skills, hooks, plugins and MCP servers do not reach the agents.
 
 ## Starting a swarm
 
@@ -60,3 +65,77 @@ Steer the swarm directly: queue a number of agents of one type (independent, com
 - **Apply.** A save takes effect for the agents spawned after it, without a restart. Agents at work keep the settings they started with.
 - **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and how many agents were spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
 - **Restore.** *Load into the form* on an old revision fills the form with its values; saving puts them in effect as a new revision.
+
+## Running real agents on a GPU node
+
+With `SANDBOX=docker` every agent gets a container of its own: its workspace, the node's GPUs, the `etal` command, both coding-agent CLIs, and no network except the orchestrator's agent API and a proxy that only lets through the hosts of the **Network allowlist** setting. None of this is covered by `make test` beyond the command lines, so go through the checklist below once on a new node.
+
+### Prerequisites
+
+- Linux with Docker Engine, and your user in the `docker` group. Not rootless Docker and not Docker Desktop: containers must be able to reach the host on the Docker bridge. Do not run the orchestrator as root (Claude Code refuses to run unattended as root).
+- For GPUs: the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). `docker run --rm --gpus all ubuntu nvidia-smi` must list them.
+- A host firewall (ufw, firewalld), if any, must accept connections from the Docker network `etal` to the host; the ports are picked at startup and logged.
+
+### Set up
+
+```sh
+make image              # builds etal-agent for your user; BASE=pytorch/pytorch:<tag> if the CUDA version does not fit your driver
+make login-claude       # subscription login, once: open the printed URL, paste the code back
+make login-codex        # same for Codex (enable device code login in your ChatGPT security settings first)
+make agent-shell        # optional: a shell in the image, eg. to run `claude auth status` or `codex login status`
+SANDBOX=docker make run
+```
+
+- **Logins** are stored in `DATA_DIR/home`, which is the home directory of every container. Nothing of your own home is mounted.
+- **Keys instead of logins:** start with `ANTHROPIC_API_KEY`, `CODEX_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` (a one-year subscription token printed by `claude setup-token`) in the environment. A key wins over a login, so unset it to use the login.
+- **Codex with a login:** OpenAI advises against sharing one login between concurrent jobs, because a token refresh by one can invalidate the others'. It refreshes about every 8 days; log in again before a long run, or use `CODEX_API_KEY`.
+- The server log shows `Docker sandboxes: agent API on http://<gateway>:<port>, proxy on ...` and, with GPUs, the GPU pool holds their real memory instead of the fake GPU.
+
+### Checklist, cheapest first
+
+1. **A fake swarm in Docker.** Set a goal, keep the model `fake` `ok`, press Start. Agents end `done` with reports within seconds, as without Docker. Then change the model to `fake` `slow`: its agent stays in its container for an hour, which the next steps use.
+
+   ```sh
+   C=$(docker ps -q --filter label=etal.instance | head -1)      # the slow agent's container
+   GW=$(docker network inspect etal -f '{{(index .IPAM.Config 0).Gateway}}')
+   ```
+
+2. **The network.** Each line with what must happen:
+
+   ```sh
+   docker exec $C etal status                                    # prints the agent's status: the agent API is reachable
+   docker exec $C curl -sS -o /dev/null -w '%{http_code}\n' https://pypi.org/simple/    # 200: allowed, through the proxy
+   docker exec $C curl -sS https://example.com                   # fails with a 403 from the proxy
+   cat data/agents/*/logs/denied-hosts.log                       # lists example.com
+   docker exec $C curl -sS -m 5 --noproxy '*' https://pypi.org   # fails: no name resolution or route without the proxy
+   docker exec $C curl -sS -m 5 --noproxy '*' http://1.1.1.1     # fails: no route out
+   docker exec $C curl -sS -m 5 --noproxy '*' http://$GW:8000/   # fails, connection refused: the interface is not reachable
+   docker exec $C curl -sS -o /dev/null -w '%{http_code}\n' --noproxy '' http://127.0.0.1:8000/   # 403: not through the proxy either
+   docker exec $C sh -c 'curl -sS -o /dev/null -w "%{http_code}\n" --noproxy "*" $ETAL_URL/settings'   # 404: the agents' listener has no interface
+   time docker exec $C sh -c 'sleep 300 & echo started'          # returns within a few seconds
+   ```
+
+   Other services of the host that listen on all addresses (eg. sshd) are reachable from containers at `$GW`; firewall them if that matters.
+
+3. **Interrupting.** Set *Time budget per agent* to 30 s and raise *Concurrent agents* by one, still with `fake` `slow`. The new agent turns `wrapping_up` after 30 s and `done` a second or two later. Ten seconds or more in between mean that the signal did not reach the processes in the container.
+
+4. **A GPU lease with real torch**, in the slow agent's container:
+
+   ```sh
+   docker exec $C nvidia-smi --query-gpu=index,name,memory.total --format=csv    # the same list as on the host
+   docker exec $C python3 -c "
+   from etal_gpu import request_gpu
+   import torch
+   device = request_gpu(1000)
+   print(device, torch.cuda.get_device_name(device))
+   torch.empty(512, 2**20, device=device)   # 2 GB, over the lease of 1000 MB
+   "
+   ```
+
+   It prints `cuda:0` with the name of GPU 0 of the list and then fails with `torch.OutOfMemoryError`, although the GPU has memory free: the lease limits torch. With GPUs of different kinds, also check that torch numbers them like the list.
+
+5. **Claude Code.** On a machine with `claude` installed and logged in, `make check-claude` runs a few real sessions through the subprocess sandbox; it is also what checks that `--safe-mode` works together with `-p` and `--resume` (if it does not, drop the flag in `src/etal/harness/claude.py`). Then one real agent in Docker: model `claude` `claude-haiku-5-5` only, 1 concurrent agent, cost budget $0.50, a goal like "Find out how the learning rate affects the convergence of logistic regression on a small synthetic dataset; keep every run under a minute." It should propose, research and end `done` with a report. `data/agents/<id>/logs/session.log` is its output, and `denied-hosts.log` next to it shows what else it wanted to reach.
+
+6. **Codex.** `make check-codex` as described above, then one agent like in step 5 with the model `codex` `gpt-6-luna`.
+
+Pause the swarm and restart the server to get rid of the slow agents. If agents fail at once, the swarm pauses after three and the top bar shows the last failure. Containers of a crashed orchestrator are removed at the next start; `docker ps -a --filter label=etal.instance` lists what is there.

@@ -11,7 +11,7 @@ import logging
 import os
 import signal
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from pathlib import Path
 
 from etal.sandbox.base import Process, Sandbox
@@ -110,6 +110,38 @@ class SubprocessProcess(Process):
             os.killpg(self._process.pid, signal.SIGKILL)
 
 
+async def spawn[P: SubprocessProcess](
+    argv: Sequence[str],
+    cwd: Path | None,
+    env: Mapping[str, str] | None,
+    interrupt_grace: float,
+    process_class: Callable[..., P] = SubprocessProcess,
+) -> P:
+    """Start a local command in its own session, with stdout and stderr merged into one pipe.
+
+    `process_class` is called like `SubprocessProcess` to make the handle.
+    """
+    read_fd, write_fd = os.pipe()
+    os.set_blocking(read_fd, False)
+    output = os.fdopen(read_fd, "rb", buffering=0)
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *argv,
+            cwd=cwd,
+            env=env,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=write_fd,
+            stderr=asyncio.subprocess.STDOUT,
+            start_new_session=True,
+        )
+    except BaseException:
+        output.close()
+        raise
+    finally:
+        os.close(write_fd)
+    return process_class(process, output, interrupt_grace)
+
+
 class SubprocessSandbox(Sandbox):
     """Runs commands locally with a small environment.
 
@@ -143,25 +175,7 @@ class SubprocessSandbox(Sandbox):
 
     async def run(self, argv: Sequence[str]) -> SubprocessProcess:
         self._require_running()
-        read_fd, write_fd = os.pipe()
-        os.set_blocking(read_fd, False)
-        output = os.fdopen(read_fd, "rb", buffering=0)
-        try:
-            process = await asyncio.create_subprocess_exec(
-                *argv,
-                cwd=self._workspace,
-                env=self._env,
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=write_fd,
-                stderr=asyncio.subprocess.STDOUT,
-                start_new_session=True,
-            )
-        except BaseException:
-            output.close()
-            raise
-        finally:
-            os.close(write_fd)
-        handle = SubprocessProcess(process, output, self._interrupt_grace)
+        handle = await spawn(argv, self._workspace, self._env, self._interrupt_grace)
         self._processes.append(handle)
         if not self._running:  # stopped while the command was being started
             handle.kill_group()
