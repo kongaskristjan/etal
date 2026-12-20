@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 import uvicorn
+from conftest import QuickServer
 from fastapi import FastAPI, Header
 
 import etal.agentkit.gpu as helper
@@ -123,14 +124,13 @@ async def lease_server(pool, limit_mb):
     app.include_router(gpu_router(pool, current_agent, lambda agent: limit_mb, keepalive=0.05))
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
-    config = uvicorn.Config(app, log_level="warning", lifespan="off", timeout_graceful_shutdown=1)
-    server = uvicorn.Server(config)
+    server = QuickServer(uvicorn.Config(app, log_level="warning", lifespan="off"))
     task = asyncio.create_task(server.serve(sockets=[sock]))
     await wait_until(lambda: server.started)
     try:
         yield f"http://127.0.0.1:{sock.getsockname()[1]}"
     finally:
-        server.should_exit = True
+        server.exit.set()
         await task
 
 

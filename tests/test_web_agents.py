@@ -122,6 +122,11 @@ def test_list_with_filters_and_gpu_summary(client):
     both = client.get("/agents?status=active&type=compound").text
     assert listed(both) == [("active", active.id)] and "1 of 3 agents" in both
     assert "No agent matches" in client.get("/agents?status=done&type=criticize").text
+    storage.update_agent(failed.id, settings_revision_id=None)
+    save_settings(storage, current_settings(storage)[0])
+    storage.update_agent(done.id, settings_revision_id=1)
+    under = client.get("/agents?revision=1").text
+    assert listed(under) == [("done", done.id)] and 'name="revision" value="1"' in under
 
     refreshed = client.get("/agents?status=done", headers={"HX-Target": "agent-list"}).text
     assert refreshed.lstrip().startswith(
@@ -308,6 +313,13 @@ def test_logs_are_translated_by_their_harness(client):
         in checker
     )
     assert "Duplicate checker's session log" in client.get(f"/agents/{agent.id}").text
+    assert "Denied network hosts" not in client.get(f"/agents/{agent.id}").text
+
+    writer = spawn(storage, AgentType.OVERVIEW, status=AgentStatus.FAILED, finished_at=LONG_AGO)
+    (storage.logs_dir(writer.id) / "denied-hosts.log").write_text("evil.com\npypi.io\nevil.com\n")
+    page = client.get(f"/agents/{writer.id}").text
+    assert "Duplicate checker's session log" not in page
+    assert '<code>evil.com</code> <span class="dim">2' in page
 
 
 def test_stop(client):

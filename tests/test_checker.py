@@ -13,6 +13,7 @@ from etal.harness.fake import FakeHarness
 from etal.orchestrator.checker import (
     CHECKER_DIR,
     CHECKER_LOG,
+    CheckEnded,
     CheckResult,
     SessionChecker,
     VerdictError,
@@ -203,14 +204,17 @@ async def test_failed_check_accepts_the_first_direction(
     assert reason in note
 
 
-async def test_close_cancels_a_running_check(storage, tmp_path):
+@pytest.mark.parametrize("how", ["end", "close"])
+async def test_a_running_check_can_be_ended(storage, tmp_path, how):
     add_report(storage, tmp_path, LR)
     harness = VerdictHarness(None, then="sleep 30")
     checker = make_checker(storage, harness, **SCRIPTED)
-    check = asyncio.create_task(checker.check(make_agent(storage), [LR, NOISE, SEEDS]))
+    agent = make_agent(storage)
+    check = asyncio.create_task(checker.check(agent, [LR, NOISE, SEEDS]))
     while harness.verdicts:
         await asyncio.sleep(0.001)
 
-    await checker.close()
+    await (checker.end(agent.id) if how == "end" else checker.close())
 
-    assert check.cancelled()
+    with pytest.raises(CheckEnded):
+        await check

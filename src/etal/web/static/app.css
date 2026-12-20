@@ -194,6 +194,10 @@ button.primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--t
 .notice a { color: inherit; text-decoration: underline; }
 .notice ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
 
+/* A form field with a problem, as listed in a notice-bad summary */
+.field-problem { margin: 0.35rem 0 0; color: var(--bad); font-weight: 600; }
+.field.invalid input, .field.invalid textarea { border-color: var(--bad); }
+
 .empty { padding: 3rem 0; text-align: center; color: var(--muted); }
 
 /* Side column: small titled sections next to the main content */

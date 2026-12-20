@@ -31,7 +31,7 @@
         </td>
         <td class="col-agents">
           <p class="progress">
-            <b>{{ entry.agents | length }}</b> of {{ a.count }} spawned{% if a.remaining %} · <span class="waiting"><b>{{ a.remaining }}</b> waiting</span>{% endif %}{% if entry.cancelled %} · <span class="dim">{{ entry.cancelled }} cancelled</span>{% endif %}
+            <b>{{ entry.agents | length }}</b> of {{ a.count }} spawned{% if a.remaining %} · <span class="waiting"><b>{{ a.remaining }}</b> waiting</span>{% endif %}{% if a.cancelled %} · <span class="dim">{{ a.cancelled }} cancelled</span>{% endif %}
           </p>
           {% if entry.agents %}
           <ul class="agent-list">

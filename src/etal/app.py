@@ -8,7 +8,9 @@ from fastapi import FastAPI
 
 from etal.backend import sandbox_backend
 from etal.config import Config
+from etal.orchestrator.api import clear_workspace
 from etal.orchestrator.loop import Orchestrator
+from etal.settings import current_settings
 from etal.storage import Storage
 from etal.web import install as install_web
 
@@ -21,7 +23,10 @@ def create_app(config: Config, **orchestrator_options: Any) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with Storage(config.data_dir) as storage:
             app.state.storage = storage
-            storage.fail_interrupted_agents()
+            interrupted = storage.fail_interrupted_agents()
+            if current_settings(storage)[0].delete_workspaces:
+                for agent_id in interrupted:
+                    clear_workspace(storage, storage.get_agent(agent_id))
             async with sandbox_backend(config, storage) as backend:
                 options = {"gpus_mb": config.gpus_mb, **backend.options, **orchestrator_options}
                 orchestrator = Orchestrator(storage, backend.base_url, **options)

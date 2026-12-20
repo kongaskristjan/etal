@@ -3,7 +3,7 @@
 {% block head %}{% include "reports/_head.html" %}{% endblock %}
 {% block content %}
 <div class="action-page">
-  <p class="crumbs"><a href="/reports">Reports</a> <span class="dim">/</span></p>
+  <p class="crumbs"><a href="/reports">Reports</a> /</p>
   <h1>Write overview</h1>
   <p class="lead">An overview agent reads {{ "the one report" if report_count == 1 else "all " ~ report_count ~ " reports" }} and writes a digest for you: what the swarm has established and how well it is supported, where reports disagree, the promising directions and the dead ends.</p>
   {% if problem %}

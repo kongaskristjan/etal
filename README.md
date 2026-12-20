@@ -12,14 +12,9 @@ make test   # run the test suite
 make lint   # ruff check and format check
 ```
 
-Checks against the real coding-agent CLIs (a few cents each, not part of `make test`):
-
-```sh
-make check-claude   # Claude Code, logged in
-make check-codex    # Codex CLI, logged in (`codex login`) or with CODEX_API_KEY
-```
-
-`make check-codex` keeps the raw output of every run in `codex-check/`. If it fails, send back the output of `codex --version`, the full output of the make command and the `codex-check/` folder; the docstring of `checks/test_codex_real.py` has the details.
+1. Open `http://127.0.0.1:8000/settings`, enter the **research goal** and save.
+2. Check the models agents are drawn from, the budget per agent and the number of concurrent agents. The defaults run the scripted `fake` agent, which needs no LLM.
+3. Press **Start** in the top bar. **Pause** stops spawning; agents at work finish their report.
 
 Environment variables:
 
@@ -31,17 +26,9 @@ Environment variables:
 
 With the subprocess sandbox, real agents use the CLI logins of your own account (or the keys above). Claude Code is started with `--safe-mode`, so your personal `CLAUDE.md`, skills, hooks, plugins and MCP servers do not reach the agents.
 
-## Starting a swarm
-
-1. Open `http://127.0.0.1:8000/settings`, enter the **research goal** and save.
-2. Check the models agents are drawn from, the budget per agent and the number of concurrent agents. The defaults run the scripted `fake` agent, which needs no LLM.
-3. Press **Start** in the top bar. **Pause** stops spawning; agents at work finish their report.
-
 ## The interface
 
-Open `http://127.0.0.1:8000` in a browser. It is single-user, has no login and works offline.
-
-The top bar of every page shows whether the swarm is running, how many agents are at work, and what the swarm has spent so far (at list price, against the spend cap if you set one), next to the Start/Pause button.
+The interface is single-user, has no login and works offline. The top bar of every page shows whether the swarm is running, how many agents are at work, and what the swarm has spent so far (at list price, against the spend cap if you set one), next to the Start/Pause button.
 
 ### Reports
 
@@ -60,7 +47,7 @@ What the swarm is doing right now, and what each agent did.
 - **List.** Every agent, newest first, refreshed every few seconds: status, type (and whether it fell back to Compound), model, accepted direction, cost and time against its budget, the GPU memory it holds or waits for, its report or the reason it failed, and the assignment it came from. Filter by active, done or failed and by type; the URL holds the filter.
 - **GPU.** Above the list: per GPU the memory in use and who holds it, and the queue of agents waiting for memory.
 - **Follow.** The agent's id opens its page. The session log is shown as a transcript that keeps growing while the agent works: what it said, the tools it called, excerpts of their results, sub-agents, errors and usage. It follows the newest line until you scroll up; long logs open at their end and load earlier parts on demand. *raw log* gives the harness's own output.
-- **Understand.** Next to the log: the directions the agent proposed with the duplicate checker's verdict and note for each, the closest reports the checker named, and the reports the agent was given with the reason. Below it: the checker's own session log, the agent's prompt and the message it was resumed with. The header links the settings revision the agent was spawned under.
+- **Understand.** Next to the log: the directions the agent proposed with the duplicate checker's verdict and note for each, the closest reports the checker named, the reports the agent was given with the reason, and the network hosts the Docker proxy denied it. Below it: the checker's own session log, the agent's prompt and the message it was resumed with. The header links the settings revision the agent was spawned under.
 - **Stop.** *Stop agent* ends an active agent's session and sandbox and marks it as failed with the reason "stopped by the human". It does not count towards the automatic pause after failed agents.
 
 ### Assignments
@@ -73,10 +60,12 @@ Steer the swarm directly: queue a number of agents of one type (independent, com
 
 ### Settings
 
-- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; budgets per agent; the models and harnesses agents are drawn from; GPU and report limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
+- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; budgets per agent; the models and harnesses agents are drawn from; GPU, network and storage limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
 - **Apply.** A save takes effect for the agents spawned after it, without a restart. Agents at work keep the settings they started with.
-- **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and how many agents were spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
+- **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and links the agents spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
 - **Restore.** *Load into the form* on an old revision fills the form with its values; saving puts them in effect as a new revision.
+
+Disk: reports, with their code and assets, and every agent's logs are kept. *Delete the workspaces of ended agents* (on by default) deletes a done agent's workspace, with its datasets and checkpoints; a failed agent keeps its own files there, without the copies of the reports it was given.
 
 ## Running real agents on a GPU node
 
@@ -118,7 +107,7 @@ SANDBOX=docker make run
    docker exec $C etal status                                    # prints the agent's status: the agent API is reachable
    docker exec $C curl -sS -o /dev/null -w '%{http_code}\n' https://pypi.org/simple/    # 200: allowed, through the proxy
    docker exec $C curl -sS https://example.com                   # fails with a 403 from the proxy
-   cat data/agents/*/logs/denied-hosts.log                       # lists example.com
+   cat data/agents/*/logs/denied-hosts.log                       # lists example.com, as does the agent's page
    docker exec $C curl -sS -m 5 --noproxy '*' https://pypi.org   # fails: no name resolution or route without the proxy
    docker exec $C curl -sS -m 5 --noproxy '*' http://1.1.1.1     # fails: no route out
    docker exec $C curl -sS -m 5 --noproxy '*' http://$GW:8000/   # fails, connection refused: the interface is not reachable
@@ -148,6 +137,17 @@ SANDBOX=docker make run
 
 5. **Claude Code.** On a machine with `claude` installed and logged in, `make check-claude` runs a few real sessions through the subprocess sandbox; it is also what checks that `--safe-mode` works together with `-p` and `--resume` (if it does not, drop the flag in `src/etal/harness/claude.py`). Then one real agent in Docker: model `claude` `claude-haiku-5-5` only, 1 concurrent agent, cost budget $0.50, a goal like "Find out how the learning rate affects the convergence of logistic regression on a small synthetic dataset; keep every run under a minute." It should propose, research and end `done` with a report. `data/agents/<id>/logs/session.log` is its output, and `denied-hosts.log` next to it shows what else it wanted to reach.
 
-6. **Codex.** `make check-codex` as described above, then one agent like in step 5 with the model `codex` `gpt-6-luna`.
+6. **Codex.** `make check-codex` (see below), then one agent like in step 5 with the model `codex` `gpt-6-luna`.
 
 Pause the swarm and restart the server to get rid of the slow agents. If agents fail at once, the swarm pauses after three and the top bar shows the last failure. Containers of a crashed orchestrator are removed at the next start; `docker ps -a --filter label=etal.instance` lists what is there.
+
+## Opt-in checks
+
+Checks against the real coding-agent CLIs (a few cents each, not part of `make test`):
+
+```sh
+make check-claude   # Claude Code, logged in
+make check-codex    # Codex CLI, logged in (`codex login`) or with CODEX_API_KEY
+```
+
+`make check-codex` keeps the raw output of every run in `codex-check/`. If it fails, send back the output of `codex --version`, the full output of the make command and the `codex-check/` folder; the docstring of `checks/test_codex_real.py` has the details.

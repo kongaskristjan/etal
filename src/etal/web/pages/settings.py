@@ -132,6 +132,7 @@ async def save(request: Request) -> Response:
     try:
         settings = Settings.from_dict(from_form(form, base) | {"running": current.running})
         revision_id = save_checked(storage, settings)
+        request.app.state.orchestrator.wake()
     except SettingsError as error:
         loaded = revision if revision and revision.id != current_id else None
         return _form_page(request, form, base_id, error.problems, loaded=loaded)
@@ -178,6 +179,7 @@ async def toggle_swarm(request: Request) -> Response:
     refused = False
     try:
         set_running(get_storage(request), form["running"] == "1")
+        request.app.state.orchestrator.wake()
     except SettingsError:
         refused = True
     if "hx-request" not in request.headers:

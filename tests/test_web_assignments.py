@@ -98,6 +98,9 @@ def test_validation_keeps_the_entered_values(client):
     assert "Independent agents get no prior reports" in page
     assert "There is no report &#39;gone&#39;" in page
     assert 'name="count" min="1" max="50" value="500"' in page
+    assert '<a href="#count">The number of agents must be' in page
+    assert re.search(r'<fieldset class="picker invalid" id="picker"', page)
+    assert '<p class="field-problem">Write a message for the agents' in page
     assert checked_reports(page) == [warmup]
     assert client.storage.list_assignments() == []
 
@@ -135,11 +138,13 @@ def test_cancel_and_the_spawned_agents(client):
     assert f'class="result" href="/reports/{warmup}">Warmup helps</a>' in page
     assert "Cancel 2 waiting" in page
 
+    storage.take_assignment_slot()  # taken, but no agent came of it
     page = client.post(f"/assignments/{assignment.id}/cancel", headers={"HX-Request": "true"}).text
-    assert storage.get_assignment(assignment.id).remaining == 0
+    cancelled = storage.get_assignment(assignment.id)
+    assert (cancelled.remaining, cancelled.cancelled) == (0, 1)
     assert storage.take_assignment_slot() is None
-    assert "2 cancelled" in page
-    assert "Cancel 2 waiting" not in page
+    assert "1 cancelled" in page
+    assert "Cancel 1 waiting" not in page
     assert 'hx-trigger="every 3s"' not in page
 
     assert client.post("/assignments/99/cancel").status_code == 404

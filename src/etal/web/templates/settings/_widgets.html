@@ -12,6 +12,10 @@
 </span>
 {% endmacro %}
 
+{% macro switch(field, values, options) %}
+<label class="switch"><input type="checkbox" id="input-{{ field.name }}" name="{{ field.name }}" value="on"{% if values[field.name] == "on" %} checked{% endif %} aria-describedby="hint-{{ field.name }}"></label>
+{% endmacro %}
+
 {% macro text(field, values, options) %}
 <textarea id="input-{{ field.name }}" name="{{ field.name }}" rows="{{ field.rows }}" aria-describedby="hint-{{ field.name }}">{{ values[field.name] }}</textarea>
 {% endmacro %}

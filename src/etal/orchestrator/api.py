@@ -32,7 +32,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from etal.orchestrator.checker import Checker
+from etal.orchestrator.checker import CheckEnded, Checker
 from etal.orchestrator.gpu import GpuPool, Lease, gpu_router
 from etal.reports.ingest import validate_report, write_citations
 from etal.storage import (
@@ -92,6 +92,24 @@ def create_report_folder(storage: Storage, agent: Agent) -> None:
     folder = storage.workspace_dir(agent.id) / WORKSPACE_REPORTS / own_report_id(agent)
     for part in ("assets", "code"):
         (folder / part).mkdir(parents=True, exist_ok=True)
+
+
+def clear_workspace(storage: Storage, agent: Agent) -> None:
+    """Free the disk space of an ended agent's workspace. With its report stored (which holds
+    its code and assets) the whole workspace goes; otherwise only the copies of stored reports
+    in `reports/`, and what the agent wrote itself stays to show why it failed."""
+    workspace = storage.workspace_dir(agent.id)
+    if agent.report_id:
+        shutil.rmtree(workspace, ignore_errors=True)
+        return
+    folder = workspace / WORKSPACE_REPORTS
+    for entry in folder.iterdir() if folder.is_dir() else ():
+        if storage.get_report(entry.name) is None:
+            continue
+        if entry.is_symlink() or not entry.is_dir():
+            entry.unlink(missing_ok=True)
+        else:
+            shutil.rmtree(entry, ignore_errors=True)
 
 
 def can_write(storage: Storage, agent: Agent) -> bool:
@@ -276,6 +294,8 @@ def agent_api_router(
                 proposals[accepted - 1].direction if accepted else None,
             )
             return True
+        except CheckEnded:
+            return False
         except Exception:
             logger.exception("The duplicate check of agent %s failed", agent_id)
             return False

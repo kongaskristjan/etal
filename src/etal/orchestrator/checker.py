@@ -4,7 +4,8 @@ not duplicate existing research.
 `Checker` is the interface the propose route awaits. `SessionChecker` is the real one: an LLM
 session in its own sandbox, on a workspace holding the library of all research reports (see
 `library.py`) and the proposal, that writes its verdict as a small JSON file. A check never blocks
-research: whenever it fails, the agent's first direction is accepted.
+research: whenever it fails, the agent's first direction is accepted. Its workspace is deleted
+once it ends; the prompt, the session log and the verdict file stay in the agent's logs.
 """
 
 import asyncio
@@ -28,7 +29,8 @@ from etal.storage import Agent, Report, Storage
 logger = logging.getLogger(__name__)
 
 CHECKER_DIR = "checker"
-"""The checker's workspace inside the folder of the agent whose proposal it checks."""
+"""The checker's workspace inside the folder of the agent whose proposal it checks. It is
+deleted after the check; the verdict file is kept in the agent's logs."""
 CHECKER_LOG = "checker.log"
 CHECKER_PROMPT_FILE = "checker-prompt.md"
 PROPOSAL_FILE = "proposal.json"
@@ -64,6 +66,10 @@ class AcceptFirstChecker:
 
     async def check(self, agent: Agent, directions: Sequence[str]) -> CheckResult:
         return CheckResult(accepted_rank=1)
+
+
+class CheckEnded(Exception):
+    """The check was ended because its agent ended; the proposal stays unchecked."""
 
 
 class VerdictError(ValueError):
@@ -127,6 +133,13 @@ def _unchecked(reason: str) -> CheckResult:
     )
 
 
+def _keep_verdict(verdict: Path, kept: Path) -> None:
+    """Copy the session's verdict file next to the logs, unless it is not a plain file."""
+    kept.unlink(missing_ok=True)
+    if verdict.is_file() and not verdict.is_symlink():
+        shutil.copyfile(verdict, kept)
+
+
 class SessionChecker:
     """Runs each check as a harness session of `settings.checker_model` in its own sandbox.
 
@@ -146,25 +159,37 @@ class SessionChecker:
         self._new_sandbox = new_sandbox
         self._settings = settings
         self._sandbox_env = dict(sandbox_env or {})
-        self._tasks: set[asyncio.Task] = set()
+        self._judging: dict[str, asyncio.Task[CheckResult]] = {}
 
     async def check(self, agent: Agent, directions: Sequence[str]) -> CheckResult:
+        """Raises `CheckEnded` when the check is ended by `end` or `close`."""
         reports = self._storage.list_research_reports()
         if not reports:
             return CheckResult(1, ("Accepted without a check: there are no reports yet.",))
-        task = asyncio.current_task()
-        self._tasks.add(task)
+        judge = asyncio.create_task(self._judge(agent, directions, reports))
+        self._judging[agent.id] = judge
         try:
-            return await self._judge(agent, directions, reports)
+            return await judge
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
+            raise CheckEnded(f"the check of agent {agent.id} was ended") from None
         except Exception as error:
             logger.exception("The duplicate check of agent %s raised", agent.id)
             return _unchecked(f"{error}")
         finally:
-            self._tasks.discard(task)
+            self._judging.pop(agent.id, None)
+
+    async def end(self, agent_id: str) -> None:
+        """End the agent's running check, if any, and wait until its sandbox is stopped. Its
+        proposal stays unchecked."""
+        await self._cancel([task] if (task := self._judging.get(agent_id)) else [])
 
     async def close(self) -> None:
-        """Cancel the running checks, which stops their sandboxes."""
-        tasks = list(self._tasks)
+        """End every running check."""
+        await self._cancel(list(self._judging.values()))
+
+    async def _cancel(self, tasks: list[asyncio.Task]) -> None:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -212,6 +237,8 @@ class SessionChecker:
                 command = harness.resume_command(end.outcome.session_id, message, ref.model)
         finally:
             await sandbox.stop()
+            _keep_verdict(workspace / VERDICT_FILE, logs / VERDICT_FILE)
+            shutil.rmtree(workspace, ignore_errors=True)
 
     def _prepare(self, agent: Agent, directions: Sequence[str], reports: Sequence[Report]) -> Path:
         """Lay out a fresh checker workspace: the library of the reports and the proposal."""

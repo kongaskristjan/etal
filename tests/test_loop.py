@@ -12,40 +12,19 @@ from types import SimpleNamespace
 
 import pytest
 import uvicorn
+from conftest import QuickServer
 from test_harness_session import ScriptHarness
 
 from etal.app import create_app
 from etal.config import Config
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, session_log
-from etal.settings import ModelChoice, current_settings, save_settings
+from etal.settings import ModelChoice, ModelRef, current_settings, save_settings
 from etal.storage import TERMINAL_STATUSES, AgentStatus, AgentType, DeliveryReason, Verdict
 
 pytestmark = pytest.mark.anyio
 
 STEP_COST = 0.006
-
-
-class QuickServer(uvicorn.Server):
-    """uvicorn's server without the tenth-of-a-second ticks of its main loop and shutdown,
-    which would add up over these tests. It is told to exit with `exit.set()`."""
-
-    def __init__(self, config):
-        super().__init__(config)
-        self.exit = asyncio.Event()
-
-    async def main_loop(self):
-        await self.exit.wait()
-
-    async def shutdown(self, sockets=None):
-        for server in self.servers:
-            server.close()
-        for connection in list(self.server_state.connections):
-            connection.shutdown()
-        async with asyncio.timeout(5):
-            for server in self.servers:
-                await server.wait_closed()
-        await self.lifespan.shutdown()
 
 
 @asynccontextmanager
@@ -151,7 +130,7 @@ async def test_crashed_agent_is_failed_and_frees_its_slot(swarm):
 
     assert crashed.status == AgentStatus.FAILED
     assert "fake session crashed with exit status 3" in crashed.failure_reason
-    assert str(session_log(storage, crashed.id)) in crashed.failure_reason
+    assert crashed.failure_reason.endswith("the end of its session log shows what happened.")
     assert "scripted crash" in session_log(storage, crashed.id).read_text()
     assert swarm.orchestrator.active_agent_ids == []
 
@@ -415,4 +394,55 @@ async def test_swarm_of_fake_agents_end_to_end(swarm):
     assert len(assigned) == 2
     for agent in assigned:
         assert storage.list_proposals(agent.id)[0].verdict == Verdict.DUPLICATE
-        assert (storage.agent_dir(agent.id) / "checker" / "verdict.json").is_file()
+        assert (storage.logs_dir(agent.id) / "verdict.json").is_file()
+    # Only the logs of the agents and their checks are left; the reports hold the rest.
+    assert {path.name for agent in agents for path in storage.agent_dir(agent.id).iterdir()} == {
+        "logs"
+    }
+
+
+async def test_ended_agents_leave_their_logs_and_what_they_wrote(swarm):
+    storage = swarm.storage
+    [author] = await run_agents(swarm)
+    assert not storage.workspace_dir(author.id).exists()
+    assert [path.name for path in storage.agent_dir(author.id).iterdir()] == ["logs"]
+
+    storage.create_assignment(
+        agent_type=AgentType.COMPOUND, count=1, message="Go on.", report_ids=[author.report_id]
+    )
+    [crashed] = await run_agents(swarm, models=fake("crash"))
+    assert crashed.status == AgentStatus.FAILED
+    reports = storage.workspace_dir(crashed.id) / "reports"
+    assert [folder.name for folder in reports.iterdir()] == [f"{crashed.type}-{crashed.id}"]
+    assert not (storage.agent_dir(crashed.id) / "checker").exists()
+    assert json.loads((storage.logs_dir(crashed.id) / "verdict.json").read_text())["notes"]
+
+    writer = swarm.orchestrator.launch_overview()
+    await until(lambda: not swarm.orchestrator.running_agent_ids)
+    assert storage.get_agent(writer.id).report_id
+    assert not storage.workspace_dir(writer.id).exists()
+
+    [kept] = await run_agents(swarm, models=fake("ok"), delete_workspaces=False)
+    assert (storage.workspace_dir(kept.id) / "reports" / kept.report_id / "report.md").is_file()
+
+
+@pytest.mark.parametrize("end", ["stopped", "out of time"])
+async def test_a_running_duplicate_check_ends_with_its_agent(tmp_path, end):
+    harnesses = {"fake": FakeHarness(), "stuck": FixedHarness("echo session c1; sleep 30")}
+    async with serve(tmp_path, harnesses=harnesses) as swarm:
+        storage, orchestrator = swarm.storage, swarm.orchestrator
+        await run_agents(swarm)  # a report, so that proposals are checked
+        budget = {"time_budget_s": 0.5} if end == "out of time" else {}
+        configure(swarm, checker_model=ModelRef("stuck", "any"), checker_time_s=60)
+        configure(swarm, running=True, concurrency=1, **budget)
+        await until(lambda: len(storage.list_agents()) == 2)
+        configure(swarm, running=False)
+        agent = storage.list_agents()[-1]
+        checker_log = storage.logs_dir(agent.id) / "checker.log"
+        await until(lambda: checker_log.exists() and checker_log.read_text())
+        if end == "stopped":
+            await orchestrator.stop_agent(agent.id)
+        await until(lambda: storage.get_agent(agent.id).status == AgentStatus.FAILED, timeout=5)
+
+        assert not orchestrator.checker._judging
+        assert [p.verdict for p in storage.list_proposals(agent.id)] == [None] * 3

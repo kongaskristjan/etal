@@ -4,7 +4,7 @@
 {% block content %}
 {% set raw = "/reports/" ~ report.id ~ "/raw/" ~ (path | urlencode) %}
 <header class="file-header">
-  <p class="crumbs"><a href="/reports/{{ report.id }}">{{ report.title }}</a> <span class="dim">/</span> <a href="/reports/{{ report.id }}#files">files</a></p>
+  <p class="crumbs"><a href="/reports">Reports</a> / <a href="/reports/{{ report.id }}">{{ report.title }}</a> / <a href="/reports/{{ report.id }}#files">files</a></p>
   <h1><code>{{ path }}</code></h1>
   <p class="meta"><span>{{ size | file_size }}</span> <a href="{{ raw }}">Open raw</a> <a href="{{ raw }}" download>Download</a></p>
 </header>

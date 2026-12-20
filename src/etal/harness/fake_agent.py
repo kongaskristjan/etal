@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """A scripted research agent without an LLM, for tests and development. Standard library only.
 
-It plays an agent's whole lifecycle by running the real `etal` command like an LLM agent
-would, reading its text output. It is started like a harness CLI, in the agent's workspace,
-with `etal` on `PATH`, `etal_gpu` on `PYTHONPATH` and `ETAL_URL`/`ETAL_TOKEN` set:
+It plays an agent's whole lifecycle with the real `etal` command, reading its text output as
+an LLM agent would; the command is run in this process to save a Python start per turn. It is
+started like a harness CLI, in the agent's workspace, with `etal` on `PATH`, `etal_gpu` on
+`PYTHONPATH` and `ETAL_URL`/`ETAL_TOKEN` set:
 
     fake_agent.py --model <behaviour> "<prompt>"
     fake_agent.py --model <behaviour> --resume <session id> "<message>"
@@ -43,14 +44,20 @@ failed, and 3 without a result line for the scripted crash.
 """
 
 import argparse
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
 import random
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
 BEHAVIOURS = ("ok", "slow", "crash", "bad-report", "linger", "checker", "overview")
@@ -131,10 +138,36 @@ def emit_usage() -> None:
     emit(type="usage", **_usage)
 
 
+_cli = None
+
+
+def run_etal(args: list[str]) -> subprocess.CompletedProcess:
+    """Run the `etal` command found on `PATH` like a shell would, but in this process: the same
+    file, arguments and environment, without starting a Python for every turn."""
+    global _cli
+    if _cli is None:
+        path = shutil.which("etal")
+        if path is None:
+            raise OSError("`etal` is not on PATH")
+        loader = importlib.machinery.SourceFileLoader("etal_cli", path)
+        _cli = importlib.util.module_from_spec(importlib.util.spec_from_loader("etal_cli", loader))
+        loader.exec_module(_cli)
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = _cli.main(args)
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 1
+        except Exception:
+            traceback.print_exc()
+            code = 1
+    return subprocess.CompletedProcess(["etal", *args], code, out.getvalue(), err.getvalue())
+
+
 def etal(*args: str, refused_ok: bool = False) -> subprocess.CompletedProcess:
     """Run one `etal` command, as one turn of the agent."""
     try:
-        done = subprocess.run(["etal", *args], capture_output=True, text=True)
+        done = run_etal(list(args))
     except OSError as e:
         raise StepFailed(f"cannot run the etal command: {e}") from e
     emit_usage()

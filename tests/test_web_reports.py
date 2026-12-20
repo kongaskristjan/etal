@@ -345,9 +345,18 @@ def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):
         type=AgentType.OVERVIEW, harness="fake", model="o", cost_budget_usd=1, time_budget_s=1
     )
     storage.update_agent(failed.id, status=AgentStatus.FAILED, failure_reason="It crashed.")
+    launched_row = storage.create_agent(
+        type=AgentType.OVERVIEW, harness="fake", model="o", cost_budget_usd=1, time_budget_s=1
+    )
 
+    assert 'hx-get="/reports/actions"' in swarm.get("/reports").text, "polls while in progress"
+    storage.update_agent(launched_row.id, status=AgentStatus.DONE)
     listed = swarm.get("/reports").text
     assert f'<a class="latest-overview" href="/reports/{overview}"' in listed
+    assert 'hx-get="/reports/actions"' not in listed
+    swapped = swarm.get("/reports?q=stand", headers={"HX-Target": "report-list"}).text
+    assert '<p id="list-actions" class="list-actions" hx-swap-oob="true">' in swapped
+    assert f'href="/reports/{overview}"' in swarm.get("/reports/actions").text
     assert f'action="/reports/{overview}/boost"' not in listed
     assert f'href="/reports/{swarm.warmup}#cited-by">1</a>' in listed, "overviews do not count"
     assert titles(swarm.get("/reports?type=overview").text) == ["Where we stand"]

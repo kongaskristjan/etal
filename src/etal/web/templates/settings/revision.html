@@ -11,7 +11,7 @@
     <p class="meta">
       <span>saved {{ row.revision.created_at | when }} <span class="dim">({{ row.revision.created_at | ago }})</span></span>
       {% if row.replaced_at %}<span>in effect for {{ row.seconds_in_effect | duration }}, until {{ row.replaced_at | when }}</span>{% endif %}
-      <span>{{ row.agents }} agent{{ "" if row.agents == 1 else "s" }} spawned under it</span>
+      <span>{% if row.agents %}<a href="/agents?revision={{ row.revision.id }}">{{ row.agents }} agent{{ "" if row.agents == 1 else "s" }}</a>{% else %}no agents{% endif %} spawned under it</span>
     </p>
     <p class="actions">
       {% if row.replaced_at %}<a class="button" href="/settings?revision={{ id }}" title="Fill the settings form with these values, to save them as a new revision">Load into the form</a>{% endif %}

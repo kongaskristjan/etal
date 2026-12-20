@@ -6,6 +6,7 @@ on demand. Offsets are byte positions of line starts.
 """
 
 import os
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,8 +28,10 @@ FILES = {
     "prompt.md": Path("logs", "prompt.md"),
     "resume.md": Path("logs", "resume.md"),
     "checker-prompt.md": Path("logs", "checker-prompt.md"),
-    "verdict.json": Path("checker", "verdict.json"),
+    "verdict.json": Path("logs", "verdict.json"),
+    "denied-hosts.log": Path("logs", "denied-hosts.log"),
 }
+DENIED_HOSTS_MAX_BYTES = 256_000
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,18 @@ def read(
                 data = data[: data.rfind(b"\n") + 1]
     lines = [line.decode(errors="replace") for line in data.split(b"\n") if line.strip()]
     return Chunk(lines, start, start + len(data), size)
+
+
+def denied_hosts(path: Path) -> list[tuple[str, int]] | None:
+    """The hosts of a denied-hosts log with how often each was denied, most often first; None
+    without the file, and an empty list if it is too long to show."""
+    try:
+        if path.stat().st_size > DENIED_HOSTS_MAX_BYTES:
+            return []
+        hosts = Counter(path.read_text(errors="replace").split())
+    except FileNotFoundError:
+        return None
+    return hosts.most_common()
 
 
 def _line_start(file: BinaryIO, position: int) -> int:

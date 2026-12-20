@@ -26,6 +26,7 @@ from etal.orchestrator.api import (
     WORKSPACE_REPORTS,
     agent_api_router,
     can_write,
+    clear_workspace,
     create_report_folder,
     deliver_report,
     gpu_usage_logger,
@@ -305,15 +306,19 @@ class Orchestrator:
             failure = f"The orchestrator failed while running the agent: {error!r}"
         finally:
             try:
+                await self.checker.end(agent.id)
                 await sandbox.stop()
             finally:
                 if agent.id in self._stopped:
                     stopped, failure = True, STOPPED_REASON
-                succeeded = bool(self.storage.get_agent(agent.id).report_id)
+                ended = self.storage.get_agent(agent.id)
+                succeeded = bool(ended.report_id)
                 if not succeeded:
                     self.storage.update_agent(
                         agent.id, status=AgentStatus.FAILED, failure_reason=failure
                     )
+                if self.settings().delete_workspaces:
+                    clear_workspace(self.storage, ended)
                 del self._runs[agent.id]
                 del self._submitted[agent.id]
                 if agent.id in self._special:
@@ -377,7 +382,7 @@ class Orchestrator:
         logs = storage.logs_dir(agent.id)
         (logs / PROMPT_FILE).write_text(prompt)
         harness = self.harnesses[agent.harness]
-        log_hint = f"the end of {session_log(storage, agent.id)} shows what happened."
+        log_hint = "the end of its session log shows what happened."
         env = {
             **self._sandbox_env,
             **credentials_env(agent.harness),

@@ -241,6 +241,7 @@ LABELS = {
     "gpu_limit_mb": "GPU memory per agent (MB)",
     "fake_gpu_mb": "Fake GPU memory (MB)",
     "max_report_mb": "Report size limit (MB)",
+    "delete_workspaces": "Delete the workspaces of ended agents",
     "network_allowlist": "Network allowlist",
     "models": "Models",
     "checker_model": "Duplicate checker model",
@@ -323,6 +324,7 @@ class Settings:
     gpu_limit_mb: int = 8192
     fake_gpu_mb: int = 16384
     max_report_mb: int = 200
+    delete_workspaces: bool = True
     network_allowlist: tuple[str, ...] = DEFAULT_NETWORK_ALLOWLIST
     models: tuple[ModelChoice, ...] = (ModelChoice("fake", "ok"),)
     checker_model: ModelRef = ModelRef("fake", "checker")

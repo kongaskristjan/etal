@@ -28,6 +28,8 @@ NAV = NavEntry("Assignments", "/assignments", order=30)
 router = APIRouter(prefix="/assignments")
 
 MAX_COUNT = 50
+ANCHORS = {"type": "field-type", "count": "count", "message": "message", "report": "picker"}
+"""Where the form shows each field that a problem can be about."""
 REPORT_TYPES = frozenset({AgentType.COMPOUND, AgentType.CRITICIZE})
 
 
@@ -50,12 +52,6 @@ class Entry:
     agents: list[Agent]
 
     @property
-    def cancelled(self) -> int:
-        """Agents that will not be spawned because the human cancelled the rest."""
-        a = self.assignment
-        return max(0, a.count - a.remaining - len(self.agents)) if a.remaining == 0 else 0
-
-    @property
     def active(self) -> bool:
         return self.assignment.remaining > 0 or any(
             agent.status not in TERMINAL_STATUSES for agent in self.agents
@@ -74,7 +70,7 @@ async def assignments_page(
         type=AgentType.COMPOUND if picked else AgentType.INDEPENDENT,
         report_ids=[report_id for report_id in picked if report_id in reports],
     )
-    problems = [_missing(report_id) for report_id in picked if report_id not in reports]
+    problems = [(_missing(report_id), "report") for report_id in picked if report_id not in reports]
     return _page(request, storage, reports, draft, problems, queued=queued)
 
 
@@ -134,7 +130,7 @@ def _page(
     storage: Storage,
     reports: dict[str, ReportSummary],
     draft: Draft,
-    problems: list[str],
+    problems: list[tuple[str, str]],
     queued: int | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
@@ -142,6 +138,8 @@ def _page(
     context = {
         "draft": draft,
         "problems": problems,
+        "field_problems": _by_field(problems),
+        "anchors": ANCHORS,
         "types": REGULAR_TYPES,
         "report_types": REPORT_TYPES,
         "objectives": settings.type_objectives,
@@ -174,26 +172,45 @@ def _list_context(storage: Storage, reports: dict[str, ReportSummary]) -> dict[s
     }
 
 
-def _problems(draft: Draft, reports: dict[str, ReportSummary]) -> list[str]:
-    """What keeps the draft from being queued, each phrased so the human can fix it.
+def _problems(draft: Draft, reports: dict[str, ReportSummary]) -> list[tuple[str, str]]:
+    """What keeps the draft from being queued, each phrased so the human can fix it, with the
+    field it is about.
 
     Unknown reports are also dropped from the draft, as the form cannot show them.
     """
     problems = []
     if draft.type not in REGULAR_TYPES:
-        problems.append("Choose the type of the agents: independent, compound or criticize.")
+        problems.append(
+            ("Choose the type of the agents: independent, compound or criticize.", "type")
+        )
     if not (draft.count.isdigit() and 1 <= int(draft.count) <= MAX_COUNT):
-        problems.append(f"The number of agents must be a whole number from 1 to {MAX_COUNT}.")
+        problems.append(
+            (f"The number of agents must be a whole number from 1 to {MAX_COUNT}.", "count")
+        )
     if not draft.message:
-        problems.append("Write a message for the agents: what should they look into?")
+        problems.append(("Write a message for the agents: what should they look into?", "message"))
     if draft.report_ids and draft.type == AgentType.INDEPENDENT:
         problems.append(
-            "Independent agents get no prior reports. Choose compound or criticize to give"
-            " them the selected reports, or deselect them."
+            (
+                "Independent agents get no prior reports. Choose compound or criticize to give"
+                " them the selected reports, or deselect them.",
+                "type",
+            )
         )
-    problems += [_missing(report_id) for report_id in draft.report_ids if report_id not in reports]
+    problems += [
+        (_missing(report_id), "report")
+        for report_id in draft.report_ids
+        if report_id not in reports
+    ]
     draft.report_ids = [report_id for report_id in draft.report_ids if report_id in reports]
     return problems
+
+
+def _by_field(problems: list[tuple[str, str]]) -> dict[str, list[str]]:
+    by_field: dict[str, list[str]] = {}
+    for problem, name in problems:
+        by_field.setdefault(name, []).append(problem)
+    return by_field
 
 
 def _missing(report_id: str) -> str:

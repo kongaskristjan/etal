@@ -1,5 +1,6 @@
-"""Shared pytest fixtures."""
+"""Shared pytest fixtures and helpers."""
 
+import asyncio
 import json
 import os
 import sys
@@ -7,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import uvicorn
 
 from etal.sandbox.subprocess import SubprocessSandbox
 
@@ -45,3 +47,25 @@ def fake_docker(tmp_path, monkeypatch):
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
     return SimpleNamespace(calls=calls, state=state)
+
+
+class QuickServer(uvicorn.Server):
+    """uvicorn's server without the tenth-of-a-second ticks of its main loop and shutdown,
+    which would add up over the tests. It is told to exit with `exit.set()`."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.exit = asyncio.Event()
+
+    async def main_loop(self):
+        await self.exit.wait()
+
+    async def shutdown(self, sockets=None):
+        for server in self.servers:
+            server.close()
+        for connection in list(self.server_state.connections):
+            connection.shutdown()
+        async with asyncio.timeout(5):
+            for server in self.servers:
+                await server.wait_closed()
+        await self.lifespan.shutdown()

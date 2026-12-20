@@ -19,10 +19,13 @@ GOAL = "Make small transformers train faster."
 
 @pytest.fixture
 def client(tmp_path):
-    """A client on an empty data directory; the orchestrator never gets to spawn agents."""
+    """A client on an empty data directory; the orchestrator never gets to spawn agents, and
+    `client.wakes` counts the calls that would make it look at the settings at once."""
     app = create_app(Config(data_dir=tmp_path), tick_s=3600)
     with TestClient(app, follow_redirects=False) as client:
         client.storage = client.app.state.storage
+        client.wakes = []
+        client.app.state.orchestrator.wake = lambda: client.wakes.append(True)
         yield client
 
 
@@ -94,6 +97,15 @@ def test_save_creates_a_revision_that_is_in_effect(client):
     assert 'name="models.1.model" value="claude-opus-4-8"' in page
 
 
+def test_a_switch_is_off_when_its_checkbox_is_not_posted(client):
+    assert 'name="delete_workspaces" value="on" checked' in client.get("/settings").text
+    form = to_form(Settings()) | {"base": ""}
+    del form["delete_workspaces"]
+    client.post("/settings", data=form)
+    assert not current_settings(client.storage)[0].delete_workspaces
+    assert 'name="delete_workspaces" value="on" aria' in client.get("/settings").text
+
+
 def test_problems_are_shown_with_the_entered_values(client):
     response = save(client, goal=GOAL, concurrency="0", **{"models.0.model": " "})
     assert response.status_code == 422
@@ -150,7 +162,8 @@ def test_revisions_show_what_changed(client):
     assert f'<div class="line same">{GOAL}</div>' in view
     assert '<div class="line del">Use <mark>three</mark> seeds.</div>' in view
     assert '<div class="line add">Use <mark>five</mark> seeds.</div>' in view
-    assert "1 agent spawned under it" in view
+    assert '<a href="/agents?revision=2">1 agent</a> spawned under it' in view
+    assert '<a href="/agents?revision=2">1</a>' in listing
     assert "<dt>Time budget per agent</dt>" in view and "7200 s (2 h)" in view
     assert 'href="/settings?revision=2"' not in view
 
@@ -197,6 +210,7 @@ def test_line_diff_leaves_out_distant_unchanged_lines():
 def test_header_shows_the_swarm_state_and_live_numbers_on_every_page(client):
     page = client.get("/reports").text
     assert 'class="swarm swarm-paused"' in page
+    assert 'set a research goal in <a href="/settings#goal">Settings</a>' in page
     assert 'hx-get="/settings/swarm" hx-trigger="every 5s"' in page
     assert "<b>0</b>/2 agents" in page and "<b>$0.00</b> spent" in page
 
@@ -245,7 +259,7 @@ def test_start_and_pause_flip_running_as_revisions(client):
         '<p id="swarm-message" class="swarm-message" role="alert" hx-swap-oob="true" hidden>'
         in (started.text)
     )
-    assert current_settings(client.storage)[0].running
+    assert current_settings(client.storage)[0].running and client.wakes
     assert '<span class="chip chip-good">Started</span>' in client.get("/settings/revisions").text
 
     paused = client.post("/settings/swarm", data={"running": "0"}, headers=htmx)
