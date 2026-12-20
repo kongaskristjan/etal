@@ -308,6 +308,13 @@ def test_logs_are_translated_by_their_harness(client):
         in checker
     )
     assert "Duplicate checker's session log" in client.get(f"/agents/{agent.id}").text
+    assert "Denied network hosts" not in client.get(f"/agents/{agent.id}").text
+
+    writer = spawn(storage, AgentType.OVERVIEW, status=AgentStatus.FAILED, finished_at=LONG_AGO)
+    (storage.logs_dir(writer.id) / "denied-hosts.log").write_text("evil.com\npypi.io\nevil.com\n")
+    page = client.get(f"/agents/{writer.id}").text
+    assert "Duplicate checker's session log" not in page
+    assert '<code>evil.com</code> <span class="dim">2' in page
 
 
 def test_stop(client):

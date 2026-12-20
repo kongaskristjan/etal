@@ -106,6 +106,7 @@ async def report_list(
 ) -> HTMLResponse:
     """The list page, or only its table when htmx asks for it after a filter change."""
     storage = get_storage(request)
+    partial = request.headers.get("hx-target") == "report-list"
     costs = storage.usage_by_agent()
     summaries = storage.list_report_summaries()
     terms = q.lower().split()
@@ -124,7 +125,6 @@ async def report_list(
     descending = dir == "desc" if dir in ("asc", "desc") else column.descending
     rows.sort(key=column.sort_key, reverse=descending)
 
-    overviews = [summary for summary in summaries if summary.type == ReportType.OVERVIEW]
     filters = {"q": q, "type": type, "model": model, "abstracts": abstracts}
     filters = {name: value for name, value in filters.items() if value}
 
@@ -144,15 +144,11 @@ async def report_list(
         "sort_url": sort_url,
         "types": list(ReportType),
         "models": sorted({s.author_model for s in summaries if s.author_model}),
-        "latest_overview": overviews[-1] if overviews else None,
-        "overview_in_progress": any(
-            agent.type == AgentType.OVERVIEW and agent.status not in TERMINAL_STATUSES
-            for agent in storage.list_agents()
-        ),
+        **_actions_context(storage, summaries),
         "cited_by_labels": CITED_BY_LABELS,
         "boost_steps": BOOST_STEPS,
+        "partial": partial,
     }
-    partial = request.headers.get("hx-target") == "report-list"
     response = render(request, "reports/_table.html" if partial else "reports/list.html", context)
     response.headers["Vary"] = "HX-Target"
     return response
@@ -220,6 +216,14 @@ async def overview_runs(request: Request) -> HTMLResponse:
     """The list of overviews alone, polled by htmx while one is being written."""
     runs = _overview_runs(get_storage(request))
     return render(request, "reports/_overview_runs.html", {"runs": runs})
+
+
+@router.get("/actions")
+async def list_actions(request: Request) -> HTMLResponse:
+    """The actions next to the list filters alone, polled while an overview is being written."""
+    storage = get_storage(request)
+    context = _actions_context(storage, storage.list_report_summaries())
+    return render(request, "reports/_actions.html", context)
 
 
 @router.get("/{report_id}")
@@ -322,6 +326,17 @@ async def file_view(request: Request, report_id: str, path: str):
         "sandbox": IFRAME_SANDBOX,
     }
     return render(request, "reports/file.html", context)
+
+
+def _actions_context(storage: Storage, summaries: list[ReportSummary]) -> dict[str, Any]:
+    overviews = [summary for summary in summaries if summary.type == ReportType.OVERVIEW]
+    return {
+        "latest_overview": overviews[-1] if overviews else None,
+        "overview_in_progress": any(
+            agent.type == AgentType.OVERVIEW and agent.status not in TERMINAL_STATUSES
+            for agent in storage.list_agents()
+        ),
+    }
 
 
 def _overview_runs(storage: Storage) -> list[OverviewRun]:

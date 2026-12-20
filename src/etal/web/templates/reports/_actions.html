@@ -1,0 +1,9 @@
+{# The actions next to the list filters. Swapped along with the list (out of band), and polls
+   itself while an overview is being written. #}
+<p id="list-actions" class="list-actions"{% if oob %} hx-swap-oob="true"{% endif %}{% if overview_in_progress %} hx-get="/reports/actions" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {% if latest_overview %}
+  <a class="latest-overview" href="/reports/{{ latest_overview.id }}" title="{{ latest_overview.title }}">Latest overview <span class="dim">{{ latest_overview.created_at | ago }}</span></a>
+  {% endif %}
+  <a class="button" href="/reports/overview" title="Have an agent read all reports and write a digest for you">{{ "Overview in progress…" if overview_in_progress else "Write overview" }}</a>
+  <a class="button" href="/reports/seed" title="Add a report you wrote yourself, eg. a fast baseline implementation">Add seed report</a>
+</p>

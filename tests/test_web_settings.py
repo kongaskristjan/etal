@@ -19,10 +19,13 @@ GOAL = "Make small transformers train faster."
 
 @pytest.fixture
 def client(tmp_path):
-    """A client on an empty data directory; the orchestrator never gets to spawn agents."""
+    """A client on an empty data directory; the orchestrator never gets to spawn agents, and
+    `client.wakes` counts the calls that would make it look at the settings at once."""
     app = create_app(Config(data_dir=tmp_path), tick_s=3600)
     with TestClient(app, follow_redirects=False) as client:
         client.storage = client.app.state.storage
+        client.wakes = []
+        client.app.state.orchestrator.wake = lambda: client.wakes.append(True)
         yield client
 
 
@@ -254,7 +257,7 @@ def test_start_and_pause_flip_running_as_revisions(client):
         '<p id="swarm-message" class="swarm-message" role="alert" hx-swap-oob="true" hidden>'
         in (started.text)
     )
-    assert current_settings(client.storage)[0].running
+    assert current_settings(client.storage)[0].running and client.wakes
     assert '<span class="chip chip-good">Started</span>' in client.get("/settings/revisions").text
 
     paused = client.post("/settings/swarm", data={"running": "0"}, headers=htmx)

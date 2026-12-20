@@ -1,4 +1,5 @@
 {% import "reports/_macros.html" as m %}
+{% if partial %}{% with oob = true %}{% include "reports/_actions.html" %}{% endwith %}{% endif %}
 {% if not default_sort %}
 <input type="hidden" form="filters" name="sort" value="{{ sort }}">
 <input type="hidden" form="filters" name="dir" value="{{ 'desc' if descending else 'asc' }}">

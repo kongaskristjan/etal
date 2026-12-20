@@ -1,9 +1,5 @@
 /* The Assignments page: the queue form with its report picker, and the list of assignments. */
 
-.problems { margin: 0 0 1rem; padding: 0.5rem 0.8rem; color: var(--bad); background: var(--bad-bg); border-radius: 5px; }
-.problems p { margin: 0; font-weight: 600; }
-.problems ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
-
 /* Form */
 
 .assign-form { margin-bottom: 1.5rem; padding: 1rem 1.25rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }

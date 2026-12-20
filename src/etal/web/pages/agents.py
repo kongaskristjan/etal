@@ -199,7 +199,9 @@ async def agent_view(request: Request, agent_id: str) -> HTMLResponse:
             if delivery.report_id in summaries
         ],
         "documents": documents,
-        "checker_log": live or (folder / agent_logs.FILES[CHECKER_LOG]).is_file(),
+        "checker_log": agent.type != AgentType.OVERVIEW
+        and (live or (folder / agent_logs.FILES[CHECKER_LOG]).is_file()),
+        "denied_hosts": agent_logs.denied_hosts(folder / agent_logs.FILES["denied-hosts.log"]),
         "partial": partial,
     }
     response = render(request, "agents/_refresh.html" if partial else "agents/view.html", context)

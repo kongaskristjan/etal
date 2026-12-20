@@ -98,6 +98,9 @@ def test_validation_keeps_the_entered_values(client):
     assert "Independent agents get no prior reports" in page
     assert "There is no report &#39;gone&#39;" in page
     assert 'name="count" min="1" max="50" value="500"' in page
+    assert '<a href="#count">The number of agents must be' in page
+    assert re.search(r'<fieldset class="picker invalid" id="picker"', page)
+    assert '<p class="field-problem">Write a message for the agents' in page
     assert checked_reports(page) == [warmup]
     assert client.storage.list_assignments() == []
 

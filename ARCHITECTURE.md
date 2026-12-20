@@ -820,6 +820,7 @@ flowchart LR
 | `POST /reports/{id}/give-to-all` | Switches whether a seed is given to every agent, returns the visibility controls. |
 | `GET`, `POST /reports/seed` | The form with the path of a folder on this machine; `import_seed`, then a redirect to the new report, or the form again (422) with the problems. |
 | `GET`, `POST /reports/overview` | The form with an optional message and the overviews asked for so far; `Orchestrator.launch_overview`, then a redirect, or the form again (422) with the reason. |
+| `GET /reports/actions` | The actions next to the filters (latest overview, write overview, add seed); also swapped out of band with the list, and polling while an overview is written. |
 | `GET /reports/overview/runs` | The overviews alone: every overview agent with its status, cost and report. Replaces itself every 3 s while one is at work. |
 
 The list is built from `list_report_summaries` and `usage_by_agent`, then filtered and sorted in Python. It links to the newest overview. The fixed routes (`seed`, `overview`) are registered before `/{id}`; no report id equals them.

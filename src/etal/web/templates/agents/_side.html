@@ -42,4 +42,18 @@
       {% endfor %}
     </ul>
   </section>
+
+  {% if denied_hosts is not none %}
+  <section id="denied-hosts">
+    <h2 title="Hosts outside the network allowlist that the agent's sandbox tried to reach">Denied network hosts <span class="n">{{ denied_hosts | length }}</span></h2>
+    <ul class="entries">
+      {% for host, count in denied_hosts %}
+      <li><code>{{ host }}</code> <span class="dim">{{ count }}×</span></li>
+      {% else %}
+      <li class="none">Too many to list here.</li>
+      {% endfor %}
+    </ul>
+    <p class="note">Add the hosts agents need to the <a href="/settings#network_allowlist">network allowlist</a>. <a href="/agents/{{ agent.id }}/raw/denied-hosts.log">raw</a></p>
+  </section>
+  {% endif %}
 </aside>
