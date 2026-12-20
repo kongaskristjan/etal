@@ -1,0 +1,70 @@
+# Handover
+
+What is left to do, for whoever continues on a machine with Docker, a GPU and the Codex CLI.
+`PLAN.md` is the target, `ARCHITECTURE.md` the current structure, `README.md` how to run it.
+
+## State
+
+All 19 steps of `PLAN.md` §5 are implemented. The machine it was built on had no Docker, no GPU and no Codex CLI, so this is what has run:
+
+- `make test`: the whole suite, including a fake swarm end to end.
+- The four pages, seed reports and the overview, by hand in a browser against a fake swarm.
+- Real Claude Code agents with the subprocess sandbox: `make check-claude`, and seven `claude-haiku-5-5` agents through the full lifecycle (propose, check, research, report, wrap-up).
+
+Everything below has not run or is not built.
+
+## 1. Never run: verify on the GPU node
+
+Go through the checklist in `README.md`, "Running real agents on a GPU node"; it is ordered cheapest first and says what must happen at each step. What each step is the first run of:
+
+- **The image.** `docker/Dockerfile` has never been built. Expect to fix something here (base image tag, CLI install steps, user and home set-up).
+- **The Docker sandbox** (`sandbox/docker.py`, `backend.py`): container start and removal, `docker exec` sessions, the interrupt reaching the processes in the container, stale containers removed at start.
+- **The network** (`sandbox/proxy.py`): the allowlisting proxy, the agents' own listener with only the agent API, no route around the proxy. After the first real agents, read their `logs/denied-hosts.log`: the default *Network allowlist* was written from documentation and probably misses hosts the CLIs or package managers legitimately need.
+- **Your Claude Code login in containers** (`shared_login_volumes` in `harness/credentials.py`): every container mounts the host's `~/.claude/.credentials.json` as a single file. Whether a token renewal works through that mount is the main open point, because a file mounted on its own cannot be replaced by rename. The CLI's binary suggests it falls back to writing in place; this is not confirmed.
+  1. *The mount.* In `make agent-shell`, `claude auth status` shows your own account. On the host, `ls -la data/home/.claude` shows nothing owned by root.
+  2. *A renewal in a container reaches the host.* On the host, note `stat -c '%i %Y' ~/.claude/.credentials.json`. In `make agent-shell`, expire the token without replacing the file:
+
+     ```sh
+     jq '.claudeAiOauth.expiresAt=0' ~/.claude/.credentials.json > /tmp/c
+     cat /tmp/c > ~/.claude/.credentials.json
+     claude -p "say ok"
+     ```
+
+     It must answer; on the host the file must have the same inode, a newer time and an `expiresAt` in the future, and `claude -p "say ok"` must still work there. If the host's file still says 0, or the host is logged out, single-file mounting does not work: use `CLAUDE_CODE_OAUTH_TOKEN` (below) and correct the "Token renewal" bullet in `README.md`.
+  3. *A renewal on the host does not reach running containers.* Claude Code replaces the file on the host, and a running container keeps the old one. An agent that then has to renew fails with an expired login. Watch for this when you use Claude Code yourself during a swarm.
+  - `CLAUDE_CODE_OAUTH_TOKEN` (one year, from `claude setup-token`) has no renewals and is the robust choice for long runs. It is passed to agents whenever it is set.
+- **Codex logins are not shared.** Codex saves a renewed token by rename only (`codex-rs/login/src/auth/storage.rs`), which fails on a file mounted on its own and would leave the host with a spent token. Codex agents use the login of `make login-codex` in `DATA_DIR/home`. Sharing would need the host's whole `~/.codex` directory mounted into the containers, with `auth.json` in the agents' home as a symlink into it (Codex follows the symlink before renaming). That shows agents more of your home, so it is undecided.
+- **GPUs.** Detection through `nvidia-smi`, a lease with real torch (`etal_gpu.request_gpu`), and that torch numbers the devices like `nvidia-smi` on a node with different GPUs.
+- **Codex** (`harness/codex.py`): written from the documentation and source of `rust-v0.179.0` without running the CLI.
+  - `make check-codex` is the first real run. It keeps every raw stream in `codex-check/`.
+  - The fixtures in `tests/fixtures/codex/constructed/` are hand-written. Replace them with recorded streams from `codex-check/` (scrubbed of home paths and session ids), as was done for Claude in `tests/fixtures/claude/`.
+  - Then one real Codex agent in Docker, which is also the first run of Codex through the proxy.
+- **Claude Code in Docker.** `--safe-mode` together with the home shared by all containers, and several agents on one login at the same time.
+- **The API key switch with a real CLI.** *Pass API keys to agents* is covered by unit tests only: with it off and `ANTHROPIC_API_KEY` set on the server, the first line of a real agent's `logs/session.log` must contain `"apiKeySource":"none"`.
+- **The overview agent with a real model.** The overview prompt has only run with the fake agent.
+
+## 2. Known gaps
+
+Not built. Each is small; none blocks a first real swarm.
+
+- **Empty wrap-up reports.** An agent that runs out of budget before it has results still submits a report, which enters the library and is sampled like any other. One of the seven real agents produced such a stub. Undecided: keep them out of sampling, mark them, or leave it.
+- **Codex cost.** Usage arrives only at the end of a turn, so the cost budget cannot stop a Codex run early (the time budget can), and the usage of Codex's own sub-agents is not counted at all. Undecided: disable its sub-agents (`--no-subagents`).
+- **Claude sub-agent cost mid-run.** Exact for the main session; for Claude Code's sub-agents an estimate until the run ends (`harness/claude.py`), fitted on Haiku only. Check it against a larger model: `checks/test_claude_real.py` compares the streamed with the final cost.
+- **One resume per agent.** An agent is resumed once, either to wrap up at the end of its budget or as a reminder when its session ended without a report. An agent that would need a second resume fails.
+- **Pages that go stale.**
+  - The Reports list does not refresh while agents submit.
+  - The Settings page's "revision N in effect" does not follow Start/Pause in the top bar.
+  - A "Paused" revision does not say whether the human or the automatic pause made it.
+- **Agent page.** The collapsed "Resume message" box repeats what the transcript now shows inline; remove it.
+- **The agents' home in Docker** (`DATA_DIR/home`) holds the CLIs' session files of every agent and is never cleaned.
+- **No schema migrations.** A change to the tables in `storage/` needs a fresh `DATA_DIR`.
+- **List prices** (`harness/pricing.py`) are a hand-kept table; an unknown model is priced at the most expensive one.
+
+## 3. Decisions taken without the human, open to change
+
+- Seed reports go to every new agent by default (a switch per seed) and count towards the three reports needed before Compound and Criticize agents are spawned.
+- The citations of an overview do not appear under "Cited by" of the reports it cites.
+- The workspace of a done agent is deleted by default (the *Delete the workspaces of ended agents* setting).
+- The swarm pauses itself after three failed agents in a row (*Pause after failures*).
+- `CLAUDE_CODE_OAUTH_TOKEN` counts as a subscription login and is passed to agents without the *Pass API keys to agents* setting.
+- `SHARE_HOST_LOGINS` is on by default, and a host login shadows one made with `make login-claude`.
