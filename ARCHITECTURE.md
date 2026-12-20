@@ -30,7 +30,8 @@ Makefile         run, test, lint, format; check-claude, check-codex (opt-in real
 docker/Dockerfile  the image of the Docker sandboxes
 src/etal/
   config.py      Config from env: PORT (default 8000), DATA_DIR (default ./data), SANDBOX
-                 (subprocess or docker), DOCKER_IMAGE, SHARE_HOST_LOGINS; plus the detected GPUs
+                 (subprocess, or docker on Linux only), DOCKER_IMAGE, SHARE_HOST_LOGINS; plus the
+                 detected GPUs
   app.py         create_app(config): FastAPI app with /healthz and the human UI; its lifespan
                  owns the storage, the sandbox backend and the orchestrator
   backend.py     sandbox_backend(config, storage): what the orchestrator needs for the chosen

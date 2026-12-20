@@ -1,6 +1,7 @@
 """Process configuration read from the environment."""
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,10 +30,17 @@ class Config:
 
     @classmethod
     def from_env(cls) -> "Config":
+        sandbox = os.environ.get("SANDBOX", cls.sandbox)
+        if sandbox == "docker" and sys.platform != "linux":
+            raise ValueError(
+                "SANDBOX=docker needs Linux with Docker Engine: the containers reach the "
+                "orchestrator at the host's address on the Docker bridge, which Docker Desktop "
+                "keeps inside its VM. Use SANDBOX=subprocess on this machine."
+            )
         return cls(
             port=int(os.environ.get("PORT", cls.port)),
             data_dir=Path(os.environ.get("DATA_DIR", cls.data_dir)),
-            sandbox=os.environ.get("SANDBOX", cls.sandbox),
+            sandbox=sandbox,
             docker_image=os.environ.get("DOCKER_IMAGE", cls.docker_image),
             share_host_logins=os.environ.get("SHARE_HOST_LOGINS", "1").lower() not in OFF,
         )

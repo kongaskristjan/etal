@@ -36,6 +36,7 @@ def test_sandbox_backend_comes_from_the_environment(monkeypatch):
     monkeypatch.delenv("SHARE_HOST_LOGINS", raising=False)
     assert Config.from_env().share_host_logins
 
+    monkeypatch.setattr("sys.platform", "linux")
     monkeypatch.setenv("SANDBOX", "docker")
     monkeypatch.setenv("DOCKER_IMAGE", "my-image")
     monkeypatch.setenv("SHARE_HOST_LOGINS", "0")
@@ -46,6 +47,11 @@ def test_sandbox_backend_comes_from_the_environment(monkeypatch):
 
     monkeypatch.setenv("SANDBOX", "podman")
     with pytest.raises(ValueError, match="SANDBOX must be one of subprocess, docker"):
+        Config.from_env()
+
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setenv("SANDBOX", "docker")
+    with pytest.raises(ValueError, match="SANDBOX=docker needs Linux"):
         Config.from_env()
 
 
