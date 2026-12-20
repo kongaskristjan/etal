@@ -239,32 +239,61 @@ class AgentTypes(Rows):
         return leaves
 
 
+def _describe_model(ref: ModelRef) -> str:
+    parts = [f"{ref.harness} {ref.model}"]
+    if ref.effort:
+        parts.append(f"effort {ref.effort}")
+    if ref.subagent_model:
+        parts.append(f"sub-agent model {ref.subagent_model}")
+    if ref.subagent_effort:
+        parts.append(f"sub-agent effort {ref.subagent_effort}")
+    return ", ".join(parts)
+
+
 class Model(Field):
-    """One harness and model."""
+    """A model and its defaults for delegated work."""
 
     widget = "model"
-    parts: ClassVar[tuple[str, ...]] = ("harness", "model")
+    parts: ClassVar[tuple[str, ...]] = (
+        "harness",
+        "model",
+        "effort",
+        "subagent_model",
+        "subagent_effort",
+    )
+    hints: ClassVar[dict[str, str]] = {
+        "harness": "The program that runs the agent. Choose claude for Claude Code, codex for "
+        "Codex CLI or fake for a scripted agent.",
+        "model": "The model the agent uses. Choose other… to type a model ID. For fake, "
+        "choose the behaviour to simulate.",
+        "effort": "How much reasoning to request. Higher effort can take longer and cost more. "
+        "Default leaves the choice to the CLI.",
+        "subagent_model": "Default model for work the agent delegates through the same CLI. "
+        "Individual sub-agents can override it. Default leaves the choice to the CLI.",
+        "subagent_effort": "Reasoning effort to request for delegated work. Sub-agents can "
+        "override it. Default leaves the choice to the CLI.",
+    }
+
+    def values(self, form: Form) -> dict[str, str]:
+        return {part: form.get(f"{self.name}.{part}", "") for part in self.parts}
 
     def to_form(self, value: ModelRef) -> dict[str, str]:
-        return {f"{self.name}.harness": value.harness, f"{self.name}.model": value.model}
+        return {f"{self.name}.{part}": getattr(value, part) for part in self.parts}
 
     def from_form(self, form: Form) -> dict[str, str]:
-        return {part: form.get(f"{self.name}.{part}", "").strip() for part in self.parts}
+        return {part: value.strip() for part, value in self.values(form).items()}
 
     def leaves(self, value: ModelRef) -> list[Leaf]:
-        return [Leaf(self.label, f"{value.harness} {value.model}")]
+        return [Leaf(self.label, _describe_model(value))]
 
 
 class Models(Rows):
     """The weighted list of models: one numbered row of form fields per model."""
 
     widget = "models"
-    parts = ("harness", "model", "weight")
+    parts = (*Model.parts, "weight")
     hints: ClassVar[dict[str, str]] = {
-        "harness": "The coding-agent program that runs the agent: claude (Claude Code), codex "
-        "(Codex CLI), or fake, a scripted agent for trying the swarm without a model.",
-        "model": "The model the harness runs; for fake, the behaviour its scripted agent plays. "
-        "Pick one of the current models, or other… to type any model id.",
+        **Model.hints,
         "weight": "How often this model is drawn, relative to the other rows.",
         "share": "The share of new agents that get this model, from the weights.",
     }
@@ -272,13 +301,12 @@ class Models(Rows):
     def to_form(self, value: tuple[ModelChoice, ...]) -> dict[str, str]:
         form = {}
         for index, choice in enumerate(value):
-            form[f"{self.name}.{index}.harness"] = choice.harness
-            form[f"{self.name}.{index}.model"] = choice.model
+            form |= Model(f"{self.name}.{index}").to_form(choice)
             form[f"{self.name}.{index}.weight"] = _number(choice.weight)
         return form
 
     def leaves(self, value: tuple[ModelChoice, ...]) -> list[Leaf]:
-        lines = [f"{m.harness} {m.model}, weight {_number(m.weight)}" for m in value]
+        lines = [f"{_describe_model(m)}, weight {_number(m.weight)}" for m in value]
         return [Leaf(self.label, "\n".join(lines), long=True)]
 
 

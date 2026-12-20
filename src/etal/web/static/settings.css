@@ -28,11 +28,9 @@
 .settings textarea { display: block; width: 100%; min-height: 4.4rem; padding: 0.45rem 0.65rem; line-height: 1.5; resize: vertical; field-sizing: content; }
 .settings input[type="number"] { width: 7.5rem; }
 
-.quantity, .model-ref, .model-pick { display: inline-flex; align-items: center; gap: 0.4rem; }
+.quantity { display: inline-flex; align-items: center; gap: 0.4rem; }
 /* A leading unit ($) hangs in the gutter, so the inputs of a group line up. */
 .control > .quantity > .unit:first-child { width: 0.6rem; margin-left: -1rem; text-align: right; }
-.model-pick { flex-wrap: wrap; }
-.models .model-pick { flex-direction: column; align-items: stretch; }
 .readout { color: var(--muted); }
 .readout:not(:empty)::before { content: "= "; }
 
@@ -55,12 +53,22 @@
 .type-name input { width: 100%; }
 .type-weight .share-bar { margin-top: 0.15rem; }
 
-.models { margin-bottom: 0.2rem; border-collapse: collapse; }
-.models th { padding: 0 0.5rem 0.25rem 0; text-align: left; font-size: 0.86rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.models td { padding: 0 0.5rem 0.4rem 0; }
-.models .num { text-align: right; }
-/* The model list and the field for another model id have one width, also stacked in a row. */
-.model-pick :is(select, input[type="text"]) { width: 15rem; max-width: 100%; }
+#models { grid-template-columns: minmax(0, 1fr); }
+.models { display: grid; gap: 0.6rem; margin-bottom: 0.6rem; }
+.model-row {
+  display: grid; grid-template-columns: 7rem minmax(0, 15rem) 9rem;
+  align-items: start; gap: 0.5rem 0.8rem;
+}
+.models .model-row {
+  grid-template-columns: 7rem minmax(0, 1fr) 9rem 5.4rem 4rem 2rem;
+  padding: 0.5rem 0.8rem 0.7rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+}
+.model-row > div { display: grid; gap: 0.2rem; min-width: 0; }
+.model-row :is(input, select) { width: 100%; min-width: 0; }
+.model-row .model-pick[data-real] { grid-column: 2; }
+.model-weight { grid-column: 4; }
+.model-row .share { line-height: 2rem; }
+.model-row .icon { margin-top: 1.5rem; }
 .icon { width: 2rem; padding: 0; font-size: 1.15rem; line-height: 1; color: var(--muted); background: none; border-color: transparent; }
 .icon:hover { color: var(--bad); }
 
@@ -110,6 +118,20 @@ table.revisions td.chips .chip { margin: 0.1rem 0; vertical-align: top; white-sp
   .side .sections + section { padding-top: 0; border-top: 0; }
 }
 
+@media (max-width: 850px), (min-width: 1001px) and (max-width: 1160px) {
+  #checker_model, #overview_model { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  .model-row, .models .model-row { grid-template-columns: minmax(0, 1fr) 9rem; gap: 0.45rem; }
+  .model-row .model-harness { grid-column: 1 / -1; }
+  .models .model-harness { grid-column: 1; }
+  .model-row .model-pick[data-real] { grid-column: 1; }
+  .model-row .icon { grid-area: 1 / 2; justify-self: end; }
+  .model-weight { grid-column: 1; }
+  .model-row :is(.model-weight, .model-share) { order: 1; }
+}
+
 @media (max-width: 700px) {
   main { padding: 0.75rem 0.6rem 3rem; }
   .group { padding: 0.2rem 0.8rem 0.4rem; }
@@ -119,10 +141,12 @@ table.revisions td.chips .chip { margin: 0.1rem 0; vertical-align: top; white-sp
   .type-card { padding: 0.4rem 0.6rem 0.6rem; }
   .type-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .control > .quantity > .unit:first-child { width: auto; margin-left: 0; }
-  .models .model-pick, .models .model-pick :is(select, input[type="text"]) { width: 100%; min-width: 7rem; }
-  .models input[type="number"] { width: 4.2rem; }
-  .models td:nth-child(2) { width: 100%; }
-  .models select { padding: 0 0.2rem; }
+  .models .model-row { padding: 0.4rem 0.6rem 0.6rem; }
+  .model-row select { padding: 0 0.2rem; }
   .savebar { padding: 0.5rem 0.8rem; }
   .when-clean { display: none; }
+}
+@media (max-width: 390px) {
+  .model-row, .models .model-row { grid-template-columns: minmax(0, 1fr) 4rem; }
+  .model-row :is(.model-pick, [data-real]), .model-row .model-pick[data-real] { grid-column: 1 / -1; }
 }

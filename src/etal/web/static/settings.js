@@ -19,7 +19,7 @@
     var segments = group.querySelectorAll("[data-seg]");
     inputs.forEach(function (input, index) {
       var share = total ? weight(input) / total : 0;
-      input.closest(".type-weight, tr").querySelector("[data-share]").textContent =
+      input.closest(".type-weight, .model-row").querySelector("[data-share]").textContent =
         total ? Math.round(share * 1000) / 10 + "%" : "–";
       if (segments[index]) {
         segments[index].style.width = share * 100 + "%";
@@ -54,48 +54,67 @@
 
   var HARNESS = "select[name$='.harness']";
   var harnessModels = JSON.parse(form.dataset.models);
-  /* Per model control, the model it last had under each harness, to restore when switching back. */
+  var effortLevels = JSON.parse(form.dataset.efforts);
+  /* Keep each row's last choices per harness, including effort and sub-agent defaults. */
   var earlier = new WeakMap();
 
-  function modelPick(harnessSelect) {
-    return harnessSelect.closest("tr, .model-ref").querySelector(".model-pick");
+  function updateEfforts(row, saved) {
+    var catalog = effortLevels[row.dataset.harness] || {};
+    var fields = row.querySelectorAll(".model-pick input");
+    row.querySelectorAll("[data-effort]").forEach(function (select, index) {
+      var model = fields[index].value.trim() || fields[0].value.trim();
+      var levels = Object.hasOwn(catalog, model) ? catalog[model] : catalog[""] || [];
+      var value = saved ? saved[index] : select.value;
+      select.replaceChildren(new Option("Default", ""), ...levels.map(level => new Option(level)));
+      select.value = levels.includes(value) ? value : "";
+    });
   }
 
-  /* Offer the models of the harness just chosen, and set the model it last had under that
-     harness, or else the harness's first model. */
   function switchHarness(harnessSelect) {
-    var pick = modelPick(harnessSelect);
-    var input = pick.querySelector("input");
-    var select = pick.querySelector("select");
-    var names = harnessModels[harnessSelect.value] || [];
-    var remembered = earlier.get(pick) || {};
-    remembered[pick.dataset.harness] = input.value;
-    earlier.set(pick, remembered);
-    pick.dataset.harness = harnessSelect.value;
-    input.value = remembered[harnessSelect.value] || names[0] || "";
-    select.replaceChildren(...names.map(function (name) { return new Option(name); }));
-    select.add(new Option("other…", ""));
-    select.value = names.includes(input.value) ? input.value : "";
-    input.hidden = select.value !== "";
+    var row = harnessSelect.closest(".model-row");
+    var harness = harnessSelect.value;
+    var names = harnessModels[harness] || [];
+    var remembered = earlier.get(row) || new Map();
+    remembered.set(row.dataset.harness, {
+      models: Array.from(row.querySelectorAll(".model-pick input"), input => input.value),
+      efforts: Array.from(row.querySelectorAll("[data-effort]"), select => select.value)
+    });
+    earlier.set(row, remembered);
+    row.dataset.harness = harness;
+    var saved = remembered.get(harness) || {models: [names[0] || "", ""], efforts: []};
+    row.querySelectorAll("[data-real]").forEach(field => field.hidden = harness === "fake");
+    row.querySelectorAll("[data-model-select]").forEach(function (select, index) {
+      var input = select.nextElementSibling;
+      var child = select.hasAttribute("data-child");
+      input.value = saved.models[index];
+      select.replaceChildren(...names.map(name => new Option(name)));
+      if (child) select.prepend(new Option("Default", ""));
+      select.add(new Option("other…", "other"));
+      input.hidden = names.includes(input.value) || (child && !input.value);
+      select.value = input.hidden ? input.value : "other";
+    });
+    updateEfforts(row, saved.efforts);
   }
 
   /* A listed model goes into the model id field; "other…" opens that field for any id. */
   function chooseModel(select) {
     var input = select.nextElementSibling;
-    input.hidden = select.value !== "";
-    if (select.value) {
+    input.hidden = select.value !== "other";
+    if (input.hidden) {
       input.value = select.value;
     } else {
       input.focus();
+      input.select();
     }
+    updateEfforts(select.closest(".model-row"));
   }
 
   function addRow(button) {
-    var body = button.closest(".control").querySelector("tbody");
+    var body = button.closest(".control").querySelector(".models");
     var numbers = Array.from(body.querySelectorAll(HARNESS)).map(function (select) {
       return Number(select.name.split(".")[1]);
     });
-    var last = body.querySelector("tr:last-child " + HARNESS);
+    var last = body.querySelector(".model-row:last-child " + HARNESS);
     var template = form.querySelector("[data-row-template]").innerHTML;
     body.insertAdjacentHTML("beforeend", template.replaceAll("__n__", Math.max(-1, ...numbers) + 1));
     var harness = body.lastElementChild.querySelector(HARNESS);
@@ -103,8 +122,8 @@
       harness.value = last.value;
     }
     switchHarness(harness);
-    modelPick(harness).querySelector("select").focus();
-    updateShares(body.closest("[data-shares]"));
+    body.lastElementChild.querySelector("[data-model-select]").focus();
+    updateShares(body);
   }
 
   /* The colour class of a type name, as `type_class` derives it on the server (CRC-32). */
@@ -176,7 +195,7 @@
     var addTypeButton = event.target.closest("[data-add-type]");
     if (remove) {
       var group = remove.closest("[data-shares]");
-      remove.closest("tr, [data-type-row]").remove();
+      remove.closest(".model-row, [data-type-row]").remove();
       updateShares(group);
       updateTypeChoice();
     } else if (add) {
@@ -215,6 +234,9 @@
     }
     if (event.target.matches("[data-type-name]")) {
       renameType(event.target);
+    }
+    if (event.target.matches(".model-pick input")) {
+      updateEfforts(event.target.closest(".model-row"));
     }
     if (quantity && quantity.querySelector("[data-readout]")) {
       updateReadout(quantity.querySelector("[data-readout]"));

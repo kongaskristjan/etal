@@ -5,7 +5,8 @@
 {% block head %}{% include "settings/_head.html" %}{% endblock %}
 {% block content %}
 <div class="settings-layout">
-  <form class="settings" method="post" action="/settings" novalidate autocomplete="off" data-models='{{ options.models | tojson }}'{% if loaded or problems %} data-dirty{% endif %}>
+  <form class="settings" method="post" action="/settings" novalidate autocomplete="off"
+        data-models='{{ options.models | tojson }}' data-efforts='{{ options.efforts | tojson }}'{% if loaded or problems %} data-dirty{% endif %}>
     <input type="hidden" name="base" value="{{ base_id if base_id is not none }}">
     <header class="page-header">
       <h1>Settings</h1>
