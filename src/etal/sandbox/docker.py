@@ -12,7 +12,7 @@ cannot reach each other, only the host's address on that network (its gateway), 
 orchestrator serves the agent API and the allowlisting proxy.
 
 Not run by the test suite against a real Docker: the tests check the command lines with a fake
-`docker` executable. `README.md` has the procedure to verify it on a real node.
+`docker` executable. `HANDOVER.md` has the procedure to verify it on a real node.
 """
 
 import asyncio

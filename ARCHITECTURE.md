@@ -689,7 +689,7 @@ A session log is the harness CLI's raw output, plus one line of the orchestrator
 
 ### Docker sandbox
 
-`sandbox/docker.py` drives the `docker` CLI; `backend.py` sets up what its containers talk to. Verified by hand on a GPU node (`README.md` has the procedure); the tests run it against a fake `docker` that records its arguments and executes the containers' commands locally.
+`sandbox/docker.py` drives the `docker` CLI; `backend.py` sets up what its containers talk to. Verified by hand on a GPU node (`HANDOVER.md` has the procedure); the tests run it against a fake `docker` that records its arguments and executes the containers' commands locally.
 
 | Call | Command |
 |---|---|
