@@ -277,7 +277,7 @@ DATA_DIR/
 
 ## Report ingestion
 
-`reports/ingest.py` is pure filesystem code; the citation types are storage's `CitationType`. `validate_report(folder, reports_root, max_bytes)` checks a submitted `<type>-<id>/` folder (its name is the report id) and returns title, abstract, typed citations and a list of problems, each phrased so the submitting agent can fix it. The caller copies an accepted folder into storage and then calls `write_citations`; for an overview it writes the report's own file only (`one_way`), so the cited reports' files do not name it.
+`reports/ingest.py` is pure filesystem code; the citation types are storage's `CitationType`. `validate_report(folder, reports_root, max_bytes)` checks a submitted `<type>-<id>/` folder (its name is the report id) and returns title, abstract, typed citations and a list of problems (broken links, untyped citations, figures in `assets/` that report.md does not show, ...), each phrased so the submitting agent can fix it. The caller copies an accepted folder into storage and then calls `write_citations`; for an overview it writes the report's own file only (`one_way`), so the cited reports' files do not name it.
 
 `reports/seed.py` has `import_seed(storage, folder, max_bytes, give_to_all)` for the human's own report: the folder is validated where it lies, under its own name, and then stored as `seed-<6 hex>` (an id no agent has) without an author. It returns the report, or the problems to fix in the folder.
 
@@ -611,7 +611,7 @@ A session log is the harness CLI's raw output. `Harness.transcribe(line)` turns 
 
 | Harness | Shown |
 |---|---|
-| Claude Code | text and thinking blocks, tool calls with their main argument, tool results, sub-agent lines (`parent_tool_use_id`, `task_*`), API errors, the usage of each `result` line; bookkeeping lines are dropped |
+| Claude Code | text and thinking blocks, tool calls with their main argument, tool results, sub-agent lines (`parent_tool_use_id`, `task_*`; the `task_*` lines of Bash commands only for background ones, as commands), API errors, the usage of each `result` line; bookkeeping lines are dropped |
 | Codex | messages, reasoning, commands (when they start) with their output and exit status, file changes, errors, the usage of each completed turn |
 | fake | session, running usage, result |
 | any other, and every line that is not understood | the line as it is |
