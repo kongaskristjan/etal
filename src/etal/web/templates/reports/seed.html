@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Add seed report{% endblock %}
-{% block head %}{% include "reports/_head.html" %}{% endblock %}
+{% block head %}{% include "reports/_head.html" %}<script src="/static/seed.js" defer></script>{% endblock %}
 {% block content %}
-<div class="action-page">
+<div class="action-page seed-page">
   <p class="crumbs"><a href="/reports">Reports</a> /</p>
   <h1>Add seed report</h1>
-  <p class="lead">A seed report is one you wrote yourself: typically a fast baseline implementation, so that agents build on it instead of each writing a slow training loop from scratch.</p>
+  <p class="lead">Give agents a starting point for their research, such as a baseline implementation, existing results or background information you have collected.</p>
   {% if problems %}
   <div class="notice notice-bad" role="alert">
     <strong>Nothing was added.</strong> Fix {{ "this" if problems | length == 1 else "these" }} and add the folder again:
@@ -14,17 +14,62 @@
   {% endif %}
   <form class="action-form" method="post" action="/reports/seed">
     <div class="field">
-      <label for="path">Folder on this machine</label>
-      <input type="text" id="path" name="path" value="{{ path }}" placeholder="/home/you/baseline" required autofocus spellcheck="false" autocomplete="off">
-      <p class="hint">
-        It holds <code>report.md</code> (a <code># Title</code>, then a <code>## Abstract</code> section) and optionally <code>assets/</code> for figures and <code>code/</code> for the implementation.<br>
-        It is copied as it is now. Cite existing reports as agents do: <code>[text (builds upon)](../&lt;report id&gt;/report.md)</code>
-      </p>
+      <span class="with-tip"><label for="path">Folder on this machine</label>{{ tip("Folder on this machine", "The full path to a folder containing report.md, with any accompanying code and assets. The folder must be readable by the server.", "seed-path") }}</span>
+      <input type="text" id="path" name="path" value="{{ path }}" placeholder="/home/you/my-project/seed-baseline" required autofocus spellcheck="false" autocomplete="off">
+      <p class="hint">The entire folder is copied into the report library. Use a dedicated seed folder containing the files you want to share with agents.</p>
     </div>
     <div class="field">
       <span class="with-tip"><label class="check"><input type="checkbox" name="give_to_all" value="1"{% if give_to_all %} checked{% endif %}> Give to every agent</label>{{ tip("Give to every agent", "On: every new agent starts with this report, whatever its type. Off: the seed is sampled like any other report. You can change this later in the report.", "give-to-all") }}</span>
     </div>
     <p class="submit-row"><button type="submit" class="primary">Add seed report</button> <a href="/reports">Cancel</a></p>
   </form>
+
+  <section class="seed-example" aria-labelledby="seed-example-title">
+    <div class="seed-example-head">
+      <h2 id="seed-example-title">Example seed report</h2>
+      <a class="button" href="/reports/seed/example.zip">Download example ZIP</a>
+    </div>
+    <p>Download and extract this complete example to get a working report, or use its structure to write your own.</p>
+    <div class="seed-example-grid">
+      <div>
+        <h3>1. Create a folder</h3>
+        <p>Keep all the files for your report together in one folder.</p>
+        <pre class="seed-code">seed-baseline/
+├── report.md
+├── code/    <span class="dim">(optional)</span>
+│   └── search.py
+└── assets/  <span class="dim">(optional)</span>
+    └── comparisons.svg</pre>
+        <dl class="seed-files">
+          <dt><code>report.md</code></dt>
+          <dd>All your written findings, notes and instructions in Markdown. Required.</dd>
+          <dt><code>code/</code></dt>
+          <dd>Scripts, source files and instructions for running them.</dd>
+          <dt><code>assets/</code></dt>
+          <dd>Figures, plots and other supporting files. Link to each figure in the report.</dd>
+        </dl>
+      </div>
+      <div>
+        <h3>2. Write <code>report.md</code></h3>
+        <p>Write your findings in Markdown. Start with a <code># Title</code> and a <code>## Abstract</code>. Add other sections as needed.</p>
+        <div class="seed-snippet">
+          <div class="seed-snippet-head">
+            <strong><code>report.md</code></strong>
+            <span id="seed-copy-status" role="status"></span>
+            <button type="button" id="seed-copy" hidden>Copy Markdown</button>
+          </div>
+          <pre id="seed-markdown" class="seed-code">{{ example_markdown }}</pre>
+        </div>
+      </div>
+    </div>
+    <h3>3. Add links if you have supporting files</h3>
+    <p>Use paths relative to <code>report.md</code>, as in the example. If you copy the Markdown, update or remove these links to match the files you include.</p>
+    <pre class="seed-code">[Search script](code/search.py)
+![Comparisons by list size](assets/comparisons.svg)</pre>
+    <p>To cite an existing report, include its citation type and replace <code>&lt;report id&gt;</code> with the actual report ID.</p>
+    <pre class="seed-code">[Related work (builds upon)](../&lt;report id&gt;/report.md)</pre>
+    <h3>4. Add the seed report</h3>
+    <p>Enter the full path to <code>seed-baseline/</code> in the form above and press <b>Add seed report</b>.</p>
+  </section>
 </div>
 {% endblock %}

@@ -329,6 +329,8 @@ Only `reports/` and `logs/` are read by the pages. With the `delete_workspaces` 
 
 `reports/seed.py` has `import_seed(storage, folder, max_bytes, give_to_all)` for the human's own report: the folder is validated where it lies, under its own name, and then stored as `seed-<6 hex>` (an id no agent has) without an author. It returns the report, or the problems to fix in the folder.
 
+The Add seed report page previews the bundled example in `web/examples/seed-baseline/` and offers the same folder as a ZIP download.
+
 ```mermaid
 flowchart LR
     submit["submitted folder"] --> validate["validate_report"]
