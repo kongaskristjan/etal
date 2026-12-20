@@ -104,7 +104,7 @@ def test_host_login_is_mounted_over_a_placeholder_only_while_shared(tmp_path):
 def test_denied_hosts_are_logged_per_agent(tmp_path):
     with Storage(tmp_path) as storage:
         agent = storage.create_agent(
-            type=AgentType.INDEPENDENT, harness="fake", model="ok",
+            type=AgentType.INDEPENDENT, harness="fake", model="mocked",
             cost_budget_usd=1.0, time_budget_s=60.0,
         )  # fmt: skip
         log = denied_host_logger(storage)
@@ -185,4 +185,4 @@ async def test_fake_swarm_runs_in_docker_sandboxes(tmp_path, fake_docker, monkey
     name = run[run.index("--name") + 1]
     assert ["rm", "--force", name] in calls
     session = next(call for call in calls if call[0] == "exec")
-    assert session[-5:-1] == ["python3", "/opt/etal/fake_agent.py", "--model", "ok"]
+    assert session[-5:-1] == ["python3", "/opt/etal/fake_agent.py", "--model", "mocked"]

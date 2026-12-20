@@ -47,7 +47,7 @@ class ScriptedChecker:
 
 
 def make_agent(storage, type=AgentType.COMPOUND, **overrides):
-    values = {"harness": "fake", "model": "ok", "cost_budget_usd": 1.0, "time_budget_s": 600.0}
+    values = {"harness": "fake", "model": "mocked", "cost_budget_usd": 1.0, "time_budget_s": 600.0}
     return storage.create_agent(type=type, **(values | overrides))
 
 

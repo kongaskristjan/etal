@@ -11,14 +11,14 @@ started like a harness CLI, in the agent's workspace, with `etal` on `PATH`, `et
 
 The prompt and the message are ignored. Behaviours (`--model`):
 
-    ok          look at the given reports (fetching a cited or citing one), propose three
+    mocked      look at the given reports (fetching a cited or citing one), propose three
                 directions, train a tiny logistic regression with a GPU lease, write a valid
                 report citing every report it has, submit
-    slow        like `ok`, but sleeps after training (`ETAL_FAKE_SLOW_S` seconds, default 3600)
+    slow        like `mocked`, but sleeps after training (`ETAL_FAKE_SLOW_S` seconds, default 3600)
                 with a usage line every tenth of a second; when resumed it skips the sleep
     crash       exits with code 3 after proposing
-    bad-report  like `ok`, but first submits an invalid report, then fixes it and resubmits
-    linger      like `ok`, but does not end after submitting: goes on with a usage line every
+    bad-report  like `mocked`, but first submits an invalid report, then fixes it and resubmits
+    linger      like `mocked`, but does not end after submitting: goes on with a usage line every
                 tenth of a second
     checker     not a researcher: the scripted duplicate checker, see `check_duplicates`
     overview    not a researcher: the scripted overview agent, see `write_overview`
@@ -60,7 +60,7 @@ import time
 import traceback
 from pathlib import Path
 
-BEHAVIOURS = ("ok", "slow", "crash", "bad-report", "linger", "checker", "overview")
+BEHAVIOURS = ("mocked", "slow", "crash", "bad-report", "linger", "checker", "overview")
 SLOW_TICK_S = 0.1
 STEP_USAGE = {"input_tokens": 1000, "output_tokens": 200, "cost_usd": 0.006}
 CITATION_TYPES = ("builds upon", "relates", "reuses", "explains", "contradicts", "other")
@@ -410,7 +410,7 @@ def write_overview() -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="The scripted fake research agent.")
     parser.add_argument("prompt")
-    parser.add_argument("--model", choices=BEHAVIOURS, default="ok")
+    parser.add_argument("--model", choices=BEHAVIOURS, default="mocked")
     parser.add_argument("--resume", metavar="SESSION_ID")
     args = parser.parse_args(argv)
     emit(type="session", session_id=args.resume or f"fake-{secrets.token_hex(4)}")

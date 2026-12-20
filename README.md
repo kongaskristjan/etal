@@ -97,7 +97,7 @@ SANDBOX=docker make run
 
 ### Checklist, cheapest first
 
-1. **A fake swarm in Docker.** Set a goal, keep the model `fake` `ok`, press Start. Agents end `done` with reports within seconds, as without Docker. Then change the model to `fake` `slow`: its agent stays in its container for an hour, which the next steps use.
+1. **A fake swarm in Docker.** Set a goal, keep the model `fake` `mocked`, press Start. Agents end `done` with reports within seconds, as without Docker. Then change the model to `fake` `slow`: its agent stays in its container for an hour, which the next steps use.
 
    ```sh
    C=$(docker ps -q --filter label=etal.instance | head -1)      # the slow agent's container

@@ -381,7 +381,7 @@ For every agent, an overview report does not exist: it cannot be fetched and is 
 `harness/fake_agent.py` is a standard-library script that plays an agent's lifecycle through the `etal` command and its text output, so tests take the same path as LLM agents. It loads the `etal` found on `PATH` once and runs its `main()` in its own process for each call, which saves a Python start per step. It is started in the agent's workspace like a harness CLI:
 
 ```
-fake_agent.py --model ok|slow|crash|bad-report|linger|checker|overview [--resume <session id>] "<prompt or message>"
+fake_agent.py --model mocked|slow|crash|bad-report|linger|checker|overview [--resume <session id>] "<prompt or message>"
 ```
 
 It prints one JSON object per line: `{"type": "session", "session_id"}`, then `{"type": "usage", "input_tokens", "output_tokens", "cost_usd"}` after each step (the run's running total, like the harness `Usage` event), finally `{"type": "result", "ok", "text"}`. `FakeHarness` (`harness/fake.py`) builds the command line, from the Python and the script path as its sandbox sees them, and parses these lines.

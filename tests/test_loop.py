@@ -337,13 +337,13 @@ async def test_failures_in_a_row_pause_the_swarm_until_it_is_started_again(fragi
     )
     assert "error: Not logged in" in last.failure_reason
 
-    [agent] = await run_agents(swarm, models=fake("ok"))
+    [agent] = await run_agents(swarm, models=fake("mocked"))
     assert agent.status == AgentStatus.DONE and orchestrator.pause_reason is None
 
 
 async def test_a_success_resets_the_failures_in_a_row(fragile_swarm):
     swarm = fragile_swarm
-    for models in (BROKEN, fake("ok"), BROKEN):
+    for models in (BROKEN, fake("mocked"), BROKEN):
         await run_agents(swarm, models=models)
     assert swarm.orchestrator.pause_reason is None
 
@@ -441,7 +441,7 @@ async def test_ended_agents_leave_their_logs_and_what_they_wrote(swarm):
     assert storage.get_agent(writer.id).report_id
     assert not storage.workspace_dir(writer.id).exists()
 
-    [kept] = await run_agents(swarm, models=fake("ok"), delete_workspaces=False)
+    [kept] = await run_agents(swarm, models=fake("mocked"), delete_workspaces=False)
     assert (storage.workspace_dir(kept.id) / "reports" / kept.report_id / "report.md").is_file()
 
 

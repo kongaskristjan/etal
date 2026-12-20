@@ -137,14 +137,14 @@ def test_cli_prints_the_budget_and_explains_refusals(swarm, monkeypatch, capsys)
     assert "cannot reach the orchestrator" in capsys.readouterr().err
 
 
-def test_fake_agent_ok_ends_with_a_stored_report(swarm, tmp_path):
+def test_fake_agent_mocked_ends_with_a_stored_report(swarm, tmp_path):
     storage = swarm.storage
     cited = make_report(storage, tmp_path)
     given = make_report(storage, tmp_path, cites=[(cited.id, "builds upon")])
     agent = make_agent(storage, status=AgentStatus.STARTING)
     deliver_report(storage, agent.id, given.id, DeliveryReason.INITIAL)
 
-    done, lines = run_fake(swarm, agent, "--model", "ok")
+    done, lines = run_fake(swarm, agent, "--model", "mocked")
     assert done.returncode == 0, done.stderr + done.stdout
     assert lines[0]["type"] == "session" and lines[0]["session_id"].startswith("fake-")
     steps = len(lines) - 2

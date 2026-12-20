@@ -52,7 +52,7 @@ def test_form_covers_every_setting_and_shows_the_values_in_effect(client):
     assert 'name="type_probabilities.compound" value="40"' in page
     assert 'name="cost_budget_usd" value="" placeholder="no limit"' in page
     assert '<option value="fake" selected>fake</option>' in page
-    assert 'name="models.0.model" value="ok"' in page
+    assert 'name="models.0.model" value="mocked"' in page
     assert "Cost budget per agent</label>" in page
     assert '<option value="claude">claude</option>' in page
     assert "You are the duplicate checker of a research swarm." in page
@@ -87,7 +87,7 @@ def test_save_creates_a_revision_that_is_in_effect(client):
     assert (settings.time_budget_s, settings.spend_cap_usd) == (900, 50)
     assert settings.type_probabilities[AgentType.CRITICIZE] == 0.5
     assert settings.models == (
-        ModelChoice("fake", "ok", 2.0),
+        ModelChoice("fake", "mocked", 2.0),
         ModelChoice("claude", "claude-opus-4-8", 1.0),
     )
 
@@ -227,7 +227,7 @@ def test_revisions_show_what_changed(client):
     agent = client.storage.create_agent(
         type=AgentType.INDEPENDENT,
         harness="fake",
-        model="ok",
+        model="mocked",
         cost_budget_usd=5.0,
         time_budget_s=60.0,
         settings_revision_id=2,
@@ -307,7 +307,7 @@ def test_header_shows_the_swarm_state_and_live_numbers_on_every_page(client):
         client.storage.create_agent(
             type=AgentType.INDEPENDENT,
             harness="fake",
-            model="ok",
+            model="mocked",
             cost_budget_usd=5.0,
             time_budget_s=60.0,
             status=status,

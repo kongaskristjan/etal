@@ -42,7 +42,7 @@ def test_defaults_when_nothing_is_stored(storage):
         AgentType.COMPOUND: 0.4,
         AgentType.CRITICIZE: 0.3,
     }
-    assert settings.models == (ModelChoice("fake", "ok", 1.0),)
+    assert settings.models == (ModelChoice("fake", "mocked", 1.0),)
     assert settings.checker_model == ModelRef("fake", "checker")
     assert settings.overview_model == ModelRef("fake", "overview")
     assert "index.json" in settings.overview_prompt
@@ -122,8 +122,8 @@ def test_all_problems_are_reported_at_once():
         spend_cap_usd=-1,
         type_probabilities={"independent": 0, "compound": 0, "criticize": 0},
         type_objectives={"criticize": " "},
-        models=[{"harness": "fake", "model": "ok", "weight": 0}],
-        checker_model={"harness": "", "model": "ok"},
+        models=[{"harness": "fake", "model": "mocked", "weight": 0}],
+        checker_model={"harness": "", "model": "mocked"},
         checker_prompt=" ",
     )
     assert found == [
@@ -153,8 +153,13 @@ def test_all_problems_are_reported_at_once():
         ),
         ({"overview_prompt": ""}, "Overview prompt must not be empty."),
         (
-            {"models": [{"harness": "fake", "model": "ok"}, {"harness": "fake", "model": "ok"}]},
-            "fake ok is listed more than once; keep one entry.",
+            {
+                "models": [
+                    {"harness": "fake", "model": "mocked"},
+                    {"harness": "fake", "model": "mocked"},
+                ]
+            },
+            "fake mocked is listed more than once; keep one entry.",
         ),
     ],
 )

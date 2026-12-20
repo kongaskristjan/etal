@@ -322,7 +322,7 @@ class Settings:
     max_report_mb: int = 200
     delete_workspaces: bool = True
     network_allowlist: tuple[str, ...] = DEFAULT_NETWORK_ALLOWLIST
-    models: tuple[ModelChoice, ...] = (ModelChoice("fake", "ok"),)
+    models: tuple[ModelChoice, ...] = (ModelChoice("fake", "mocked"),)
     billing: Billing = Billing.SUBSCRIPTION
     checker_model: ModelRef = ModelRef("fake", "checker")
     checker_prompt: str = DEFAULT_CHECKER_PROMPT

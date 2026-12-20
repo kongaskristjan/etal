@@ -43,7 +43,7 @@ async def run_one_more(swarm, **settings):
     storage, orchestrator = swarm.storage, swarm.orchestrator
     before = len(storage.list_agents())
     slots = len(orchestrator.active_agent_ids) + 1
-    configure(swarm, running=True, concurrency=slots, models=fake("ok"), **settings)
+    configure(swarm, running=True, concurrency=slots, models=fake("mocked"), **settings)
     await until(lambda: len(storage.list_agents()) > before)
     configure(swarm, running=False)
     return await ended(swarm, storage.list_agents()[before])

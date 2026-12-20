@@ -49,7 +49,7 @@ def spawn(storage, kind=AgentType.INDEPENDENT, status=AgentStatus.RESEARCHING, *
     created = {name: values.pop(name) for name in ("harness", "assignment_id") if name in values}
     agent = storage.create_agent(
         type=kind,
-        **{"harness": "fake", "model": "ok", "cost_budget_usd": 5.0, "time_budget_s": 7200.0}
+        **{"harness": "fake", "model": "mocked", "cost_budget_usd": 5.0, "time_budget_s": 7200.0}
         | created,
     )
     storage.update_agent(agent.id, status=AgentStatus.STARTING)
