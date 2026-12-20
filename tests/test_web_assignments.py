@@ -135,11 +135,13 @@ def test_cancel_and_the_spawned_agents(client):
     assert f'class="result" href="/reports/{warmup}">Warmup helps</a>' in page
     assert "Cancel 2 waiting" in page
 
+    storage.take_assignment_slot()  # taken, but no agent came of it
     page = client.post(f"/assignments/{assignment.id}/cancel", headers={"HX-Request": "true"}).text
-    assert storage.get_assignment(assignment.id).remaining == 0
+    cancelled = storage.get_assignment(assignment.id)
+    assert (cancelled.remaining, cancelled.cancelled) == (0, 1)
     assert storage.take_assignment_slot() is None
-    assert "2 cancelled" in page
-    assert "Cancel 2 waiting" not in page
+    assert "1 cancelled" in page
+    assert "Cancel 1 waiting" not in page
     assert 'hx-trigger="every 3s"' not in page
 
     assert client.post("/assignments/99/cancel").status_code == 404

@@ -50,12 +50,6 @@ class Entry:
     agents: list[Agent]
 
     @property
-    def cancelled(self) -> int:
-        """Agents that will not be spawned because the human cancelled the rest."""
-        a = self.assignment
-        return max(0, a.count - a.remaining - len(self.agents)) if a.remaining == 0 else 0
-
-    @property
     def active(self) -> bool:
         return self.assignment.remaining > 0 or any(
             agent.status not in TERMINAL_STATUSES for agent in self.agents

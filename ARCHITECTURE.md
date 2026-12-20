@@ -245,6 +245,7 @@ erDiagram
         text agent_type
         int count
         int remaining "still to be spawned"
+        int cancelled "will not be spawned"
         text message
         text report_ids "JSON list"
         text created_at
@@ -851,9 +852,9 @@ flowchart LR
 | `GET /assignments` | The queue form and the list. `report` (repeatable) preselects reports, eg. from the report view's "Assign agents to this report" link. |
 | `POST /assignments` | Validates type, count (1 to 50), message and the picked reports; queues the assignment and redirects, or shows the form again with the problems and the entered values (422). |
 | `GET /assignments/list` | The list alone. While an assignment has agents waiting or running, the list carries `hx-trigger="every 3s"` and replaces itself, so polling stops by itself. |
-| `POST /assignments/{id}/cancel` | Sets `remaining` to 0; spawned agents keep running. |
+| `POST /assignments/{id}/cancel` | Moves `remaining` to `cancelled`; spawned agents keep running. |
 
-The report picker holds every research report in the page and filters it in the browser (search, chips for the selection, abstracts on demand), which is enough for a few hundred reports. It is disabled for Independent agents, so their form posts no reports. Each listed assignment shows its agents from `agents_by_assignment()`; the agents not spawned when `remaining` is 0 are counted as cancelled.
+The report picker holds every research report in the page and filters it in the browser (search, chips for the selection, abstracts on demand), which is enough for a few hundred reports. It is disabled for Independent agents, so their form posts no reports. Each listed assignment shows its agents from `agents_by_assignment()`.
 
 ### Agents page
 

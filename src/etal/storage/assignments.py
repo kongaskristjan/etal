@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS assignments (
     agent_type TEXT NOT NULL,
     count INTEGER NOT NULL,
     remaining INTEGER NOT NULL,
+    cancelled INTEGER NOT NULL DEFAULT 0,
     message TEXT NOT NULL,
     report_ids TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL
@@ -23,12 +24,13 @@ CREATE TABLE IF NOT EXISTS assignments (
 
 @dataclass(frozen=True, slots=True)
 class Assignment:
-    """`remaining` of the `count` agents are still to be spawned."""
+    """`remaining` of the `count` agents are still to be spawned; `cancelled` will not be."""
 
     id: int
     agent_type: AgentType
     count: int
     remaining: int
+    cancelled: int
     message: str
     report_ids: tuple[str, ...]
     created_at: str
@@ -67,7 +69,9 @@ class AssignmentsStore(StoreBase):
         """Spawn no more agents for an assignment; those already spawned keep running."""
         with self.db:
             row = self.db.execute(
-                "UPDATE assignments SET remaining = 0 WHERE id = ? RETURNING *", (assignment_id,)
+                "UPDATE assignments SET cancelled = cancelled + remaining, remaining = 0"
+                " WHERE id = ? RETURNING *",
+                (assignment_id,),
             ).fetchone()
         return _assignment(row) if row else None
 
