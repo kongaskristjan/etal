@@ -3,8 +3,6 @@ adding a seed report and asking for an overview."""
 
 import dataclasses
 import re
-import subprocess
-import sys
 from html import unescape
 from io import BytesIO
 from types import SimpleNamespace
@@ -423,36 +421,30 @@ def test_seed_server_path_cannot_copy_swarm_data(swarm, tmp_path):
     assert len(storage.list_reports()) == 2
 
 
-def test_seed_example_download_matches_preview_and_imports(swarm, tmp_path):
-    preview = swarm.get("/reports/seed").text
+def test_seed_example_download_matches_preview_and_imports(swarm):
+    page = swarm.get("/reports/seed").text
+    snippet = unescape(re.search(r'<pre id="seed-markdown"[^>]*>(.*?)</pre>', page, re.S)[1])
     response = swarm.get("/reports/seed/example.zip")
     assert response.status_code == 200 and response.headers["content-type"] == "application/zip"
     assert 'filename="seed-baseline.zip"' in response.headers["content-disposition"]
     with ZipFile(BytesIO(response.content)) as archive:
-        assert set(archive.namelist()) == {
-            "seed-baseline/report.md",
-            "seed-baseline/code/search.py",
-            "seed-baseline/assets/comparisons.svg",
-        }
-        archive.extractall(tmp_path)
-    folder = tmp_path / "seed-baseline"
-    source = (folder / "report.md").read_text()
-    displayed = re.search(r'<pre id="seed-markdown"[^>]*>(.*?)</pre>', preview, re.S)[1]
-    assert unescape(displayed) == source
-    figure = folder / "assets/comparisons.svg"
-    original = figure.read_text()
-    run = subprocess.run(
-        [sys.executable, "code/search.py"], cwd=folder, check=True, capture_output=True, text=True
-    )
-    assert "40 items: 40 comparisons" in run.stdout and figure.read_text() == original
+        assert set(archive.namelist()) == {"seed-baseline/report.md", "seed-baseline/code/train.py"}
+        files = [("files", (name, archive.read(name))) for name in archive.namelist()]
+        content = archive.read("seed-baseline/report.md")
+    assert content.decode() == snippet
 
-    added = swarm.post("/reports/seed", data={"path": str(folder)})
+    added = swarm.post("/reports/seed/upload", files=files)
     assert added.status_code == 303
     seed = swarm.app.state.storage.list_reports()[-1]
-    assert seed.title == "Linear search baseline" and not seed.give_to_all
+    assert seed.title == "Linear fit baseline" and not seed.give_to_all
     view = swarm.get(added.headers["location"]).text
-    assert f"/reports/{seed.id}/raw/assets/comparisons.svg" in view
-    assert f"/reports/{seed.id}/files/code/search.py" in view
+    assert "python code/train.py" in view
+    assert "etal_gpu.request_gpu" in view
+    assert b"request_gpu(256)" in swarm.get(f"/reports/{seed.id}/raw/code/train.py").content
+    standalone = swarm.post(
+        "/reports/seed/upload", files=[("files", ("example/report.md", content))]
+    )
+    assert standalone.status_code == 303
 
 
 def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):

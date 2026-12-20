@@ -2,6 +2,7 @@
 (function () {
   const form = document.getElementById("seed-form");
   const folder = document.getElementById("seed-folder");
+  const browse = document.getElementById("seed-browse");
   const path = document.getElementById("path");
   const summary = document.getElementById("seed-folder-summary");
   const error = document.getElementById("seed-folder-error");
@@ -36,7 +37,7 @@
     const problem = folderProblem();
     error.textContent = problem;
     error.hidden = !problem || !showError;
-    folder.setAttribute("aria-invalid", String(Boolean(problem && showError)));
+    browse.setAttribute("aria-invalid", String(Boolean(problem && showError)));
     submit.disabled = Boolean(problem);
     return !problem;
   }
@@ -47,6 +48,7 @@
     document.getElementById("seed-upload-fields").hidden = !upload;
     document.getElementById("seed-server-fields").hidden = upload;
     folder.disabled = !upload || !supported;
+    browse.disabled = folder.disabled;
     path.disabled = upload;
     path.required = !upload;
     form.action = upload ? "/reports/seed/upload" : "/reports/seed";
@@ -65,6 +67,7 @@
   for (const radio of form.querySelectorAll('input[name="source"]')) {
     radio.addEventListener("change", switchSource);
   }
+  browse.addEventListener("click", () => folder.click());
   folder.addEventListener("change", () => validateFolder(true));
   form.addEventListener("submit", event => {
     if (uploading()) {

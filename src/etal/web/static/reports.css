@@ -237,6 +237,8 @@ table.data tbody tr.abstract-row > td { border-top: 0; padding-top: 0; padding-b
 .seed-option { margin-top: 0.8rem; }
 .seed-source-fields { padding: 0.5rem 0 0.2rem 1.5rem; }
 .seed-source-fields > label { display: block; font-size: 0.9rem; margin-bottom: 0.35rem; }
-.seed-source-fields input[type="file"] { max-width: 100%; }
+.seed-folder-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; }
+.seed-folder-picker .hint { margin: 0; min-width: 0; }
+#seed-form button:disabled { opacity: 0.55; cursor: not-allowed; }
 .seed-folder-error { color: var(--bad); margin: 0.4rem 0; overflow-wrap: anywhere; }
 #seed-folder-summary { overflow-wrap: anywhere; }

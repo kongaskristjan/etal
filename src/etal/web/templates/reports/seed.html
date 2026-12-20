@@ -19,8 +19,11 @@
       <div class="seed-option">
         <span class="with-tip seed-source-choice" hidden><label class="check"><input type="radio" name="source" value="upload"{% if source == 'upload' %} checked{% endif %}> Upload from your computer</label>{{ tip("Upload from your computer", "Choose a report folder on the computer running this browser. Its files and subfolders will be uploaded as a copy when you add the seed report.", "seed-upload") }}</span>
         <div class="seed-source-fields" id="seed-upload-fields" hidden>
-          <input type="file" id="seed-folder" aria-label="Choose folder" name="files" webkitdirectory multiple disabled aria-describedby="seed-folder-summary seed-folder-error">
-          <p id="seed-folder-summary" class="hint" aria-live="polite">No folder selected.</p>
+          <div class="seed-folder-picker">
+            <button type="button" id="seed-browse" aria-describedby="seed-folder-summary seed-folder-error">Choose folder</button>
+            <input type="file" id="seed-folder" name="files" webkitdirectory multiple disabled hidden>
+            <span id="seed-folder-summary" class="hint" aria-live="polite">No folder selected.</span>
+          </div>
           <p id="seed-folder-error" class="seed-folder-error" role="alert" hidden></p>
           <p class="hint">Files are uploaded only when you add the report. Choose only files you want to share with agents. Limit: {{ max_bytes // 1048576 }} MB, {{ max_files }} files.</p>
         </div>
@@ -45,7 +48,7 @@
       <h2 id="seed-example-title">Example seed report</h2>
       <a class="button" href="/reports/seed/example.zip">Download example ZIP</a>
     </div>
-    <p>Download and extract this complete example to get a working report, or use its structure to write your own.</p>
+    <p>Download a minimal report folder with the example Markdown and a training script, or create your own folder.</p>
     <div class="seed-example-grid">
       <div>
         <h3>1. Create a folder</h3>
@@ -53,7 +56,7 @@
         <pre class="seed-code">seed-baseline/
 ├── report.md
 ├── code/    <span class="dim">(optional)</span>
-│   └── search.py
+│   └── train.py
 └── assets/  <span class="dim">(optional)</span>
     └── comparisons.svg</pre>
         <dl class="seed-files">
@@ -67,7 +70,7 @@
       </div>
       <div>
         <h3>2. Write <code>report.md</code></h3>
-        <p>Write your findings in Markdown. Start with a <code># Title</code> and a <code>## Abstract</code>. Add other sections as needed.</p>
+        <p>Copy this example into <code>report.md</code>. The download also includes <code>code/train.py</code>.</p>
         <div class="seed-snippet">
           <div class="seed-snippet-head">
             <strong><code>report.md</code></strong>
@@ -78,14 +81,6 @@
         </div>
       </div>
     </div>
-    <h3>3. Add links if you have supporting files</h3>
-    <p>Use paths relative to <code>report.md</code>, as in the example. If you copy the Markdown, update or remove these links to match the files you include.</p>
-    <pre class="seed-code">[Search script](code/search.py)
-![Comparisons by list size](assets/comparisons.svg)</pre>
-    <p>To cite an existing report, include its citation type and replace <code>&lt;report id&gt;</code> with the actual report ID.</p>
-    <pre class="seed-code">[Related work (builds upon)](../&lt;report id&gt;/report.md)</pre>
-    <h3>4. Add the seed report</h3>
-    <p>Extract the ZIP, choose the <code>seed-baseline/</code> folder in the form above, and press <b>Add seed report</b>. If the folder is already on the swarm server, enter its path instead.</p>
   </section>
 </div>
 {% endblock %}

@@ -247,10 +247,10 @@ def _seed_page(
 
 @router.get("/seed/example.zip")
 async def seed_example() -> Response:
-    """Download a complete example report folder, including its code and figure."""
+    """Download the standalone example report and its training script."""
     data = BytesIO()
     with ZipFile(data, "w", compression=ZIP_DEFLATED) as archive:
-        for path in ("report.md", "code/search.py", "assets/comparisons.svg"):
+        for path in ("report.md", "code/train.py"):
             archive.write(SEED_EXAMPLE / path, f"{SEED_EXAMPLE.name}/{path}")
     return Response(
         data.getvalue(),

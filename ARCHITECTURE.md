@@ -330,7 +330,7 @@ Only `reports/` and `logs/` are read by the pages. With the `delete_workspaces` 
 
 `reports/seed.py` has `import_seed(storage, folder, max_bytes, give_to_all)` for the human's own report: the folder is validated where it lies, under its own name, and then stored as `seed-<6 hex>` (an id no agent has) without an author. It returns the report, or the problems to fix in the folder. The seed form can copy a folder from an absolute path on the server or upload a folder chosen in the browser. `web/seed_upload.py` uses a bounded multipart stream with disk spooling, rejects unsafe or conflicting relative paths, restores the folder tree in temporary storage and passes it to `import_seed`. The seed importer also rejects `.etal` and active swarm data folders.
 
-The Add seed report page previews the bundled example in `web/examples/seed-baseline/` and offers the same folder as a ZIP download.
+The Add seed report page previews `web/examples/seed-baseline/report.md` for copying and offers the same report plus a minimal training script with a GPU memory request as a ZIP download.
 
 ```mermaid
 flowchart LR
