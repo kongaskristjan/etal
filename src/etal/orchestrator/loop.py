@@ -305,6 +305,7 @@ class Orchestrator:
             failure = f"The orchestrator failed while running the agent: {error!r}"
         finally:
             try:
+                await self.checker.end(agent.id)
                 await sandbox.stop()
             finally:
                 if agent.id in self._stopped:

@@ -32,7 +32,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from etal.orchestrator.checker import Checker
+from etal.orchestrator.checker import CheckEnded, Checker
 from etal.orchestrator.gpu import GpuPool, Lease, gpu_router
 from etal.reports.ingest import validate_report, write_citations
 from etal.storage import (
@@ -276,6 +276,8 @@ def agent_api_router(
                 proposals[accepted - 1].direction if accepted else None,
             )
             return True
+        except CheckEnded:
+            return False
         except Exception:
             logger.exception("The duplicate check of agent %s failed", agent_id)
             return False

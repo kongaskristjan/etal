@@ -19,7 +19,7 @@ from etal.app import create_app
 from etal.config import Config
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, session_log
-from etal.settings import ModelChoice, current_settings, save_settings
+from etal.settings import ModelChoice, ModelRef, current_settings, save_settings
 from etal.storage import TERMINAL_STATUSES, AgentStatus, AgentType, DeliveryReason, Verdict
 
 pytestmark = pytest.mark.anyio
@@ -395,3 +395,25 @@ async def test_swarm_of_fake_agents_end_to_end(swarm):
     for agent in assigned:
         assert storage.list_proposals(agent.id)[0].verdict == Verdict.DUPLICATE
         assert (storage.agent_dir(agent.id) / "checker" / "verdict.json").is_file()
+
+
+@pytest.mark.parametrize("end", ["stopped", "out of time"])
+async def test_a_running_duplicate_check_ends_with_its_agent(tmp_path, end):
+    harnesses = {"fake": FakeHarness(), "stuck": FixedHarness("echo session c1; sleep 30")}
+    async with serve(tmp_path, harnesses=harnesses) as swarm:
+        storage, orchestrator = swarm.storage, swarm.orchestrator
+        await run_agents(swarm)  # a report, so that proposals are checked
+        budget = {"time_budget_s": 0.5} if end == "out of time" else {}
+        configure(swarm, checker_model=ModelRef("stuck", "any"), checker_time_s=60)
+        configure(swarm, running=True, concurrency=1, **budget)
+        await until(lambda: len(storage.list_agents()) == 2)
+        configure(swarm, running=False)
+        agent = storage.list_agents()[-1]
+        checker_log = storage.logs_dir(agent.id) / "checker.log"
+        await until(lambda: checker_log.exists() and checker_log.read_text())
+        if end == "stopped":
+            await orchestrator.stop_agent(agent.id)
+        await until(lambda: storage.get_agent(agent.id).status == AgentStatus.FAILED, timeout=5)
+
+        assert not orchestrator.checker._judging
+        assert [p.verdict for p in storage.list_proposals(agent.id)] == [None] * 3

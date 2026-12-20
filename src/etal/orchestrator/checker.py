@@ -66,6 +66,10 @@ class AcceptFirstChecker:
         return CheckResult(accepted_rank=1)
 
 
+class CheckEnded(Exception):
+    """The check was ended because its agent ended; the proposal stays unchecked."""
+
+
 class VerdictError(ValueError):
     """A verdict file that cannot be used; the message tells the checker session what to fix."""
 
@@ -146,25 +150,37 @@ class SessionChecker:
         self._new_sandbox = new_sandbox
         self._settings = settings
         self._sandbox_env = dict(sandbox_env or {})
-        self._tasks: set[asyncio.Task] = set()
+        self._judging: dict[str, asyncio.Task[CheckResult]] = {}
 
     async def check(self, agent: Agent, directions: Sequence[str]) -> CheckResult:
+        """Raises `CheckEnded` when the check is ended by `end` or `close`."""
         reports = self._storage.list_research_reports()
         if not reports:
             return CheckResult(1, ("Accepted without a check: there are no reports yet.",))
-        task = asyncio.current_task()
-        self._tasks.add(task)
+        judge = asyncio.create_task(self._judge(agent, directions, reports))
+        self._judging[agent.id] = judge
         try:
-            return await self._judge(agent, directions, reports)
+            return await judge
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
+            raise CheckEnded(f"the check of agent {agent.id} was ended") from None
         except Exception as error:
             logger.exception("The duplicate check of agent %s raised", agent.id)
             return _unchecked(f"{error}")
         finally:
-            self._tasks.discard(task)
+            self._judging.pop(agent.id, None)
+
+    async def end(self, agent_id: str) -> None:
+        """End the agent's running check, if any, and wait until its sandbox is stopped. Its
+        proposal stays unchecked."""
+        await self._cancel([task] if (task := self._judging.get(agent_id)) else [])
 
     async def close(self) -> None:
-        """Cancel the running checks, which stops their sandboxes."""
-        tasks = list(self._tasks)
+        """End every running check."""
+        await self._cancel(list(self._judging.values()))
+
+    async def _cancel(self, tasks: list[asyncio.Task]) -> None:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

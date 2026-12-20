@@ -428,7 +428,7 @@ classDiagram
     SessionChecker --> Sandbox
 ```
 
-It runs one spawner task and one task per active agent; these tasks are the concurrency slots. Duplicate checks run inside the propose request's check task and hold no slot. The kit is installed once into `DATA_DIR/kit`. `stop()` cancels all tasks: every sandbox is stopped and agents without a report are failed. `stop_agent()` cancels one agent's task the same way for the human; the agent fails as "stopped by the human". A duplicate check that is running for it runs to its end.
+It runs one spawner task and one task per active agent; these tasks are the concurrency slots. Duplicate checks run inside the propose request's check task and hold no slot. The kit is installed once into `DATA_DIR/kit`. `stop()` cancels all tasks: every sandbox is stopped and agents without a report are failed. `stop_agent()` cancels one agent's task the same way for the human; the agent fails as "stopped by the human". When an agent's task ends for any reason, a duplicate check still running for it is ended too (`SessionChecker.end`): its sandbox is stopped and the proposal stays unchecked.
 
 ### Spawning
 
