@@ -38,8 +38,9 @@ Your work has five steps:
                   gets one of them.
   2. Propose      etal propose "<direction 1>" "<direction 2>" "<direction 3>"
                   Waits, possibly for minutes, and prints the one direction you must pursue.
-  3. Research     Run your experiments. A training script reserves its GPU memory first (in
-                  MB, up to the limit in `etal status`) and waits until that much is free:
+  3. Research     Run your experiments. If `etal status` shows a GPU memory limit, a training
+                  script reserves its GPU memory first (in MB, up to that limit) and waits
+                  until that much is free:
                       from etal_gpu import request_gpu
                       device = request_gpu(4000)  # a torch device, eg. "cuda:0"
   4. Write        report.md, assets/ and code/ in your report folder, which `etal propose`
@@ -234,10 +235,13 @@ def cmd_status(args: argparse.Namespace) -> int:
             )
         print("\n".join(report_folder_lines(reply)))
     if not finished and reply["type"] != "overview":
-        print(
-            f"GPU memory limit: {reply['gpu_limit_mb']} MB. In a training script: "
-            "from etal_gpu import request_gpu; device = request_gpu(<MB>)"
-        )
+        if reply["gpu_limit_mb"] is None:
+            print("GPU: none on this node. Run your experiments on the CPU.")
+        else:
+            print(
+                f"GPU memory limit: {reply['gpu_limit_mb']} MB. In a training script: "
+                "from etal_gpu import request_gpu; device = request_gpu(<MB>)"
+            )
     print_budget(reply, finished)
     return 0
 

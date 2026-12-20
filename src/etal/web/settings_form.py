@@ -421,6 +421,18 @@ GROUPS = (
 FIELDS = tuple(field for group in GROUPS for field in group.fields)
 
 
+def hidden_fields(real_gpu: bool) -> frozenset[str]:
+    """The fields the page leaves out: the GPU settings on a node without a GPU, and the size
+    of the fake GPU, which only stands in for a missing one, on a node with a GPU."""
+    return frozenset({"fake_gpu_mb"} if real_gpu else {"gpu_limit_mb", "fake_gpu_mb"})
+
+
+def shown_groups(hidden: frozenset[str]) -> list[Group]:
+    """`GROUPS` without the `hidden` fields, and without the groups left empty."""
+    groups = (Group(g.title, tuple(f for f in g.fields if f.name not in hidden)) for g in GROUPS)
+    return [group for group in groups if group.fields]
+
+
 def to_form(settings: Settings) -> dict[str, str]:
     """The form fields that show `settings`."""
     form: dict[str, str] = {}
@@ -429,15 +441,17 @@ def to_form(settings: Settings) -> dict[str, str]:
     return form
 
 
-def from_form(form: Form, base: Settings) -> dict[str, Any]:
+def from_form(form: Form, base: Settings, hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
     """The settings document of a form post that was filled in from `base`.
 
     A field left as the form showed it keeps its exact value in `base`, so the rounding
-    of displayed numbers never changes a setting.
+    of displayed numbers never changes a setting; so does a field the form did not show.
     """
     document = base.to_dict()
     shown = to_form(base)
     for field in FIELDS:
+        if field.name in hidden:
+            continue
         entered = field.from_form(form)
         if entered != field.from_form(shown):
             document[field.name] = entered

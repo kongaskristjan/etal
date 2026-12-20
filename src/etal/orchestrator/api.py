@@ -322,7 +322,8 @@ def agent_api_router(
 
     @api.get("/status")
     async def status(agent: Caller) -> dict[str, Any]:
-        return reply(agent.id, **situation(agent), gpu_limit_mb=settings().gpu_limit_mb)
+        gpu_limit_mb = None if pool.fake else settings().gpu_limit_mb
+        return reply(agent.id, **situation(agent), gpu_limit_mb=gpu_limit_mb)
 
     @api.get("/reports")
     async def reports(agent: Caller) -> dict[str, Any]:

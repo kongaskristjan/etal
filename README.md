@@ -47,7 +47,7 @@ The interface is single-user, has no login and works offline. The top bar of eve
 What the swarm is doing right now, and what each agent did.
 
 - **List.** Every agent, newest first, refreshed every few seconds: status, type (and whether it fell back to Compound), model, accepted direction, cost and time (against its budget, if it has one), the GPU memory it holds or waits for, its report or the reason it failed, and the assignment it came from. Filter by active, done or failed and by type; the URL holds the filter.
-- **GPU.** Above the list: per GPU the memory in use and who holds it, and the queue of agents waiting for memory.
+- **GPU.** On a node with GPUs, above the list: per GPU the memory in use and who holds it, and the queue of agents waiting for memory.
 - **Follow.** The agent's id opens its page. The session log is shown as a transcript that keeps growing while the agent works: what it said, the tools it called, excerpts of their results, sub-agents, errors and usage. It follows the newest line until you scroll up; long logs open at their end and load earlier parts on demand. *raw log* gives the harness's own output.
 - **Understand.** Next to the log: the directions the agent proposed with the duplicate checker's verdict and note for each, the closest reports the checker named, the reports the agent was given with the reason, and the network hosts the Docker proxy denied it. Below it: the checker's own session log, the agent's prompt and the message it was resumed with. The header links the settings revision the agent was spawned under.
 - **Stop.** *Stop agent* ends an active agent's session and sandbox and marks it as failed with the reason "stopped by the human". It does not count towards the automatic pause after failed agents.
@@ -62,7 +62,7 @@ Steer the swarm directly: queue a number of agents of one type (independent, com
 
 ### Settings
 
-- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; optional cost and time budgets per agent; the models and harnesses agents are drawn from and whether they bill a subscription or an API key; GPU, network and storage limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
+- **Tune.** The goal, concurrency and spend cap; how often each agent type is spawned and what it is told; how prior reports are sampled; optional cost and time budgets per agent; the models and harnesses agents are drawn from and whether they bill a subscription or an API key; GPU memory per agent (shown only on a node with a GPU), network and storage limits; the instructions for the agents, the duplicate checker and the overview agent, and the overview agent's model. Probabilities and model weights are relative: enter any numbers and the page shows the resulting shares.
 - **Apply.** A save takes effect for the agents spawned after it, without a restart. Agents at work keep the settings they started with.
 - **Look back.** Every save, start and pause is kept as a revision. The revision list shows what each one changed and links the agents spawned under it; a revision shows its changes (prompt texts as a diff) and all its values.
 - **Restore.** *Load into the form* on an old revision fills the form with its values; saving puts them in effect as a new revision.

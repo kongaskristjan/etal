@@ -56,4 +56,4 @@
   <p class="empty">{% if total %}No agent matches these filters.{% else %}No agents yet. They appear here once the swarm runs.{% endif %}</p>
   {% endif %}
 </div>
-{% if partial %}{% include "agents/_gpu.html" %}{% endif %}
+{% if partial and gpu.real %}{% include "agents/_gpu.html" %}{% endif %}

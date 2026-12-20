@@ -110,6 +110,20 @@ def test_the_limits_are_set_and_removed_by_emptying_their_fields(client):
     assert current_settings(client.storage)[0] == Settings()
 
 
+def test_gpu_settings_are_shown_and_saved_only_on_a_node_with_a_gpu(client, tmp_path):
+    save_settings(client.storage, dataclasses.replace(Settings(), gpu_limit_mb=1000))
+    page = client.get("/settings").text
+    assert 'id="section-gpu"' not in page and 'name="gpu_limit_mb"' not in page
+    form = {k: v for k, v in to_form(Settings()).items() if "gpu" not in k} | {"base": "1"}
+    assert client.post("/settings", data=form | {"concurrency": "3"}).status_code == 303
+    assert current_settings(client.storage)[0].gpu_limit_mb == 1000
+
+    app = create_app(Config(data_dir=tmp_path / "gpu", gpus_mb=(24576,)), tick_s=3600)
+    with TestClient(app) as on_gpu_node:
+        page = on_gpu_node.get("/settings").text
+    assert 'name="gpu_limit_mb"' in page and 'name="fake_gpu_mb"' not in page
+
+
 def test_a_switch_is_off_when_its_checkbox_is_not_posted(client):
     assert 'name="delete_workspaces" value="on" checked' in client.get("/settings").text
     form = to_form(Settings()) | {"base": ""}

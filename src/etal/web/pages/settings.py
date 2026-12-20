@@ -13,7 +13,13 @@ from etal.harness.models import CURRENT_MODELS
 from etal.settings import REGULAR_TYPES, Settings, SettingsError, current_settings
 from etal.storage import SettingsRevision, Storage
 from etal.web.settings_diff import Change, changes, grouped_leaves, line_diff
-from etal.web.settings_form import GROUPS, assign_problems, from_form, to_form
+from etal.web.settings_form import (
+    assign_problems,
+    from_form,
+    hidden_fields,
+    shown_groups,
+    to_form,
+)
 from etal.web.swarm import save_checked, set_running, swarm_status
 from etal.web.ui import NavEntry, form_values, get_storage, render
 
@@ -62,6 +68,10 @@ def _history(storage: Storage) -> list[RevisionRow]:
     return rows
 
 
+def _hidden(request: Request) -> frozenset[str]:
+    return hidden_fields(real_gpu=not request.app.state.orchestrator.pool.fake)
+
+
 def _form_page(
     request: Request,
     form: dict[str, str],
@@ -76,7 +86,7 @@ def _form_page(
         if field:
             field_problems.setdefault(field.name, []).append(problem)
     context |= {
-        "groups": GROUPS,
+        "groups": shown_groups(_hidden(request)),
         "values": form,
         "base_id": base_id,
         "problems": assigned,
@@ -134,7 +144,8 @@ async def save(request: Request) -> Response:
     revision = storage.get_settings_revision(base_id) if base_id is not None else None
     base = Settings.from_dict(revision.document) if revision else Settings()
     try:
-        settings = Settings.from_dict(from_form(form, base) | {"running": current.running})
+        document = from_form(form, base, _hidden(request)) | {"running": current.running}
+        settings = Settings.from_dict(document)
         if mismatches := settings.model_mismatches():
             raise SettingsError(mismatches)
         revision_id = save_checked(storage, settings)

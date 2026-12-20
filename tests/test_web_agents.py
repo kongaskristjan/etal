@@ -34,7 +34,7 @@ class SleepHarness(ScriptHarness):
 def client(tmp_path):
     """A client on an empty data directory, with the paused orchestrator of the app."""
     app = create_app(
-        Config(data_dir=tmp_path),
+        Config(data_dir=tmp_path, gpus_mb=(16384,)),
         harnesses={"fake": FakeHarness(), "claude": ClaudeHarness(), "sleep": SleepHarness()},
         sandbox_factory=lambda billing: SubprocessSandbox(interrupt_grace=0.05),
     )
@@ -352,3 +352,8 @@ def test_stop(client):
     assert "<b>Failed:</b> stopped by the human" in page and "/stop" not in page
     assert client.post(f"/agents/{agent_id}/stop").status_code == 303  # ended: nothing to stop
     assert client.post("/agents/nobody/stop").status_code == 404
+
+
+def test_no_gpu_summary_on_a_node_without_a_gpu(tmp_path):
+    with TestClient(create_app(Config(data_dir=tmp_path))) as client:
+        assert 'id="gpu"' not in client.get("/agents").text

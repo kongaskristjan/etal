@@ -56,8 +56,8 @@ returns the one direction that is accepted. Pursue that direction and no other. 
 agent may propose to reproduce a result by saying so in the direction and naming the report.
 3. Research: run your experiments in this directory, and get to the bottom of the questions \
 that come up on the way rather than touching many things lightly. You may launch sub-agents \
-to work on parts of the accepted direction. Training scripts reserve their GPU memory through \
-`etal_gpu` (see `etal --help`).
+to work on parts of the accepted direction. If `etal status` shows a GPU memory limit, \
+training scripts reserve their GPU memory through `etal_gpu` (see `etal --help`).
 4. Write the report in the folder that `etal status` names.
 5. Run `etal submit`, fix the problems it lists and submit again until the report is accepted. \
 Then stop: your work is finished, and anything you do afterwards is lost.

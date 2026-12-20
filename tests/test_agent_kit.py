@@ -50,7 +50,7 @@ def swarm(tmp_path_factory):
             "PYTHONPATH": str(kit),
         }
 
-    yield SimpleNamespace(storage=storage, env=env)
+    yield SimpleNamespace(storage=storage, pool=pool, env=env)
     server.should_exit = True
     thread.join()
     storage.close()
@@ -110,6 +110,15 @@ def test_cli_prints_the_budget_and_explains_refusals(swarm, monkeypatch, capsys)
         out = capsys.readouterr().out
         assert line in out and ("Budget" in out) == bool(line)
     monkeypatch.setenv("ETAL_TOKEN", agent.api_token)
+    assert "GPU memory limit: 500 MB." in out
+    swarm.pool.fake = True  # a node without a GPU
+    try:
+        assert cli.main(["status"]) == 0
+    finally:
+        swarm.pool.fake = False
+    out = capsys.readouterr().out
+    assert "GPU: none on this node. Run your experiments on the CPU." in out
+    assert "etal_gpu" not in out
 
     assert cli.main(["propose", "only one direction"]) == 1
     assert "etal: You gave 1 direction(s)" in capsys.readouterr().err

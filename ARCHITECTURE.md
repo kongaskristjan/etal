@@ -313,7 +313,7 @@ Rules (headings and links come from the markdown-it token stream, so code is ign
 
 | Route under `/agent-api` | Operation |
 |---|---|
-| `GET /status` | type, proposal state (`not_proposed`, `checking`, `accepted`, `compound_fallback`), direction, report folder, GPU limit |
+| `GET /status` | type, proposal state (`not_proposed`, `checking`, `accepted`, `compound_fallback`), direction, report folder, GPU limit (null on a node without a GPU, which `etal status` tells the agent) |
 | `GET /reports` | the reports delivered to the agent: id, type, title, abstract |
 | `GET /reports/{id}/citations` | live from the database: what a delivered report cites and what cites it, each with type, title and whether the agent has it |
 | `POST /reports/{id}/fetch` | deliver a report that cites, or is cited by, a delivered one (reason `citation`); any report for an overview agent (reason `request`) |
@@ -523,7 +523,7 @@ The session's usage is logged to the agent whose proposal is checked, so it coun
 
 ## GPU leases
 
-`GpuPool` holds the VRAM of the node's devices. `detect_gpus()` reads them at startup from `nvidia-smi --query-gpu=index,memory.total`; a node without any gets a fake GPU, one device of the size in the settings. A lease's device is the `nvidia-smi` index. Docker sandboxes get all GPUs and `CUDA_DEVICE_ORDER=PCI_BUS_ID`, which makes CUDA number them like `nvidia-smi` instead of fastest first, so the index is the same `cuda:N` inside. An agent asks for MB up to its per-agent limit, counting what it already holds or waits for; requests that can never be granted fail at once. Others are granted first-fit over the devices from one strict FIFO queue: the head is never overtaken, so large requests cannot starve. Every ended lease reports its MB-seconds through the `on_release` hook; `gpu_usage_logger(storage)` is the hook that appends them to the usage log.
+`GpuPool` holds the VRAM of the node's devices. `detect_gpus()` reads them at startup from `nvidia-smi --query-gpu=index,memory.total`; a node without any gets a fake GPU, one device of the size in the settings, for the fake agent and the tests. Such a pool is `fake`: the Settings page leaves out the GPU settings, the Agents page the GPU summary, and agents are told to run on the CPU. A lease's device is the `nvidia-smi` index. Docker sandboxes get all GPUs and `CUDA_DEVICE_ORDER=PCI_BUS_ID`, which makes CUDA number them like `nvidia-smi` instead of fastest first, so the index is the same `cuda:N` inside. An agent asks for MB up to its per-agent limit, counting what it already holds or waits for; requests that can never be granted fail at once. Others are granted first-fit over the devices from one strict FIFO queue: the head is never overtaken, so large requests cannot starve. Every ended lease reports its MB-seconds through the `on_release` hook; `gpu_usage_logger(storage)` is the hook that appends them to the usage log.
 
 A lease lives exactly as long as the HTTP connection of `POST /agent-api/gpu/lease`. The training process calls `request_gpu(mb)`, which keeps the socket open until the process exits; the kernel closes it on exit, crash or container death, and the server releases the lease when it sees the disconnect. Keep-alive newlines make a dead peer surface as a send error too.
 
@@ -812,7 +812,7 @@ flowchart LR
     leaves --> diff["settings_diff.changes<br/>line_diff for long texts"]
 ```
 
-- **Exact round trip.** The form shows numbers rounded (probabilities as percentages), and carries the revision it was filled from as `base`. `from_form` takes a field's value from the post only if it differs from what `base` renders to; otherwise the stored value is kept. So saving an untouched form changes nothing, and rounding never reaches storage. `running` always comes from the settings in effect.
+- **Exact round trip.** The form shows numbers rounded (probabilities as percentages), and carries the revision it was filled from as `base`. `from_form` takes a field's value from the post only if it differs from what `base` renders to; otherwise the stored value is kept, as for the `hidden_fields` the page does not show (the GPU settings without a real GPU, the fake GPU's size with one). So saving an untouched form changes nothing, and rounding never reaches storage. `running` always comes from the settings in effect.
 - **Problems.** `SettingsError.problems` are plain sentences; each is attached to the field whose label or `mentions` phrases it contains, and shown both in the summary and at the field.
 - **Revisions.** `leaves` turn a field's value into displayed values. Two revisions are compared leaf by leaf; short values show as old → new, long texts as a line diff with little context, where a replaced line marks its changed words.
 

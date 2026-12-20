@@ -71,7 +71,8 @@ class GpuPool:
     """VRAM of the node's GPUs, leased in MB to agents first-fit from a strict FIFO queue.
 
     The head of the queue is never overtaken, so a large request cannot starve.
-    `on_release(lease, mb_seconds)` is called whenever a granted lease ends.
+    `on_release(lease, mb_seconds)` is called whenever a granted lease ends. A `fake` pool
+    stands in for the GPU of a node that has none, for the fake agent and the tests.
     """
 
     def __init__(
@@ -79,8 +80,10 @@ class GpuPool:
         devices_mb: Sequence[int],
         on_release: Callable[[Lease, float], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        fake: bool = False,
     ) -> None:
         self.totals = list(devices_mb)
+        self.fake = fake
         self._on_release = on_release
         self._clock = clock
         self._granted: list[Lease] = []

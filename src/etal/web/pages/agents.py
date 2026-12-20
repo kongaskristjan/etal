@@ -314,9 +314,10 @@ def _checker_harness(storage: Storage, agent: Agent) -> str:
 
 def _gpu(request: Request) -> dict[str, Any]:
     """The GPU pool for the page: per device its holders (one entry per agent, with the share
-    of the device it holds), the queue with the time waited, and what each agent holds and
-    waits for in total."""
-    snapshot = _orchestrator(request).pool.snapshot()
+    of the device it holds), the queue with the time waited, what each agent holds and waits
+    for in total, and whether the GPU is real (the summary is not shown for a fake one)."""
+    pool = _orchestrator(request).pool
+    snapshot = pool.snapshot()
     held: dict[str, int] = {}
     waiting: dict[str, int] = {}
     devices = []
@@ -334,7 +335,13 @@ def _gpu(request: Request) -> dict[str, Any]:
     ]
     for lease in queue:
         waiting[lease["agent_id"]] = waiting.get(lease["agent_id"], 0) + lease["mb"]
-    return {"devices": devices, "queue": queue, "held": held, "waiting": waiting}
+    return {
+        "devices": devices,
+        "queue": queue,
+        "held": held,
+        "waiting": waiting,
+        "real": not pool.fake,
+    }
 
 
 def _row(

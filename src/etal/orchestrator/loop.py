@@ -103,7 +103,9 @@ class Orchestrator:
         self.storage = storage
         self.harnesses: Mapping[str, Harness] = harnesses or default_harnesses()
         self.pool = GpuPool(
-            gpus_mb or [self.settings().fake_gpu_mb], on_release=gpu_usage_logger(storage)
+            gpus_mb or [self.settings().fake_gpu_mb],
+            on_release=gpu_usage_logger(storage),
+            fake=not gpus_mb,
         )
         self._kit = (storage.data_dir / KIT_DIR).resolve()
         install_kit(self._kit)

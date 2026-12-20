@@ -2,7 +2,7 @@
 {% block title %}Agents{% endblock %}
 {% block head %}{% include "agents/_head.html" %}{% endblock %}
 {% block content %}
-{% include "agents/_gpu.html" %}
+{% if gpu.real %}{% include "agents/_gpu.html" %}{% endif %}
 <form id="filters" class="filters" action="/agents" method="get"
       hx-get="/agents" hx-target="#agent-list" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change">
   <div class="segments" role="radiogroup" aria-label="Status">
