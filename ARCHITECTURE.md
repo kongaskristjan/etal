@@ -163,7 +163,7 @@ Rows are returned as frozen dataclasses; timestamps are ISO 8601 UTC text; close
 | `AgentType` | the regular types + `overview` | An agent row's type. `overview` is a special agent, launched by the human. The duplicate checker is a session on behalf of an agent, not an agent row. |
 | `ReportType` | the agent types + `seed` | A report has its author's type; a `seed` is written by the human and has no author. |
 
-Research reports are all but the overviews (`list_research_reports`): only they are given to agents, sampled, counted for `min_reports_for_prior_types` and shown to the checker. `citations_to` and the cited-by counts of `list_report_summaries` leave out citations made by overviews, so an overview never changes how a report looks.
+Research reports are all but the overviews (`list_research_reports`): only they are given to agents, sampled, counted for `min_reports_for_prior_types` and shown to the checker. `citations_to`, `list_citations(counted=True)` and the cited-by counts of `list_report_summaries` leave out citations made by overviews, so an overview never changes how a report looks.
 
 ### Tables
 
@@ -830,7 +830,7 @@ flowchart LR
 | `GET /reports/actions` | The actions next to the filters (latest overview, write overview, add seed); also swapped out of band with the list, and polling while an overview is written. |
 | `GET /reports/overview/runs` | The overviews alone: every overview agent with its status, cost and report. Replaces itself every 3 s while one is at work. |
 
-The list is built from `list_report_summaries` and `usage_by_agent`, then filtered and sorted in Python. It links to the newest overview. The fixed routes (`seed`, `overview`) are registered before `/{id}`; no report id equals them.
+The list is built from `list_report_summaries`, `list_citations` and `usage_by_agent`, then filtered and sorted in Python. It links to the newest overview. A nonzero *Cites* or *Cited by* count carries a `popover="manual"` element with the reports behind it and their citation types; `reports.js` opens it on hover, keyboard focus or a first tap (a second tap follows the count's link), places it in the window next to the count and keeps it there on scroll, and closes it when the pointer or focus leaves count and popover. The fixed routes (`seed`, `overview`) are registered before `/{id}`; no report id equals them.
 
 `_visibility.html` is the report view's control of who is given a report: the seed switch, the boost while the switch is off, and nothing but a note for an overview.
 

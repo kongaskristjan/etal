@@ -121,7 +121,11 @@ def test_list_filters_sorts_and_shows_relationships(swarm):
     page = swarm.get("/reports").text
     assert titles(page) == ["Reproduction of the spikes", "Warmup helps"]
     assert f'href="/reports/{swarm.warmup}#cited-by">1</a>' in page
-    assert 'title="reproduces">reproduced <b>1</b>' in page
+    cited_by = page.split(f'id="pop-cited-by-{swarm.warmup}"')[1].split("</div>")[0]
+    assert f'<a href="/reports/{swarm.repro}">Reproduction of the spikes</a>' in cited_by
+    assert 'title="reproduces">reproduces</span>' in cited_by
+    assert f'id="pop-cites-{swarm.repro}"' in page
+    assert f'id="pop-cites-{swarm.warmup}"' not in page, "no popover for a zero"
     assert f'href="/reports/{swarm.repro}#read">1</a>' in page
     assert f'href="/reports/{swarm.warmup}#read-by">1</a>' in page
     assert "$1.50" in page
@@ -373,6 +377,9 @@ def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):
     assert f'href="/reports/{overview}"' in swarm.get("/reports/actions").text
     assert f'action="/reports/{overview}/boost"' not in listed
     assert f'href="/reports/{swarm.warmup}#cited-by">1</a>' in listed, "overviews do not count"
+    cited_by = listed.split(f'id="pop-cited-by-{swarm.warmup}"')[1].split("</div>")[0]
+    assert swarm.repro in cited_by and overview not in cited_by
+    assert f'id="pop-cites-{overview}"' in listed
     assert titles(swarm.get("/reports?type=overview").text) == ["Where we stand"]
     view = swarm.get(f"/reports/{overview}").text
     assert "Agents are never given it" in view and "Assign agents" not in view

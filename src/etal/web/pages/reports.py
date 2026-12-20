@@ -19,6 +19,7 @@ from etal.storage import (
     TERMINAL_STATUSES,
     Agent,
     AgentType,
+    Citation,
     CitationType,
     ReportSummary,
     ReportType,
@@ -50,6 +51,8 @@ class Row:
     report: ReportSummary
     cost_usd: float | None
     abstract_html: str
+    cites: list[tuple[ReportSummary, list[CitationType]]]
+    cited_by: list[tuple[ReportSummary, list[CitationType]]]
 
 
 @dataclass(frozen=True)
@@ -69,13 +72,7 @@ COLUMNS = (
         "model", "Model", lambda r: r.report.author_model or "", descending=False, numeric=False
     ),
     Column("cites", "Cites", lambda r: r.report.cites, hint="Reports this report cites"),
-    Column(
-        "cited_by",
-        "Cited by",
-        lambda r: r.report.cited_by,
-        numeric=False,
-        hint="Reports citing this report, by citation type",
-    ),
+    Column("cited_by", "Cited by", lambda r: r.report.cited_by, hint="Reports citing this report"),
     Column("read", "Read", lambda r: r.report.read, hint="Reports the author agent received"),
     Column(
         "read_by", "Read by", lambda r: r.report.read_by, hint="Agents that received this report"
@@ -109,12 +106,17 @@ async def report_list(
     partial = request.headers.get("hx-target") == "report-list"
     costs = storage.usage_by_agent()
     summaries = storage.list_report_summaries()
+    by_id = {summary.id: summary for summary in summaries}
+    cites = _group_citations(storage.list_citations(), by_target=False)
+    cited_by = _group_citations(storage.list_citations(counted=True), by_target=True)
     terms = q.lower().split()
     rows = [
         Row(
             report,
             costs[report.agent_id].cost_usd if report.agent_id in costs else None,
             render_markdown(report.id, report.abstract),
+            [(by_id[other], types) for other, types in cites.get(report.id, {}).items()],
+            [(by_id[other], types) for other, types in cited_by.get(report.id, {}).items()],
         )
         for report in reversed(summaries)
         if (not type or report.type == type)
@@ -145,7 +147,6 @@ async def report_list(
         "types": list(ReportType),
         "models": sorted({s.author_model for s in summaries if s.author_model}),
         **_actions_context(storage, summaries),
-        "cited_by_labels": CITED_BY_LABELS,
         "partial": partial,
     }
     response = render(request, "reports/_table.html" if partial else "reports/list.html", context)
@@ -398,6 +399,20 @@ def _relationships(
         "read": [(summaries[d.report_id], d.reason) for d in deliveries],
         "read_by": [(reader, summaries.get(reader.report_id or "")) for reader in readers],
     }
+
+
+def _group_citations(
+    citations: list[Citation], *, by_target: bool
+) -> dict[str, dict[str, list[CitationType]]]:
+    """Per citing report (or per cited one, `by_target`), the reports on the other end of its
+    citations, oldest citation first, each with its citation types."""
+    grouped: dict[str, dict[str, list[CitationType]]] = {}
+    for citation in citations:
+        key, other = citation.target_id, citation.source_id
+        if not by_target:
+            key, other = other, key
+        grouped.setdefault(key, {}).setdefault(other, []).append(citation.type)
+    return grouped
 
 
 def _parse_boost(text: str) -> float | None:

@@ -206,6 +206,13 @@ class ReportsStore(StoreBase):
             )
         return self._require_report(report_id)
 
+    def list_citations(self, *, counted: bool = False) -> list[Citation]:
+        """All citations, oldest first; with `counted`, only those that count for the cited
+        report (not made by overviews)."""
+        source = _CITING if counted else "citations"
+        rows = self.db.execute(f"SELECT * FROM {source} ORDER BY rowid")
+        return [_citation(row) for row in rows]
+
     def citations_from(self, report_id: str) -> list[Citation]:
         """The citations this report makes."""
         rows = self.db.execute(
