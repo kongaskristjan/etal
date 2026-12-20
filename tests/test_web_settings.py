@@ -66,6 +66,10 @@ def test_form_covers_every_setting_and_shows_the_values_in_effect(client):
     # The type cards' group title stands for their label and carries its tooltip.
     assert '<h2>Agent types<button type="button" class="tip" id="tip-agent_types"' in page
     assert "Agent types</label>" not in page
+    assert '<span id="label-models">Models</span>' in page
+    assert 'role="group" aria-labelledby="label-models"' in page
+    for editor in ("models", "agent_types"):
+        assert f'for="input-{editor}"' not in page
     assert '<option value="claude">claude</option>' in page
     assert "You are the duplicate checker of a research swarm." in page
 
@@ -196,14 +200,49 @@ def test_model_controls_offer_the_models_of_their_harness(client):
     save_settings(client.storage, dataclasses.replace(Settings(), models=models))
     page = client.get("/settings").text
     first, second = page.index('name="models.0.harness"'), page.index('name="models.1.harness"')
-    listed, custom = page[first:second], page[second : page.index("</tr>", second)]
+    listed, custom = (
+        page[first:second],
+        page[second : page.index("<template data-row-template>", second)],
+    )
     assert '<option value="claude-opus-5-5" selected>claude-opus-5-5</option>' in listed
     assert "gpt-" not in listed and "claude-opus-4-8" not in listed
     assert 'name="models.0.model" value="claude-opus-5-5"' in listed
     assert 'autocapitalize="off" hidden>' in listed
-    assert '<option value="" selected>other…</option>' in custom
+    assert '<option value="other" selected>other…</option>' in custom
     assert 'name="models.1.model" value="gpt-6.2-sol-2026"' in custom
     assert 'autocapitalize="off">' in custom
+
+
+def test_model_efforts_and_subagents_survive_save_history_and_reload(client):
+    legacy = {"harness": "codex", "model": "gpt-6-luna"}
+    client.storage.add_settings_revision({"models": [legacy], "checker_model": legacy})
+    changes = {
+        "models.0.effort": "high",
+        "models.0.subagent_model": "gpt-custom",
+        "models.0.subagent_effort": "low",
+        "checker_model.effort": "medium",
+        "checker_model.subagent_model": "gpt-6.2-sol",
+        "checker_model.subagent_effort": "ultra",
+        "overview_model.harness": "claude",
+        "overview_model.model": "claude-opus-5-5",
+        "overview_model.effort": "max",
+        "overview_model.subagent_model": "claude-haiku-5-5",
+        "overview_model.subagent_effort": "low",
+    }
+    assert save(client, **changes).headers["location"] == "/settings?saved=2"
+    assert to_form(current_settings(client.storage)[0]).items() >= changes.items()
+    assert save(client).headers["location"] == "/settings?unchanged=1"
+    page = client.get("/settings").text
+    assert 'name="models.0.subagent_model" value="gpt-custom"' in page
+    assert '<option value="ultra" selected>ultra</option>' in page
+    history = client.get("/settings/revisions/2").text
+    assert "effort high, sub-agent model gpt-custom, sub-agent effort low" in history
+    assert "effort medium, sub-agent model gpt-6.2-sol, sub-agent effort ultra" in history
+    assert "effort max, sub-agent model claude-haiku-5-5, sub-agent effort low" in history
+    previous = client.get("/settings?revision=1").text
+    assert 'name="models.0.subagent_model" value=""' in previous
+    assert save(client, base=1).headers["location"] == "/settings?saved=3"
+    assert current_settings(client.storage)[0] == Settings.from_dict(revisions(client)[0].document)
 
 
 def test_save_refuses_a_model_under_a_harness_that_cannot_run_it(client):

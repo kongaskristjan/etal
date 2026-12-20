@@ -18,6 +18,7 @@ from etal.harness import transcript
 from etal.orchestrator.api import proposal_state
 from etal.orchestrator.checker import CHECKER_LOG
 from etal.orchestrator.loop import SESSION_LOG, Orchestrator
+from etal.orchestrator.sessions import CHECKER_MODEL_FILE, MODEL_FILE
 from etal.settings import current_settings, settings_at
 from etal.storage import (
     TERMINAL_STATUSES,
@@ -180,6 +181,7 @@ async def agent_view(request: Request, agent_id: str) -> HTMLResponse:
     proposals = storage.list_proposals(agent.id)
     closest = next((p.closest_report_ids for p in proposals if p.closest_report_ids), ())
     folder = storage.agent_dir(agent.id)
+    logs = storage.logs_dir(agent.id)
     documents = [
         (name, title, (folder / agent_logs.FILES[name]).read_text(errors="replace"))
         for name, title in DOCUMENTS
@@ -190,6 +192,8 @@ async def agent_view(request: Request, agent_id: str) -> HTMLResponse:
     context = {
         "row": row,
         "agent": agent,
+        "model_settings": agent_logs.model_settings(logs / MODEL_FILE),
+        "checker_settings": agent_logs.model_settings(logs / CHECKER_MODEL_FILE),
         "live": live,
         "assignments": storage.assignments_of(agent.id),
         "leases": [
@@ -308,7 +312,9 @@ def _live(agent: Agent, running: bool) -> bool:
 
 
 def _checker_harness(storage: Storage, agent: Agent) -> str:
-    """The harness of the duplicate checker in the settings the agent was spawned under."""
+    """The checker can start under a newer revision than the researcher."""
+    if recorded := agent_logs.model_settings(storage.logs_dir(agent.id) / CHECKER_MODEL_FILE):
+        return recorded["harness"]
     revision = agent.settings_revision_id
     settings = settings_at(storage, revision) if revision is not None else None
     return (settings or current_settings(storage)[0]).checker_model.harness

@@ -14,7 +14,7 @@ from etal.web.ui import tip
 
 # Columns whose name says all there is to it.
 OBVIOUS_COLUMNS = {"Title"}
-TABLE_PAGES = ("/reports", "/agents", "/assignments", "/settings", "/settings/revisions")
+TABLE_PAGES = ("/reports", "/agents", "/assignments", "/settings/revisions")
 
 
 @pytest.fixture
@@ -72,13 +72,17 @@ def test_every_setting_has_a_tooltip(client):
     for part in ("name", "weight", "reports", "min_reports", "instruction"):
         assert f'id="tip-agent_types.0.{part}"' in page
         assert f'id="tip-agent_types.__n__.{part}"' in page  # in the template of a new card
+    for key in ("models.0", "models.__n__", "checker_model", "overview_model"):
+        for part in ("harness", "model", "effort", "subagent_model", "subagent_effort"):
+            assert f'id="tip-{key}.{part}"' in page
 
 
-@pytest.mark.parametrize("path", TABLE_PAGES)
-def test_every_table_column_has_a_tooltip(client, path):
+@pytest.mark.parametrize("path", (*TABLE_PAGES, "/settings"))
+def test_tooltip_ids_are_unique_and_every_column_has_a_tooltip(client, path):
     page = client.get(path).text
     cells = [(text, has_tip) for text, has_tip in headers(page) if text]
-    assert cells, "the page shows no table"
+    if path in TABLE_PAGES:
+        assert cells, "the page shows no table"
     assert [text for text, has_tip in cells if not has_tip and text not in OBVIOUS_COLUMNS] == []
     ids = re.findall(r'class="tip" id="([^"]+)"', page)
     assert len(ids) == len(set(ids))

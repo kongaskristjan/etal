@@ -110,47 +110,71 @@
 </select>
 {% endmacro %}
 
-{# The models of the harness to choose from, or "other…" to type any model id into the text field. #}
-{% macro model_input(name, harness, value, options) %}
-{% set names = options.models.get(harness, ()) %}
-<span class="model-pick" data-harness="{{ harness }}">
-  <select aria-label="Model" data-model-select>
+{% macro model_input(field, key, row, options, child=false) %}
+{% set part = "subagent_model" if child else "model" %}
+{% set label = "Sub-agent model" if child else "Model" %}
+{% set value = row[part] %}
+{% set names = options.models.get(row.harness, ()) %}
+<div class="model-pick"{% if child %} data-real{% if row.harness == "fake" %} hidden{% endif %}{% endif %}>
+  {{ part_label(field, key, part, label) }}
+  <select id="{{ key }}.{{ part }}" data-model-select{% if child %} data-child{% endif %}>
+    {% if child %}<option value=""{% if not value %} selected{% endif %}>Default</option>{% endif %}
     {% for model in names %}<option value="{{ model }}"{% if model == value %} selected{% endif %}>{{ model }}</option>{% endfor %}
-    <option value=""{% if value not in names %} selected{% endif %}>other…</option>
+    <option value="other"{% if value not in names and (value or not child) %} selected{% endif %}>other…</option>
   </select>
-  <input type="text" name="{{ name }}" value="{{ value }}" placeholder="model id" aria-label="Model id" spellcheck="false" autocapitalize="off"{% if value in names %} hidden{% endif %}>
-</span>
+  <input type="text" name="{{ key }}.{{ part }}" value="{{ value }}" placeholder="model id" aria-label="{{ label }} id" spellcheck="false" autocapitalize="off"{% if value in names or (child and not value) %} hidden{% endif %}>
+</div>
+{% endmacro %}
+
+{% macro effort(field, key, row, options, child=false) %}
+{% set part = "subagent_effort" if child else "effort" %}
+{% set model = row.subagent_model if child and row.subagent_model else row.model %}
+{% set catalog = options.efforts.get(row.harness, {}) %}
+{% set levels = catalog.get(model, catalog.get("", ())) %}
+<div data-real{% if row.harness == "fake" %} hidden{% endif %}>
+  {{ part_label(field, key, part, "Sub-agent effort" if child else "Effort") }}
+  <select name="{{ key }}.{{ part }}" id="{{ key }}.{{ part }}" data-effort>
+    <option value="">Default</option>
+    {% for level in levels %}<option value="{{ level }}"{% if level == row[part] %} selected{% endif %}>{{ level }}</option>{% endfor %}
+    {% if row[part] and row[part] not in levels %}<option value="{{ row[part] }}" selected>{{ row[part] }} (unavailable)</option>{% endif %}
+  </select>
+</div>
+{% endmacro %}
+
+{% macro model_row(field, key, row, options, weighted=false) %}
+<div class="model-row" data-harness="{{ row.harness }}">
+  <div class="model-harness">
+    {{ part_label(field, key, "harness", "Harness") }}
+    {{ harness_select(key ~ ".harness", row.harness, options, key ~ ".harness") }}
+  </div>
+  {{ model_input(field, key, row, options) }}
+  {{ effort(field, key, row, options) }}
+  {% if weighted %}
+  <div class="model-weight">
+    {{ part_label(field, key, "weight", "Weight") }}
+    <input type="number" step="any" min="0" name="{{ key }}.weight" id="{{ key }}.weight" value="{{ row.weight }}" data-weight>
+  </div>
+  <div class="model-share">
+    {{ part_label(field, key, "share", "Share") }}
+    <output class="share" id="{{ key }}.share" data-share></output>
+  </div>
+  <button type="button" class="icon" data-remove-row title="Remove this model" aria-label="Remove this model">×</button>
+  {% endif %}
+  {{ model_input(field, key, row, options, child=true) }}
+  {{ effort(field, key, row, options, child=true) }}
+</div>
 {% endmacro %}
 
 {% macro model(field, values, options) %}
-<span class="model-ref">
-  {{ harness_select(field.name ~ ".harness", values[field.name ~ ".harness"], options, "input-" ~ field.name) }}
-  {{ model_input(field.name ~ ".model", values[field.name ~ ".harness"], values[field.name ~ ".model"], options) }}
-</span>
-{% endmacro %}
-
-{% macro model_row(field, number, row, options) %}
-<tr>
-  <td>{{ harness_select(field.name ~ "." ~ number ~ ".harness", row.harness, options) }}</td>
-  <td>{{ model_input(field.name ~ "." ~ number ~ ".model", row.harness, row.model, options) }}</td>
-  <td><input type="number" step="any" min="0" name="{{ field.name }}.{{ number }}.weight" value="{{ row.weight }}" aria-label="Weight" data-weight></td>
-  <td class="num"><output class="share" data-share></output></td>
-  <td><button type="button" class="icon" data-remove-row title="Remove this model" aria-label="Remove this model">×</button></td>
-</tr>
+{{ model_row(field, field.name, field.values(values), options) }}
 {% endmacro %}
 
 {% macro models(field, values, options) %}
-<table class="models" data-shares>
-  <thead><tr>
-    {% for part, label in (("harness", "Harness"), ("model", "Model"), ("weight", "Weight"), ("share", "Share")) %}
-    <th{% if part == "share" %} class="num"{% endif %}>{{ label }}{{ tip(label, field.hints[part], field.name ~ "-" ~ part) }}</th>
-    {% endfor %}
-    <th></th>
-  </tr></thead>
-  <tbody>
-    {% for number, row in field.numbered_rows(values) %}{{ model_row(field, number, row, options) }}{% endfor %}
-  </tbody>
-</table>
-<template data-row-template>{{ model_row(field, "__n__", {"harness": "", "model": "", "weight": "1"}, options) }}</template>
+<div class="models" data-shares>
+  {% for number, row in field.numbered_rows(values) %}
+    {{ model_row(field, field.name ~ "." ~ number, row, options, weighted=true) }}
+  {% endfor %}
+</div>
+<template data-row-template>{{ model_row(field, field.name ~ ".__n__", {"harness": "", "model": "", "weight": "1"}, options, weighted=true) }}</template>
 <button type="button" id="input-{{ field.name }}" data-add-row>Add model</button>
 {% endmacro %}

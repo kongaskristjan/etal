@@ -38,6 +38,8 @@ make run    # serves on http://127.0.0.1:8000
 2. Press **Start** in the top bar.
 3. Read the reports as they arrive. Every field in the interface has a question mark with an explanation.
 
+Under **Settings → Models**, each researcher model, the duplicate checker and the overview writer have their own effort level and optional sub-agent model and effort. **Default** lets the CLI decide. A sub-agent uses its parent’s CLI and may override the suggested defaults.
+
 In **Settings → Prompts**, **Encourage delegation** asks each new researcher to use one sub-agent for implementation and experiments. Edit **Delegation prompt** to change the division of work. Turning the switch off omits this guidance and still allows delegation.
 
 On a GPU node with Docker:
