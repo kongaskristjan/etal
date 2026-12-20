@@ -584,6 +584,8 @@ The session's usage is logged to the agent whose proposal is checked, so it coun
 
 A lease lives exactly as long as the HTTP connection of `POST /agent-api/gpu/lease`. The training process calls `request_gpu(mb)`, which keeps the socket open until the process exits; the kernel closes it on exit, crash or container death, and the server releases the lease when it sees the disconnect. Keep-alive newlines make a dead peer surface as a send error too.
 
+`make check-gpu` runs a short PyTorch job in a Docker sandbox with a temporary data directory. It compares CUDA device UUIDs with the host's `nvidia-smi` order, checks that a 128 MiB lease permits a small computation and rejects a 256 MiB allocation, and verifies release and accounting at process exit.
+
 ```mermaid
 sequenceDiagram
     participant T as training script<br/>request_gpu(mb)

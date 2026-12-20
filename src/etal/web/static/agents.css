@@ -5,7 +5,7 @@
 
 .gpu { margin-bottom: 0.9rem; padding: 0.45rem 0.8rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 0.93rem; }
 .gpu-device, .gpu-queue { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.9rem; margin: 0; padding: 0.15rem 0; }
-.gpu-name { flex: none; width: 3.4rem; font-size: 0.86rem; font-weight: 600; color: var(--muted); }
+.gpu-name { flex: none; min-width: 4.5rem; white-space: nowrap; font-size: 0.86rem; font-weight: 600; color: var(--muted); }
 .gpu-bar { display: flex; flex: 0 1 18rem; gap: 1px; min-width: 7rem; height: 0.6rem; overflow: hidden; background: var(--sunken); border-radius: 3px; }
 .gpu-bar a { min-width: 3px; background: var(--accent); }
 .gpu-bar a:hover { background: color-mix(in srgb, var(--accent) 70%, var(--text)); }
