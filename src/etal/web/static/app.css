@@ -132,6 +132,10 @@ main { max-width: 100rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
 .swarm-message a { font-weight: 600; text-decoration: underline; }
 .swarm-message:not([hidden]) { animation: swarm-message-out 0.4s 12s forwards; }
 @keyframes swarm-message-out { to { opacity: 0; visibility: hidden; } }
+/* A request the server refused or failed, or could not be sent (app.js) */
+.request-error { position: absolute; top: calc(100% + 0.4rem); right: 1.25rem; z-index: 21; display: flex; gap: 0.6rem; align-items: start; max-width: min(40rem, calc(100% - 2.5rem)); padding: 0.55rem 0.5rem 0.55rem 0.85rem; color: var(--bad); background: var(--bad-bg); border: 1px solid var(--bad); border-radius: 6px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.16); }
+.request-error[hidden] { display: none; }
+.request-error button { padding: 0 0.3rem; color: inherit; background: none; border: 0; font-size: 1.1rem; line-height: 1; cursor: pointer; }
 
 /* Form controls */
 

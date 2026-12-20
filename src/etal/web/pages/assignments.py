@@ -25,7 +25,15 @@ from etal.storage import (
 )
 from etal.web.markdown import render_markdown
 from etal.web.swarm import save_checked
-from etal.web.ui import NavEntry, form_lists, form_values, get_storage, render
+from etal.web.ui import (
+    NavEntry,
+    RowId,
+    form_lists,
+    form_values,
+    get_storage,
+    render,
+    whole_number,
+)
 
 NAV = NavEntry("Assignments", "/assignments", order=30)
 router = APIRouter(prefix="/assignments")
@@ -97,7 +105,7 @@ def percent(probability: float) -> str:
 async def assignments_page(
     request: Request,
     report: Annotated[list[str] | None, Query()] = None,
-    created: int | None = None,
+    created: RowId | None = None,
 ) -> HTMLResponse:
     """The page; `report` preselects reports, `created` names the assignment just created."""
     storage = get_storage(request)
@@ -162,7 +170,7 @@ async def several(request: Request) -> Any:
 
 
 @router.post("/{assignment_id}")
-async def change(request: Request, assignment_id: int) -> Any:
+async def change(request: Request, assignment_id: RowId) -> Any:
     """Change the probability and the maximum of an assignment that is not stopped."""
     storage = get_storage(request)
     assignment = _require(storage, assignment_id)
@@ -187,7 +195,7 @@ async def change(request: Request, assignment_id: int) -> Any:
 
 
 @router.post("/{assignment_id}/stop")
-async def stop(request: Request, assignment_id: int) -> Any:
+async def stop(request: Request, assignment_id: RowId) -> Any:
     """No further agent receives the assignment; htmx gets the list back, a form a redirect."""
     storage = get_storage(request)
     _require(storage, assignment_id)
@@ -284,17 +292,14 @@ def _limits(probability: str, max_agents: str) -> tuple[float, int | None, Probl
         value = math.nan
     if not 0 <= value <= 100:
         problems.append(("The probability must be a number from 0 to 100.", "probability"))
-    limit = None
-    if max_agents:
-        if max_agents.isdigit() and int(max_agents) >= 1:
-            limit = int(max_agents)
-        else:
-            problems.append(
-                (
-                    "The maximum must be a whole number of 1 or more, or empty for no maximum.",
-                    "max_agents",
-                )
+    limit = whole_number(max_agents) or None
+    if max_agents and limit is None:
+        problems.append(
+            (
+                "The maximum must be a whole number of 1 or more, or empty for no maximum.",
+                "max_agents",
             )
+        )
     return value / 100, limit, problems
 
 

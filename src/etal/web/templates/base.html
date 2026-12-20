@@ -7,6 +7,7 @@
   <title>{% block title %}{% endblock %} · et al.</title>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
   <script src="/static/popovers.js" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -18,8 +19,9 @@
       <a href="{{ entry.href }}"{% if request.url.path.startswith(entry.href) %} aria-current="page"{% endif %}>{{ entry.label }}</a>
       {% endfor %}
     </nav>
-    {% include "_swarm.html" %}
+    {% block swarm %}{% include "_swarm.html" %}{% endblock %}
     <p id="swarm-message" class="swarm-message" role="alert" hidden></p>
+    <div id="request-error" class="request-error" role="alert" hidden><span></span> <button type="button" aria-label="Dismiss">×</button></div>
   </header>
   <main>
     {% block content %}{% endblock %}

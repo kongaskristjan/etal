@@ -134,6 +134,24 @@ def test_size_limit_and_symlinks(roots):
     assert "`assets/big.bin` (10000 bytes)" in problems[1]
 
 
+def test_unreadable_files_are_problems(roots):
+    reports_root, folder = roots
+    (folder / "report.md").write_text(HEADER)
+    (folder / "code").chmod(0)
+    (folder / "assets" / "results.json").chmod(0)
+    try:
+        problems = validate_report(folder, reports_root, LIMIT).problems
+        (folder / "report.md").chmod(0)
+        unreadable_md = validate_report(folder, reports_root, LIMIT).problems
+    finally:
+        (folder / "code").chmod(0o755)
+    assert sorted(problems) == [
+        "`assets/results.json` cannot be read; make it readable (`chmod -R u+rwX`).",
+        "`code` cannot be read; make it readable (`chmod -R u+rwX`).",
+    ]
+    assert "`report.md` cannot be read; make it readable (`chmod -R u+rwX`)." in unreadable_md
+
+
 def test_write_citations_both_directions(roots):
     reports_root, _ = roots
     other = reports_root / "independent-777777"

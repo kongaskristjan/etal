@@ -35,10 +35,12 @@ src/etal/
                  owns the storage, the sandbox backend and the orchestrator
   backend.py     sandbox_backend(config, storage): what the orchestrator needs for the chosen
                  backend; for Docker also the containers' agent API listener and the proxy
-  __main__.py    detects the GPUs, runs the app with uvicorn on 127.0.0.1
+  __main__.py    detects the GPUs, refuses an outdated data directory, runs the app with uvicorn
+                 on 127.0.0.1
   settings.py    Settings (immutable, validated swarm settings) and their revisions in storage
   storage/       persistence behind one client; re-exports Storage and the row types
-    client.py              Storage: opens the connection, creates the schema, composes the areas
+    client.py              Storage: opens the connection, checks the schema stamp, creates the
+                           schema, composes the areas; schema_version(), OutdatedDataDir
     base.py                StoreBase (connection + data dir shared by the areas), utc_now()
     agents.py              AgentsStore: agents table, agent folders; SpecialType, AgentStatus
     reports.py             ReportsStore: reports + citations tables, reports/ folders;
@@ -95,8 +97,9 @@ src/etal/
   web/           the human UI: server-rendered pages with htmx
     __init__.py      install(app): discovers the pages, builds the navigation, mounts /static
     ui.py            shared by pages: templates, render(), NavEntry, formatting filters,
-                     form_values(), form_lists(), require_same_origin(), type_class(),
-                     type_choices(), tip()
+                     form_values(), form_lists(), RowId, whole_number(), require_same_origin(),
+                     type_class(), type_choices(), tip()
+    errors.py        the answers to refused and failed requests (see Errors)
     swarm.py         SwarmStatus for the header control; save_checked(), set_running()
     settings_form.py the Settings form as data: Field types, GROUPS, to_form(), from_form()
     settings_diff.py a revision's displayed values, changes between two revisions, line_diff()
@@ -112,13 +115,16 @@ src/etal/
                      the switch for several assignments per agent
       settings.py    the Settings page: form, revisions, and the swarm start/pause routes
     templates/
-      base.html      page frame, top navigation and the swarm control (`_swarm.html`)
+      base.html      page frame, top navigation, the swarm control (`_swarm.html`), the bar
+                     for refused requests
+      error.html     the page of a refused or failed request
       <page>/        a page's templates, partials start with `_`; `agents/_macros.html` has the
                      agent link and status chip used everywhere, `settings/_widgets.html` a
                      macro per field type
     static/
       app.css        shared look: colours (light and dark), frame with the swarm control,
                      tables, controls, filters, notices, field problems, side columns, chips
+      app.js         shows refused and failed htmx requests in the bar
       filters.js     keeps empty filters out of the URLs of filter forms
       popovers.js    tooltips and citation popovers: open, place, close
       <page>.css, <page>.js   a page's own styles and behaviour
@@ -135,6 +141,8 @@ checks/          opt-in checks against the real CLIs, not part of `make test`
 `Storage(data_dir)` is the only way to the persisted state. It holds one SQLite connection (WAL, foreign keys on, plain SQL) and the folder tree below. Its calls are short, synchronous and commit before returning; they are made from the event loop thread.
 
 Each area module owns its `SCHEMA` (`CREATE TABLE IF NOT EXISTS`, run on every open), its row dataclasses and a mixin class with its queries. `Storage` inherits all the mixins, so the client has one flat method namespace and a new query is added in its area's module only.
+
+There are no migrations. The database's `user_version` holds `schema_version()`, a hash of every area's `SCHEMA` (whitespace normalised) and of the settings documents' keys (`settings.DOCUMENT_KEYS`), so any change to them changes the stamp without a manual bump. Opening a database with tables and another stamp raises `OutdatedDataDir`, whose message names the directory and says to start with a new `DATA_DIR` or move it away; `__main__` opens the data directory once before serving, so the server exits with that message alone.
 
 ```mermaid
 classDiagram
@@ -408,7 +416,7 @@ The directions are questions drawn from a pool by the agent id. An agent that wa
 
 `Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, the `agent_types` (each a name, an instruction, a weight, its number of prior `reports` and the `min_reports` that must exist) and the `fallback_type`, which must be one of them, sampling parameters, the optional per-agent cost and time budgets and their wrap-up grace, the optional spend cap (all three empty, that is no limit, by default), the number of failed agents in a row that pauses the swarm, whether an agent can receive several assignments (`several_assignments`), GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the `billing` (subscription or API key), the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, lower-case type names, allowlist entries as lower-case host names).
 
-Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
+Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones. Stored revisions always have the current keys: their names are part of the data directory's schema stamp (see Storage).
 
 - `current_settings(storage)` → `(settings, revision id)`: the latest revision, or the defaults and `None` before the first save. The orchestrator calls it on every decision, so changes apply without a restart; an agent records the revision it was spawned under.
 - `save_settings(storage, settings)` → revision id: a new revision unless the settings equal the current ones.
@@ -792,9 +800,21 @@ What every page gets from `ui.py`:
 
 - `render(request, template, context)` adds a `Content-Security-Policy` that only allows the app's own scripts, styles, images and frames, so templates carry no inline script. htmx runs with `allowEval` and `allowScriptTags` off.
 - `require_same_origin` guards every page router: a request that changes state is refused when the browser reports another origin (`Sec-Fetch-Site`, `Origin`). This stops other websites and agent-written figures from posting to the app.
-- `form_values(request)` reads a urlencoded form post.
-- htmx also swaps in replies with status 422, so a refused action can answer with its message.
+- `form_values(request)` reads a urlencoded form post; a body that is not UTF-8 or holds a NUL character is a 400. Ids in paths and queries are `RowId` (out of SQLite's range is a 422), whole numbers in forms go through `whole_number`.
+- htmx also swaps in replies with status 422, so a refused action can answer with its message in place (a form with its problems at the fields).
 - `tip(label, text, key)`, a template global, is the one tooltip of the UI: a question mark button described by a `popover` text that follows it, with an id from `key` (or label and text) that stays the same when htmx refreshes the part. `static/popovers.js` opens it, and the Reports list's citation popovers, in the top layer on hover, focus or tap, places it inside the window and reopens it after a refresh. Every setting and every table column has one (`tests/test_web_tips.py`).
+
+### Errors
+
+`web/errors.py` answers every refused request (`HTTPException`, a path, query or body value of the wrong form) and every unexpected exception, by who asked:
+
+| Request | Answer |
+|---|---|
+| htmx (`HX-Request`) | the message as text, marked `X-Etal-Error`; `app.js` does not swap it in but shows it in the bar under the top bar, as it does when the server cannot be reached |
+| browser navigation (`Accept: text/html`) | `error.html`: the title by status, the message; without the swarm control, which reads the storage that may be what failed |
+| anything else (the agent API, scripts) | JSON `{"detail": text}` |
+
+An unexpected exception is a 500 whose message names its type and the server log; it still propagates after the answer, so uvicorn logs the traceback and the test client raises it. `tests/test_robustness.py` sends bad ids, queries and form fields (every `name` in the templates) to every route of the app's schema and fails on any 5xx.
 
 ### Swarm control
 
