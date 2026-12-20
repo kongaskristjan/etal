@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from etal.storage.agents import AgentType
+from etal.storage.agents import SpecialType
 from etal.storage.base import StoreBase, utc_now
 
 SCHEMA = """
@@ -31,12 +31,6 @@ CREATE INDEX IF NOT EXISTS citations_target ON citations(target_id);
 """
 
 
-ReportType = StrEnum("ReportType", {kind.name: kind.value for kind in AgentType} | {"SEED": "seed"})
-"""The type of a report: its author agent's type, or `seed` for one written by the human.
-Overviews are digests for the human: they are never given to agents, and their citations do
-not count as citations of the reports they mention."""
-
-
 _PYTHON_CACHES = shutil.ignore_patterns("__pycache__")
 """Left out when a report is copied: the bytecode of the agent's last runs."""
 
@@ -53,7 +47,7 @@ class CitationType(StrEnum):
 
 _CITING = f"""(
     SELECT c.rowid, c.* FROM citations c JOIN reports source ON source.id = c.source_id
-    WHERE source.type != '{ReportType.OVERVIEW}'
+    WHERE source.type != '{SpecialType.OVERVIEW}'
 )"""
 """The citations that count for the cited report: all but those made by overviews."""
 
@@ -62,7 +56,10 @@ _CITING = f"""(
 class Report:
     id: str
     agent_id: str | None
-    type: ReportType
+    type: str
+    """Its author agent's type, or `seed` for one written by the human. Overviews are digests
+    for the human: they are never given to agents, and their citations do not count as
+    citations of the reports they mention."""
     title: str
     abstract: str
     created_at: str
@@ -93,7 +90,6 @@ class Citation:
 
 def _report_values(row: sqlite3.Row) -> dict:
     values = dict(row)
-    values["type"] = ReportType(values["type"])
     values["give_to_all"] = bool(values["give_to_all"])
     return values
 
@@ -111,7 +107,7 @@ class ReportsStore(StoreBase):
         source_dir: Path,
         *,
         report_id: str,
-        type: ReportType | AgentType,
+        type: str,
         title: str,
         abstract: str,
         agent_id: str | None = None,
@@ -133,7 +129,7 @@ class ReportsStore(StoreBase):
                 "INSERT INTO reports"
                 " (id, agent_id, type, title, abstract, created_at, give_to_all)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (report_id, agent_id, ReportType(type), title, abstract, utc_now(), give_to_all),
+                (report_id, agent_id, type, title, abstract, utc_now(), give_to_all),
             )
             self.db.executemany(
                 "INSERT INTO citations (source_id, target_id, type) VALUES (?, ?, ?)",
@@ -164,7 +160,7 @@ class ReportsStore(StoreBase):
 
     def list_research_reports(self) -> list[Report]:
         """The reports agents work with, oldest first: all but the overviews."""
-        return [report for report in self.list_reports() if report.type != ReportType.OVERVIEW]
+        return [report for report in self.list_reports() if report.type != SpecialType.OVERVIEW]
 
     def list_report_summaries(self) -> list[ReportSummary]:
         """All reports, oldest first, each with its author and relationship counts.

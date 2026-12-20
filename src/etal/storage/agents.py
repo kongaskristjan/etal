@@ -34,18 +34,13 @@ CREATE TABLE IF NOT EXISTS agents (
 """
 
 
-class AgentType(StrEnum):
-    """The type of an agent, and of the report it writes."""
+class SpecialType(StrEnum):
+    """The types that are not researcher types: the overview agent and its report, and the
+    seed report the human writes. Researcher types are configured in the settings and can be
+    renamed or deleted, so the type of an agent or a report is plain text in storage."""
 
-    INDEPENDENT = "independent"
-    COMPOUND = "compound"
-    CRITICIZE = "criticize"
     OVERVIEW = "overview"
-
-
-REGULAR_TYPES = (AgentType.INDEPENDENT, AgentType.COMPOUND, AgentType.CRITICIZE)
-"""The researchers: the types that are spawned at random and that the human can assign. The
-other types are special agents, which the human launches."""
+    SEED = "seed"
 
 
 class AgentStatus(StrEnum):
@@ -64,8 +59,9 @@ TERMINAL_STATUSES = frozenset({AgentStatus.DONE, AgentStatus.FAILED})
 @dataclass(frozen=True, slots=True)
 class Agent:
     id: str
-    type: AgentType
-    spawned_type: AgentType
+    type: str
+    """The type it works as: its spawned type, or the duplicate fallback type."""
+    spawned_type: str
     status: AgentStatus
     harness: str
     model: str
@@ -91,8 +87,6 @@ _UPDATABLE = {field.name for field in fields(Agent)} - _IMMUTABLE
 
 def _agent(row: sqlite3.Row) -> Agent:
     values = dict(row)
-    values["type"] = AgentType(values["type"])
-    values["spawned_type"] = AgentType(values["spawned_type"])
     values["status"] = AgentStatus(values["status"])
     return Agent(**values)
 
@@ -110,7 +104,7 @@ class AgentsStore(StoreBase):
     def create_agent(
         self,
         *,
-        type: AgentType,
+        type: str,
         harness: str,
         model: str,
         cost_budget_usd: float | None,

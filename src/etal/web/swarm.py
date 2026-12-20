@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from etal.settings import LABELS, Settings, SettingsError, current_settings, save_settings
-from etal.storage import REGULAR_TYPES, TERMINAL_STATUSES, AgentStatus, Storage
+from etal.storage import TERMINAL_STATUSES, AgentStatus, SpecialType, Storage
 from etal.web.ui import get_storage
 
 ACTIVE_STATUSES = tuple(sorted(set(AgentStatus) - TERMINAL_STATUSES))
@@ -21,6 +21,8 @@ class SwarmStatus:
     spent_usd: float
     cap_usd: float | None
     pause_reason: str | None
+    idle_reason: str | None
+    """Why the running swarm spawns nothing into a free slot."""
 
     @property
     def state(self) -> str:
@@ -35,11 +37,12 @@ def swarm_status(request: Request) -> SwarmStatus:
     at_work = storage.list_agents(*ACTIVE_STATUSES)
     return SwarmStatus(
         running=settings.running,
-        active=sum(agent.type in REGULAR_TYPES for agent in at_work),
+        active=sum(agent.type != SpecialType.OVERVIEW for agent in at_work),
         concurrency=settings.concurrency,
         spent_usd=storage.total_usage().cost_usd,
         cap_usd=settings.spend_cap_usd,
         pause_reason=request.app.state.orchestrator.pause_reason,
+        idle_reason=request.app.state.orchestrator.idle_reason,
     )
 
 

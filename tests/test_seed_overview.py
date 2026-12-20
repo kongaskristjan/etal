@@ -3,24 +3,19 @@
 import json
 
 import pytest
-from test_loop import STEP_COST, configure, fake, run_agents, serve, until
+from test_loop import STEP_COST, configure, fake, run_agents, serve, types, until
 
 from etal.orchestrator import checker, library
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, LaunchError
 from etal.reports.seed import import_seed
 from etal.storage import (
-    REGULAR_TYPES,
     TERMINAL_STATUSES,
     AgentStatus,
-    AgentType,
     DeliveryReason,
-    ReportType,
+    SpecialType,
 )
 
 pytestmark = pytest.mark.anyio
-
-INDEPENDENT, COMPOUND, CRITICIZE = REGULAR_TYPES
-ONLY_COMPOUND = {INDEPENDENT: 0.0, COMPOUND: 1.0, CRITICIZE: 0.0}
 
 
 @pytest.fixture
@@ -60,7 +55,7 @@ async def test_seed_given_to_all_reaches_independent_agents_until_switched_off(s
     configure(swarm, delete_workspaces=False)
 
     [agent] = await run_agents(swarm)
-    assert (agent.type, agent.status) == (AgentType.INDEPENDENT, AgentStatus.DONE)
+    assert (agent.type, agent.status) == ("independent", AgentStatus.DONE)
     [delivery] = storage.deliveries_to_agent(agent.id)
     assert (delivery.report_id, delivery.reason) == (seed.id, DeliveryReason.SEED)
     assert (storage.workspace_dir(agent.id) / "reports" / seed.id / "code" / "train.py").is_file()
@@ -69,7 +64,7 @@ async def test_seed_given_to_all_reaches_independent_agents_until_switched_off(s
 
     storage.set_report_give_to_all(seed.id, False)
     [agent] = await run_agents(swarm)
-    assert agent.type == AgentType.INDEPENDENT and storage.deliveries_to_agent(agent.id) == []
+    assert agent.type == "independent" and storage.deliveries_to_agent(agent.id) == []
     assert "## Baseline" not in prompt_of(storage, agent)
 
 
@@ -97,12 +92,12 @@ async def test_overview_runs_beside_a_full_paused_swarm_and_stays_out_of_its_way
     launched = orchestrator.launch_overview(" Mind the learning rate. ")
     assert orchestrator.running_agent_ids == [slow, launched.id]
     writer = await ended(swarm, launched)
-    assert (writer.type, writer.status) == (AgentType.OVERVIEW, AgentStatus.DONE)
+    assert (writer.type, writer.status) == (SpecialType.OVERVIEW, AgentStatus.DONE)
     assert writer.report_id == f"overview-{writer.id}"
     assert orchestrator.active_agent_ids == [slow]
     assert storage.agent_usage(writer.id).cost_usd > 0 and not storage.list_proposals(writer.id)
     overview = storage.get_report(writer.report_id)
-    assert overview.type == ReportType.OVERVIEW and overview.title == "Overview of 3 reports"
+    assert overview.type == SpecialType.OVERVIEW and overview.title == "Overview of 3 reports"
     citations = storage.citations_from(overview.id)
     assert {c.target_id for c in citations} == set(written)
     assert {c.type for c in citations} == {"relates"}
@@ -121,13 +116,16 @@ async def test_overview_runs_beside_a_full_paused_swarm_and_stays_out_of_its_way
     assert (fetched.report_id, fetched.reason) == (written[-1], DeliveryReason.REQUEST)
 
     # Three research reports and the overview: the overview does not count as a fourth.
-    early = await run_one_more(
-        swarm, type_probabilities=ONLY_COMPOUND, min_reports_for_prior_types=4
-    )
-    assert early.type == AgentType.INDEPENDENT
+    early = await run_one_more(swarm, agent_types=types(compound={"min_reports": 4}))
+    assert early.type == "independent"
     # A Compound agent that is given everything gets no overview, nor does its checker.
-    reader = await run_one_more(swarm, min_reports_for_prior_types=4, subset_size=99)
-    assert reader.spawned_type == AgentType.COMPOUND and reader.status == AgentStatus.DONE
+    only_compound = types(
+        independent={"weight": 0},
+        criticize={"weight": 0},
+        compound={"min_reports": 4, "reports": 99},
+    )
+    reader = await run_one_more(swarm, agent_types=only_compound)
+    assert reader.spawned_type == "compound" and reader.status == AgentStatus.DONE
     given = [delivery.report_id for delivery in storage.deliveries_to_agent(reader.id)]
     assert sorted(given) == sorted([*written, early.report_id])
     assert checked[-1] == [*written, early.report_id]

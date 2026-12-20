@@ -1,7 +1,7 @@
 """Validate a submitted report folder, parse its typed citations and maintain citations.json.
 
-A report folder `<type>-<id>/` holds `report.md`, `assets/` and `code/`; the type is one of
-storage's `ReportType`. It sits next to the folders of other reports, so links between
+A report folder `<type>-<id>/` holds `report.md`, `assets/` and `code/`; the type is its
+author's agent type or `seed`. It sits next to the folders of other reports, so links between
 reports are relative (`../<report id>/report.md`). `validate_report` resolves every link
 against that layout, looking up other reports in the reports root, requires every figure in
 `assets/` to be shown, and returns every problem as a message the author can act on. A seed

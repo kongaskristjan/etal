@@ -20,8 +20,15 @@ from etal.config import Config
 from etal.harness.credentials import Billing
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import PROMPT_FILE, RESUME_FILE, session_log
-from etal.settings import ModelChoice, ModelRef, current_settings, save_settings
-from etal.storage import TERMINAL_STATUSES, AgentStatus, AgentType, DeliveryReason, Verdict
+from etal.settings import (
+    DEFAULT_AGENT_TYPES,
+    AgentType,
+    ModelChoice,
+    ModelRef,
+    current_settings,
+    save_settings,
+)
+from etal.storage import TERMINAL_STATUSES, AgentStatus, DeliveryReason, Verdict
 
 pytestmark = pytest.mark.anyio
 
@@ -84,6 +91,13 @@ def fake(model):
     return (ModelChoice("fake", model),)
 
 
+def types(**changes):
+    """The default agent types, those named changed, eg. `compound={"min_reports": 4}`."""
+    return tuple(
+        dataclasses.replace(kind, **changes.get(kind.name, {})) for kind in DEFAULT_AGENT_TYPES
+    )
+
+
 def most_at_once(agents):
     """The largest number of the agents that held a slot at the same time."""
     changes = [(a.started_at, 1) for a in agents] + [(a.finished_at, -1) for a in agents]
@@ -103,7 +117,7 @@ async def test_agent_runs_to_a_stored_report(swarm):
     [agent] = await run_agents(swarm, goal="Understand logistic regression.")
 
     assert (agent.status, agent.failure_reason) == (AgentStatus.DONE, None)
-    assert agent.type == AgentType.INDEPENDENT  # no reports yet, so no other type is drawn
+    assert agent.type == "independent"  # no reports yet, so no other type is drawn
     assert agent.settings_revision_id == storage.list_settings_revisions()[0].id
     assert agent.report_id == f"independent-{agent.id}"
     assert (storage.report_dir(agent.report_id) / "report.md").is_file()
@@ -121,7 +135,7 @@ async def test_agent_runs_to_a_stored_report(swarm):
     prompt = (storage.logs_dir(agent.id) / PROMPT_FILE).read_text()
     assert prompt.startswith("You are one researcher")
     assert "## Research goal\n\nUnderstand logistic regression." in prompt
-    assert "## Your objective\n\nYour agent type is Independent. Uncover" in prompt
+    assert "## Your objective\n\nYour agent type is independent. Uncover" in prompt
     assert "budget" not in prompt.lower()
 
 
@@ -250,12 +264,14 @@ async def test_assignment_comes_first_with_its_message_and_reports(swarm):
     authors = await run_agents(swarm, count=3)
     picked = authors[1].report_id
     assignment = storage.create_assignment(
-        agent_type=AgentType.CRITICIZE, count=1, message="Check the seeds.", report_ids=[picked]
+        agent_type="criticize", count=1, message="Check the seeds.", report_ids=[picked]
     )
 
-    [agent] = await run_agents(swarm, subset_size=2, min_reports_for_prior_types=99)
+    [agent] = await run_agents(
+        swarm, agent_types=types(compound={"min_reports": 99}, criticize={"reports": 2})
+    )
 
-    assert (agent.spawned_type, agent.assignment_id) == (AgentType.CRITICIZE, assignment.id)
+    assert (agent.spawned_type, agent.assignment_id) == ("criticize", assignment.id)
     assert agent.human_message == "Check the seeds."
     prompt = (storage.logs_dir(agent.id) / PROMPT_FILE).read_text()
     assert "## Message from the human" in prompt and "Check the seeds." in prompt
@@ -264,6 +280,23 @@ async def test_assignment_comes_first_with_its_message_and_reports(swarm):
     assert sampled.reason == DeliveryReason.INITIAL
     assert storage.get_assignment(assignment.id).remaining == 0
     assert agent.status == AgentStatus.DONE
+
+
+async def test_configured_types_decide_spawning_and_name_the_reports(swarm):
+    storage, orchestrator = swarm.storage, swarm.orchestrator
+    [author] = await run_agents(swarm)
+    digger = AgentType("deep-dive", "Dig into one report.", weight=1, reports=2, min_reports=2)
+    configure(swarm, running=True, agent_types=(digger,), fallback_type="deep-dive")
+    await until(lambda: orchestrator.idle_reason)
+    assert "more reports than the 1 that exist (deep-dive 2)" in orchestrator.idle_reason
+    assert len(storage.list_agents()) == 1
+
+    [agent] = await run_agents(swarm, agent_types=(dataclasses.replace(digger, min_reports=1),))
+    assert orchestrator.idle_reason is None
+    assert (agent.type, agent.report_id) == ("deep-dive", f"deep-dive-{agent.id}")
+    assert [d.report_id for d in storage.deliveries_to_agent(agent.id)] == [author.report_id]
+    prompt = (storage.logs_dir(agent.id) / PROMPT_FILE).read_text()
+    assert "Your agent type is deep-dive. Dig into one report." in prompt
 
 
 async def test_shutdown_fails_running_agents_without_pausing_the_swarm(tmp_path):
@@ -371,7 +404,7 @@ async def test_swarm_of_fake_agents_end_to_end(swarm):
     await until(lambda: len(storage.list_reports()) >= 3)
     # Agents that are given a report repeat its direction first, which the checker rejects.
     storage.create_assignment(
-        agent_type=AgentType.COMPOUND,
+        agent_type="compound",
         count=2,
         message="Follow this report up.",
         report_ids=[storage.list_reports()[0].id],
@@ -427,7 +460,7 @@ async def test_ended_agents_leave_their_logs_and_what_they_wrote(swarm):
     assert [path.name for path in storage.agent_dir(author.id).iterdir()] == ["logs"]
 
     storage.create_assignment(
-        agent_type=AgentType.COMPOUND, count=1, message="Go on.", report_ids=[author.report_id]
+        agent_type="compound", count=1, message="Go on.", report_ids=[author.report_id]
     )
     [crashed] = await run_agents(swarm, models=fake("crash"))
     assert crashed.status == AgentStatus.FAILED

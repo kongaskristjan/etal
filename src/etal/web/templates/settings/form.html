@@ -50,7 +50,7 @@
         <label class="label" for="input-{{ field.name }}">{{ field.label }}</label>
         <div class="control">
           {{ widgets[field.widget](field, values, options) }}
-          {% for problem in field_problems[field.name] %}<p class="field-problem">{{ problem }}</p>{% endfor %}
+          {% for problem in field_problems[field.name] if field.row_of(problem) is none %}<p class="field-problem">{{ problem }}</p>{% endfor %}
           {% if field.hint %}<p class="hint" id="hint-{{ field.name }}">{{ field.hint }}</p>{% endif %}
         </div>
       </div>

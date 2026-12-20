@@ -20,7 +20,7 @@ from etal.agentkit import cli, install_kit
 from etal.orchestrator.api import agent_api_router, deliver_report, gpu_usage_logger
 from etal.orchestrator.checker import AcceptFirstChecker
 from etal.orchestrator.gpu import GpuPool
-from etal.storage import AgentStatus, AgentType, CitationType, DeliveryReason, Storage
+from etal.storage import AgentStatus, CitationType, DeliveryReason, Storage
 
 
 @pytest.fixture(scope="module")
@@ -167,7 +167,7 @@ def test_fake_agent_mocked_ends_with_a_stored_report(swarm, tmp_path):
 
 
 def test_fake_agent_bad_report_fixes_the_problems(swarm):
-    agent = make_agent(swarm.storage, type=AgentType.INDEPENDENT)
+    agent = make_agent(swarm.storage, type="independent")
     done, lines = run_fake(swarm, agent, "--model", "bad-report")
     assert done.returncode == 0, done.stderr + done.stdout
     assert "after fixing 2 problems" in lines[-1]["text"]
@@ -175,7 +175,7 @@ def test_fake_agent_bad_report_fixes_the_problems(swarm):
 
 
 def test_fake_agent_crash_and_resume(swarm):
-    agent = make_agent(swarm.storage, type=AgentType.INDEPENDENT)
+    agent = make_agent(swarm.storage, type="independent")
     done, lines = run_fake(swarm, agent, "--model", "crash")
     assert done.returncode == 3
     assert lines[-1]["type"] == "usage"
@@ -188,18 +188,20 @@ def test_fake_agent_crash_and_resume(swarm):
     assert Path(swarm.storage.report_dir(f"independent-{agent.id}"), "report.md").is_file()
 
 
-def test_fake_agent_flocks_and_criticize_reproduces(tmp_path, monkeypatch):
+def test_fake_agent_flocks_and_reproduces_when_its_instruction_allows(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     given = "compound-1a2b3c"
     question = "How does the seed change the loss curve?"
     (tmp_path / "reports" / given).mkdir(parents=True)
     (tmp_path / "reports" / given / "report.md").write_text(f"# T\n\n## Direction\n\n{question}\n")
 
-    own = fake_agent.directions("00000b", "independent", [])
-    assert len(set(own)) == 3 and own == fake_agent.directions("00000b", "compound", ["no-file"])
-    assert fake_agent.directions("00000b", "criticize", [given]) == [question, *own[:2]]
+    reproducing = "Test claims. May reproduce prior results."
+    own = fake_agent.directions("00000b", "Explore.", [])
+    assert len(set(own)) == 3 and own == fake_agent.directions("00000b", "Build.", ["no-file"])
+    assert fake_agent.directions("00000b", reproducing, [given]) == [question, *own[:2]]
+    assert fake_agent.directions("00000a", "Build.", [given])[0] == question
     reproduction = f"Reproduce the loss curve of {given} with a new seed"
-    assert fake_agent.directions("00000a", "criticize", [given])[0] == reproduction
+    assert fake_agent.directions("00000a", reproducing, [given])[0] == reproduction
 
     folder = tmp_path / "reports" / "criticize-00000a"
     (folder / "assets").mkdir(parents=True)

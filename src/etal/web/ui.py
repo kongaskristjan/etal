@@ -1,5 +1,7 @@
 """What the pages of the human UI share: templates, navigation, formatting, request helpers."""
 
+import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,7 +12,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from etal.storage import Storage
+from etal.storage import SpecialType, Storage
 
 WEB_DIR = Path(__file__).parent
 
@@ -123,7 +125,26 @@ def multiplier(value: float) -> str:
     return f"{value:.15g}x"
 
 
+TYPE_COLOURS = 6
+
+
+def type_class(name: str) -> str:
+    """The class that colours an agent or report type: the special types have their own, the
+    others one of `TYPE_COLOURS` derived from the name, so a type deleted from the settings
+    keeps its colour."""
+    if name in SpecialType:
+        return f"type-{name}"
+    return f"type-c{zlib.crc32(name.encode()) % TYPE_COLOURS}"
+
+
+def type_choices(configured: Iterable[str], present: Iterable[str]) -> list[str]:
+    """The types a filter offers: the configured ones in their order, then the other types
+    found in the data (renamed or deleted ones, the special ones) in alphabetical order."""
+    configured = list(configured)
+    return configured + sorted(set(present) - set(configured))
+
+
 templates.env.filters.update(
     age=age, when=when, usd=usd, gpu_time=gpu_time, file_size=file_size, multiplier=multiplier
 )
-templates.env.filters.update(ago=ago, duration=duration)
+templates.env.filters.update(ago=ago, duration=duration, type_class=type_class)

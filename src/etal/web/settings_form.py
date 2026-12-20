@@ -11,10 +11,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from etal.settings import LABELS, REGULAR_TYPES, ModelChoice, ModelRef, Settings
+from etal.settings import LABELS, AgentType, ModelChoice, ModelRef, Settings
 from etal.web.ui import duration, usd
 
 _UNIT = re.compile(r"(.*) \((USD|s|MB)\)")
+_TYPE_PROBLEM = re.compile(r"Agent type (\d+):")
 
 Form = Mapping[str, str]
 
@@ -53,6 +54,10 @@ class Field:
 
     def concerns(self, problem: str) -> bool:
         return any(phrase in problem for phrase in (LABELS[self.name], *self.mentions))
+
+    def row_of(self, problem: str) -> int | None:
+        """The 1-based row of a list field that a problem is about, which shows it itself."""
+        return None
 
     def to_form(self, value: Any) -> dict[str, str]:
         return {self.name: "" if value is None else _number(value)}
@@ -136,44 +141,84 @@ class BillingChoice(Choice):
     widget = "billing"
 
 
-class PerType(Field):
-    """A value for each regular agent type."""
+class TypeChoice(Field):
+    """One of the agent types listed in the form, as a dropdown."""
 
-    def key(self, kind: str) -> str:
-        return f"{self.name}.{kind}"
+    widget = "type_choice"
+
+    def names(self, form: Form) -> list[str]:
+        """The names of the types in the form, in order."""
+        return [row["name"] for _, row in AGENT_TYPES.numbered_rows(form) if row["name"]]
+
+    def to_form(self, value: str) -> dict[str, str]:
+        return {self.name: value}
+
+    def from_form(self, form: Form) -> str:
+        return form.get(self.name, "").strip()
+
+    def leaves(self, value: str) -> list[Leaf]:
+        return [Leaf(self.label, value)]
 
 
-class TypeWeights(PerType):
-    """A weight per agent type, entered in any scale and shown as percentages."""
+class Rows(Field):
+    """A list of records: one numbered set of form fields `<name>.<n>.<part>` per record."""
 
-    widget = "type_weights"
+    parts: ClassVar[tuple[str, ...]] = ()
 
-    def to_form(self, value: Mapping[str, float]) -> dict[str, str]:
-        return {self.key(kind): _number(round(value[kind] * 100, 1)) for kind in REGULAR_TYPES}
-
-    def from_form(self, form: Form) -> dict[str, str]:
-        return {str(kind): form.get(self.key(kind), "").strip() for kind in REGULAR_TYPES}
-
-    def leaves(self, value: Mapping[str, float]) -> list[Leaf]:
+    def numbered_rows(self, form: Form) -> list[tuple[int, dict[str, str]]]:
+        """The rows present in a form, in order, each with its number."""
+        pattern = re.compile(rf"{re.escape(self.name)}\.(\d+)\.\w+")
+        numbers = sorted({int(match[1]) for key in form if (match := pattern.fullmatch(key))})
         return [
-            Leaf(f"{self.label}: {kind}", f"{_number(round(value[kind] * 100, 1))}%")
-            for kind in REGULAR_TYPES
+            (n, {part: _text(form.get(f"{self.name}.{n}.{part}", "")) for part in self.parts})
+            for n in numbers
         ]
 
+    def from_form(self, form: Form) -> list[dict[str, str]]:
+        return [row for _, row in self.numbered_rows(form)]
 
-class TypeTexts(PerType):
-    """A text per agent type."""
 
-    widget = "type_texts"
+class AgentTypes(Rows):
+    """The editable list of agent types, one card per type. A problem about one type names
+    its position, and is shown on its card."""
 
-    def to_form(self, value: Mapping[str, str]) -> dict[str, str]:
-        return {self.key(kind): value[kind] for kind in REGULAR_TYPES}
+    widget = "agent_types"
+    parts = ("name", "instruction", "weight", "reports", "min_reports")
 
-    def from_form(self, form: Form) -> dict[str, str]:
-        return {str(kind): _text(form.get(self.key(kind), "")) for kind in REGULAR_TYPES}
+    def to_form(self, value: tuple[AgentType, ...]) -> dict[str, str]:
+        form = {}
+        for index, kind in enumerate(value):
+            form[f"{self.name}.{index}.name"] = kind.name
+            form[f"{self.name}.{index}.instruction"] = kind.instruction
+            form[f"{self.name}.{index}.weight"] = _number(kind.weight)
+            form[f"{self.name}.{index}.reports"] = str(kind.reports)
+            form[f"{self.name}.{index}.min_reports"] = str(kind.min_reports)
+        return form
 
-    def leaves(self, value: Mapping[str, str]) -> list[Leaf]:
-        return [Leaf(f"{self.label}: {kind}", value[kind], long=True) for kind in REGULAR_TYPES]
+    def concerns(self, problem: str) -> bool:
+        return super().concerns(problem) or self.row_of(problem) is not None
+
+    def row_of(self, problem: str) -> int | None:
+        match = _TYPE_PROBLEM.match(problem)
+        return int(match[1]) if match else None
+
+    def row_problems(self, problems: list[str], row: int) -> list[str]:
+        return [problem for problem in problems if self.row_of(problem) == row]
+
+    def leaves(self, value: tuple[AgentType, ...]) -> list[Leaf]:
+        """The names in order, then per type its numbers and its instruction, labelled by its
+        name, so a renamed type shows as one removed and one added."""
+        leaves = [Leaf(self.label, ", ".join(kind.name for kind in value))]
+        for kind in value:
+            leaves.append(
+                Leaf(
+                    f"Agent type {kind.name}",
+                    f"weight {_number(kind.weight)}, {_count(kind.reports, 'prior report')}, "
+                    f"spawned from {_count(kind.min_reports, 'report')}",
+                )
+            )
+            leaves.append(Leaf(f"Agent type {kind.name}: instruction", kind.instruction, True))
+        return leaves
 
 
 class Model(Field):
@@ -192,7 +237,7 @@ class Model(Field):
         return [Leaf(self.label, f"{value.harness} {value.model}")]
 
 
-class Models(Model):
+class Models(Rows):
     """The weighted list of models: one numbered row of form fields per model."""
 
     widget = "models"
@@ -205,18 +250,6 @@ class Models(Model):
             form[f"{self.name}.{index}.model"] = choice.model
             form[f"{self.name}.{index}.weight"] = _number(choice.weight)
         return form
-
-    def numbered_rows(self, form: Form) -> list[tuple[int, dict[str, str]]]:
-        """The rows present in a form, in order, each with its number."""
-        pattern = re.compile(rf"{re.escape(self.name)}\.(\d+)\.\w+")
-        numbers = sorted({int(match[1]) for key in form if (match := pattern.fullmatch(key))})
-        return [
-            (n, {part: form.get(f"{self.name}.{n}.{part}", "").strip() for part in self.parts})
-            for n in numbers
-        ]
-
-    def from_form(self, form: Form) -> list[dict[str, str]]:
-        return [row for _, row in self.numbered_rows(form)]
 
     def leaves(self, value: tuple[ModelChoice, ...]) -> list[Leaf]:
         lines = [f"{m.harness} {m.model}, weight {_number(m.weight)}" for m in value]
@@ -232,6 +265,17 @@ class Group:
     def anchor(self) -> str:
         return "section-" + self.title.lower().replace(" ", "-")
 
+
+AGENT_TYPES = AgentTypes(
+    "agent_types",
+    "Each new agent is given one of these types, drawn in proportion to the weights among the "
+    "types whose minimum the number of reports has reached; a type of weight 0 is only spawned "
+    "for assignments. The instruction is the agent's objective, after the agent instructions. "
+    "Its prior reports are sampled (fewer if there are fewer), and it can fetch more along "
+    "their citations. The name starts the ids of the type's reports.",
+    rows=3,
+    mentions=("at least one agent type",),
+)
 
 GROUPS = (
     Group(
@@ -259,32 +303,17 @@ GROUPS = (
     Group(
         "Agent types",
         (
-            TypeWeights(
-                "type_probabilities",
-                "How often each type is spawned. Enter relative weights in any scale: "
-                "they are scaled to add up to 100%.",
-                mentions=("type probability", "The probability of"),
-            ),
-            TypeTexts(
-                "type_objectives",
-                "What an agent of each type is told to pursue.",
-                rows=3,
-                mentions=("The objective of",),
-            ),
-            Field(
-                "min_reports_for_prior_types",
-                "Until the swarm has this many reports, every agent is an Independent one.",
+            AGENT_TYPES,
+            TypeChoice(
+                "fallback_type",
+                "When every direction an agent proposes duplicates prior research, it continues "
+                "as an agent of this type, with the closest reports the duplicate checker named.",
             ),
         ),
     ),
     Group(
         "Report sampling",
         (
-            Field(
-                "subset_size",
-                "How many prior reports a Compound or Criticize agent starts with. "
-                "It can fetch more along their citations.",
-            ),
             Field(
                 "new_report_boost",
                 "Multiplies the chance of each of the newest reports to be picked, "
@@ -399,7 +428,7 @@ GROUPS = (
         (
             Text(
                 "agent_instructions",
-                "The start of every agent's prompt. The research goal, the objective of the "
+                "The start of every agent's prompt. The research goal, the instruction of the "
                 "agent's type, your message of an assignment and the budget, if there is one, "
                 "follow it.",
                 rows=16,
@@ -464,6 +493,10 @@ def assign_problems(problems: list[str]) -> list[tuple[str, Field | None]]:
         (problem, next((field for field in FIELDS if field.concerns(problem)), None))
         for problem in problems
     ]
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}{'' if n == 1 else 's'}"
 
 
 def _number(value: float) -> str:

@@ -1,5 +1,5 @@
 /* Settings page behaviour: live shares of weights, unit readouts, model rows and the models
-   offered per harness, unsaved changes. */
+   offered per harness, agent type cards and the fallback type's choices, unsaved changes. */
 
 (function () {
   var form = document.querySelector("form.settings");
@@ -107,15 +107,82 @@
     updateShares(body.closest("[data-shares]"));
   }
 
+  /* The colour class of a type name, as `type_class` derives it on the server (CRC-32). */
+  function typeClass(name) {
+    var crc = -1;
+    for (var i = 0; i < name.length; i++) {
+      crc ^= name.charCodeAt(i);
+      for (var bit = 0; bit < 8; bit++) {
+        crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+      }
+    }
+    return "type-c" + ((crc ^ -1) >>> 0) % 6;
+  }
+
+  var typeChoice = form.querySelector("[data-type-choice]");
+
+  /* Offer the names of the type cards as fallback types and choose `chosen` (by default the
+     current choice); a chosen name that is not listed stays chosen, marked, so saving says
+     what to fix. */
+  function updateTypeChoice(chosen) {
+    if (!typeChoice) {
+      return;
+    }
+    chosen = chosen || typeChoice.value;
+    var names = Array.from(form.querySelectorAll("[data-type-name]"))
+      .map(function (input) { return input.value.trim().toLowerCase(); })
+      .filter(function (name, index, all) { return name && all.indexOf(name) === index; });
+    typeChoice.replaceChildren(...names.map(function (name) { return new Option(name); }));
+    if (chosen && !names.includes(chosen)) {
+      typeChoice.add(new Option(chosen + " (not listed)", chosen));
+    }
+    typeChoice.value = chosen;
+  }
+
+  /* A renamed type keeps its tag colour in step, and stays the fallback type if it was. */
+  function renameType(input) {
+    var name = input.value.trim().toLowerCase();
+    var card = input.closest("[data-type-row]");
+    var colour = name ? typeClass(name) : "";
+    var tag = card.querySelector("[data-type-tag]");
+    tag.textContent = name || "new type";
+    tag.className = "tag " + colour;
+    card.querySelector("[data-seg]").className = "seg " + colour;
+    var follow = name && typeChoice && typeChoice.value === input.dataset.was;
+    if (name) {
+      input.dataset.was = name;
+    }
+    updateTypeChoice(follow ? name : "");
+  }
+
+  function addType(button) {
+    var cards = button.closest(".control").querySelector(".type-cards");
+    var numbers = Array.from(cards.querySelectorAll("[data-type-name]")).map(function (input) {
+      return Number(input.name.split(".")[1]);
+    });
+    var template = form.querySelector("[data-type-template]").innerHTML;
+    cards.insertAdjacentHTML("beforeend", template.replaceAll("__n__", Math.max(-1, ...numbers) + 1));
+    cards.lastElementChild.querySelector("[data-type-name]").focus();
+    updateShares(cards);
+  }
+
+  form.querySelectorAll("[data-type-name]").forEach(function (input) {
+    input.dataset.was = input.value.trim().toLowerCase();
+  });
+
   form.addEventListener("click", function (event) {
     var remove = event.target.closest("[data-remove-row]");
     var add = event.target.closest("[data-add-row]");
+    var addTypeButton = event.target.closest("[data-add-type]");
     if (remove) {
       var group = remove.closest("[data-shares]");
-      remove.closest("tr").remove();
+      remove.closest("tr, [data-type-row]").remove();
       updateShares(group);
+      updateTypeChoice();
     } else if (add) {
       addRow(add);
+    } else if (addTypeButton) {
+      addType(addTypeButton);
     } else {
       return;
     }
@@ -145,6 +212,9 @@
     var quantity = event.target.closest(".quantity");
     if (group) {
       updateShares(group);
+    }
+    if (event.target.matches("[data-type-name]")) {
+      renameType(event.target);
     }
     if (quantity && quantity.querySelector("[data-readout]")) {
       updateReadout(quantity.querySelector("[data-readout]"));

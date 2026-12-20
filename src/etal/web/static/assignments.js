@@ -11,18 +11,25 @@
   var summary = document.getElementById("pick-summary");
   var search = document.getElementById("pick-search");
   var button = document.getElementById("queue-button");
-  var subset = Number(form.dataset.subset);
   var boxes = Array.from(form.querySelectorAll('input[name="report"]'));
 
-  function type() {
-    var checked = form.querySelector('input[name="type"]:checked');
-    return checked ? checked.value : "";
+  function checkedType() {
+    return form.querySelector('input[name="type"]:checked');
   }
 
-  /* Disable the picker for Independent agents, show the type's objective, label the button. */
+  /* How many prior reports an agent of the chosen type is given. */
+  function subset() {
+    var checked = checkedType();
+    return checked ? Number(checked.dataset.reports) : 0;
+  }
+
+  /* Disable the picker for types without prior reports, show the type's instruction and its
+     number of reports, label the button. */
   function update() {
-    var kind = type();
-    picker.disabled = kind === "independent";
+    var checked = checkedType();
+    var kind = checked ? checked.value : "";
+    picker.disabled = !subset();
+    document.getElementById("type-reports").textContent = subset();
     form.querySelectorAll(".type-hint").forEach(function (hint) {
       hint.hidden = hint.dataset.type !== kind;
     });
@@ -45,7 +52,7 @@
       chip.append(title);
       return chip;
     }));
-    var sampled = Math.max(0, subset - selected.length);
+    var sampled = Math.max(0, subset() - selected.length);
     summary.textContent = !selected.length ? ""
       : selected.length + " selected · " + (sampled
         ? "plus " + sampled + " sampled report" + (sampled === 1 ? "" : "s") + " per agent"
@@ -65,11 +72,10 @@
   }
 
   form.addEventListener("change", function (event) {
-    if (event.target.name === "report") {
-      showSelection();
-    } else {
+    if (event.target.name !== "report") {
       update();
     }
+    showSelection();
   });
   form.elements.count.addEventListener("input", update);
 

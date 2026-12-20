@@ -7,7 +7,8 @@ import pytest
 from etal.harness.models import CURRENT_MODELS, harness_of
 from etal.harness.pricing import PRICES
 from etal.settings import (
-    DEFAULT_OBJECTIVES,
+    DEFAULT_AGENT_TYPES,
+    AgentType,
     ModelChoice,
     ModelRef,
     Settings,
@@ -16,7 +17,7 @@ from etal.settings import (
     save_settings,
     settings_at,
 )
-from etal.storage import AgentType, Storage
+from etal.storage import Storage
 
 
 @pytest.fixture
@@ -37,11 +38,12 @@ def test_defaults_when_nothing_is_stored(storage):
     assert settings == Settings()
     assert not settings.running
     assert settings.cost_budget_usd is settings.time_budget_s is settings.spend_cap_usd is None
-    assert settings.type_probabilities == {
-        AgentType.INDEPENDENT: 0.3,
-        AgentType.COMPOUND: 0.4,
-        AgentType.CRITICIZE: 0.3,
-    }
+    assert [(t.name, t.weight, t.reports, t.min_reports) for t in settings.agent_types] == [
+        ("independent", 30, 0, 0),
+        ("compound", 40, 4, 3),
+        ("criticize", 30, 4, 3),
+    ]
+    assert settings.fallback_type == "compound"
     assert settings.models == (ModelChoice("fake", "mocked", 1.0),)
     assert settings.checker_model == ModelRef("fake", "checker")
     assert settings.overview_model == ModelRef("fake", "overview")
@@ -79,6 +81,8 @@ def test_missing_and_unknown_keys():
         {
             "concurrency": 5,
             "type_objectives": {"compound": "Combine.", "overview": "ignored"},
+            "agent_types": [{"name": "solo", "instruction": "Work alone."}],
+            "fallback_type": "solo",
             "models": [{"harness": "claude", "model": "opus"}],
             "added_later": True,
         }
@@ -86,7 +90,8 @@ def test_missing_and_unknown_keys():
     assert settings == dataclasses.replace(
         Settings(),
         concurrency=5,
-        type_objectives=DEFAULT_OBJECTIVES | {AgentType.COMPOUND: "Combine."},
+        agent_types=(AgentType("solo", "Work alone.", weight=1.0, reports=0, min_reports=0),),
+        fallback_type="solo",
         models=(ModelChoice("claude", "opus", 1.0),),
     )
 
@@ -99,29 +104,25 @@ def test_numbers_may_come_as_text():
     assert settings.cost_budget_usd is settings.spend_cap_usd is None
 
 
-def test_probabilities_are_normalised_and_text_stripped():
+def test_type_names_are_lower_case_and_text_stripped():
+    kind = {"name": " Deep-Dive ", "instruction": " Go deep. \n", "weight": "2.5", "reports": "2"}
     settings = Settings.from_dict(
-        {
-            "goal": "  Goal \n",
-            "type_probabilities": {"independent": 1, "compound": 1, "criticize": 2},
-        }
+        {"goal": "  Goal \n", "agent_types": [kind], "fallback_type": "DEEP-dive"}
     )
     assert settings.goal == "Goal"
-    assert settings.type_probabilities == {
-        AgentType.INDEPENDENT: 0.25,
-        AgentType.COMPOUND: 0.25,
-        AgentType.CRITICIZE: 0.5,
-    }
+    assert settings.agent_types == (AgentType("deep-dive", "Go deep.", 2.5, 2, 0),)
+    assert settings.fallback_type == "deep-dive"
+    assert settings.agent_type("deep-dive") is settings.agent_types[0]
+    assert settings.agent_type("compound") is None
+    assert Settings.from_dict(settings.to_dict()) == settings
 
 
 def test_all_problems_are_reported_at_once():
     found = problems(
         concurrency="many",
-        subset_size=0,
         cost_budget_usd=0,
         spend_cap_usd=-1,
-        type_probabilities={"independent": 0, "compound": 0, "criticize": 0},
-        type_objectives={"criticize": " "},
+        agent_types=[{"name": "solo", "instruction": " ", "weight": 0}],
         models=[{"harness": "fake", "model": "mocked", "weight": 0}],
         checker_model={"harness": "", "model": "mocked"},
         checker_prompt=" ",
@@ -129,11 +130,11 @@ def test_all_problems_are_reported_at_once():
     assert found == [
         "Concurrent agents must be a whole number, not 'many'.",
         "Duplicate checker prompt must not be empty.",
-        "The objective of criticize agents is empty; describe their task.",
-        "At least one type probability must be greater than 0.",
+        "Agent type 1: the instruction is empty; describe the agents' task.",
+        "Give at least one agent type a weight greater than 0.",
+        "Fallback type: `compound` is not in the list of types; choose one of them.",
         "At least one model needs a weight greater than 0.",
         "Duplicate checker model needs both a harness and a model name.",
-        "Prior reports per agent must be at least 1.",
         "Cost budget per agent (USD) must be greater than 0, or left empty.",
         "Swarm spend cap (USD) must be greater than 0, or left empty.",
     ]
@@ -144,7 +145,6 @@ def test_all_problems_are_reported_at_once():
     [
         ({"running": "yes"}, "Running must be true or false, not 'yes'."),
         ({"concurrency": 2.5}, "Concurrent agents must be a whole number, not 2.5."),
-        ({"type_probabilities": {"compound": -1}}, "Type probabilities must be 0 or greater."),
         ({"models": "fake"}, "Models must be a list of harness, model and weight."),
         ({"models": []}, "At least one model needs a weight greater than 0."),
         (
@@ -165,6 +165,38 @@ def test_all_problems_are_reported_at_once():
 )
 def test_invalid_values(values, message):
     assert message in problems(**values)
+
+
+def with_type(**changes):
+    """The default types with the second one changed."""
+    types = [dataclasses.asdict(kind) for kind in DEFAULT_AGENT_TYPES]
+    types[1] |= changes
+    return {"agent_types": types, "fallback_type": "independent"}
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        (with_type(name=""), "Agent type 2: enter a name."),
+        (with_type(name="deep dive"), "Agent type 2: `deep dive` cannot be a name."),
+        (with_type(name="a/b"), "Agent type 2: `a/b` cannot be a name."),
+        (with_type(name="2nd"), "Agent type 2: `2nd` cannot be a name."),
+        (with_type(name="a" * 31), "cannot be a name."),
+        (with_type(name="seed"), "Agent type 2: `seed` is the type of the seed reports"),
+        (with_type(name="Overview"), "Agent type 2: `overview` is the type of the overview"),
+        (with_type(name="independent"), "`independent` is also the name of agent type 1"),
+        (with_type(weight=-1), "Agent type 2: the weight must be 0 or greater."),
+        (with_type(weight="x"), "Agent type 2: the weight must be a number, not 'x'."),
+        (with_type(reports=-1), "Agent type 2: the number of prior reports must be 0 or"),
+        (with_type(min_reports=1.5), "Agent type 2: the minimum of reports must be a whole"),
+        (with_type(min_reports=-2), "Agent type 2: the minimum of reports must be 0 or"),
+        ({"agent_types": []}, "Keep at least one agent type."),
+        ({"agent_types": "compound"}, "Agent types must be a list of types."),
+        ({"fallback_type": "deleted"}, "Fallback type: `deleted` is not in the list of types"),
+    ],
+)
+def test_invalid_agent_types(values, message):
+    assert any(message in problem for problem in problems(**values))
 
 
 def test_network_allowlist_is_normalised_and_checked():

@@ -40,26 +40,54 @@
 <textarea id="input-{{ field.name }}" name="{{ field.name }}" rows="{{ field.rows }}" aria-describedby="hint-{{ field.name }}">{{ values[field.name] }}</textarea>
 {% endmacro %}
 
-{% macro type_weights(field, values, options) %}
-<div class="weights" data-shares>
-  {% for kind in options.types %}
-  <label class="weight">
-    <span class="tag tag-{{ kind }}">{{ kind }}</span>
-    <input type="number" step="any" min="0"{% if loop.first %} id="input-{{ field.name }}"{% endif %} name="{{ field.key(kind) }}" value="{{ values[field.key(kind)] }}" data-weight>
-    <output class="share" data-share title="Share of the spawned agents"></output>
-    <span class="share-bar" aria-hidden="true"><span class="seg seg-{{ kind }}" data-seg></span></span>
+{# One card per agent type; settings.js adds and removes cards, shows the shares of the weights
+   and keeps the tag and the fallback type's choices in step with the names. #}
+{% macro type_card(field, number, row, problems) %}
+{% set key = field.name ~ "." ~ number %}
+<fieldset class="type-card{{ ' invalid' if problems }}" aria-label="Agent type {{ row.name }}" data-type-row>
+  <div class="type-head">
+    <span class="tag {{ row.name | type_class }}" data-type-tag>{{ row.name or "new type" }}</span>
+    <button type="button" class="icon" data-remove-row title="Remove this type" aria-label="Remove this type">×</button>
+  </div>
+  <div class="type-fields">
+    <label class="type-name">Name
+      <input type="text" name="{{ key }}.name" value="{{ row.name }}" spellcheck="false" autocapitalize="off" placeholder="eg. replicate" data-type-name>
+    </label>
+    <label class="type-weight">Weight
+      <span class="quantity"><input type="number" step="any" min="0" name="{{ key }}.weight" value="{{ row.weight }}" data-weight><output class="share" data-share title="Share of the agents spawned at random"></output></span>
+      <span class="share-bar" aria-hidden="true"><span class="seg {{ row.name | type_class }}" data-seg></span></span>
+    </label>
+    <label title="How many prior reports an agent of this type is given; 0 for none">Prior reports
+      <input type="number" step="1" min="0" name="{{ key }}.reports" value="{{ row.reports }}">
+    </label>
+    <label title="How many reports must exist before agents of this type are spawned at random">Spawned from
+      <span class="quantity"><input type="number" step="1" min="0" name="{{ key }}.min_reports" value="{{ row.min_reports }}"><span class="unit">reports</span></span>
+    </label>
+  </div>
+  <label class="type-instruction">Instruction
+    <textarea name="{{ key }}.instruction" rows="{{ field.rows }}">{{ row.instruction }}</textarea>
   </label>
-  {% endfor %}
-</div>
+  {% for problem in problems %}<p class="field-problem">{{ problem }}</p>{% endfor %}
+</fieldset>
 {% endmacro %}
 
-{% macro type_texts(field, values, options) %}
-{% for kind in options.types %}
-<div class="type-text">
-  <label for="{{ 'input-' ~ field.name if loop.first else field.key(kind) }}"><span class="tag tag-{{ kind }}">{{ kind }}</span></label>
-  <textarea id="{{ 'input-' ~ field.name if loop.first else field.key(kind) }}" name="{{ field.key(kind) }}" rows="{{ field.rows }}">{{ values[field.key(kind)] }}</textarea>
+{% macro agent_types(field, values, options) %}
+{% set problems = options.field_problems.get(field.name, []) %}
+<div class="type-cards" data-shares>
+  {% for number, row in field.numbered_rows(values) %}
+  {{ type_card(field, number, row, field.row_problems(problems, loop.index)) }}
+  {% endfor %}
 </div>
-{% endfor %}
+<template data-type-template>{{ type_card(field, "__n__", {"name": "", "instruction": "", "weight": "1", "reports": "0", "min_reports": "0"}, []) }}</template>
+<button type="button" id="input-{{ field.name }}" data-add-type>Add type</button>
+{% endmacro %}
+
+{% macro type_choice(field, values, options) %}
+{% set names = field.names(values) %}
+<select id="input-{{ field.name }}" name="{{ field.name }}" aria-describedby="hint-{{ field.name }}" data-type-choice>
+  {% for name in names %}<option value="{{ name }}"{% if values[field.name] == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  {% if values[field.name] not in names %}<option value="{{ values[field.name] }}" selected>{{ values[field.name] }} (not listed)</option>{% endif %}
+</select>
 {% endmacro %}
 
 {% macro harness_select(name, value, options, id="") %}

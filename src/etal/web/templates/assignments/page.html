@@ -17,7 +17,7 @@
 </p>
 {% endif %}
 
-<form id="assign-form" class="assign-form" method="post" action="/assignments" data-subset="{{ subset_size }}" novalidate>
+<form id="assign-form" class="assign-form" method="post" action="/assignments" novalidate>
   <h1>Queue agents</h1>
   {% if problems %}
   <div class="notice notice-bad" role="alert">
@@ -31,12 +31,12 @@
         <legend>Type</legend>
         <div class="segments type-choice">
           {% for type in types %}
-          <label><input type="radio" name="type" value="{{ type }}"{% if draft.type == type %} checked{% endif %}><span>{{ m.type_tag(type) }}</span></label>
+          <label><input type="radio" name="type" value="{{ type.name }}" data-reports="{{ type.reports }}"{% if draft.type == type.name %} checked{% endif %}><span>{{ m.type_tag(type.name) }}</span></label>
           {% endfor %}
         </div>
         {{ field_problem("type") }}
         {% for type in types %}
-        <p class="hint type-hint" data-type="{{ type }}"{% if draft.type != type %} hidden{% endif %}>{{ objectives[type] }}</p>
+        <p class="hint type-hint" data-type="{{ type.name }}"{% if draft.type != type.name %} hidden{% endif %}>{{ type.instruction }}</p>
         {% endfor %}
       </fieldset>
 
@@ -59,14 +59,14 @@
       <span class="hint">Queued agents are spawned before random ones.</span>
     </div>
 
-    <fieldset class="picker{{ ' invalid' if 'report' in field_problems }}" id="picker"{% if draft.type not in report_types %} disabled{% endif %}>
+    <fieldset class="picker{{ ' invalid' if 'report' in field_problems }}" id="picker"{% if not (draft_type and draft_type.reports) %} disabled{% endif %}>
       <legend>Reports to include <span class="optional">optional</span></legend>
       {{ field_problem("report") }}
-      <p class="picker-off">Independent agents start without prior reports.<br>Choose compound or criticize to give them reports.</p>
+      <p class="picker-off">Agents of this type start without prior reports.<br>Choose a type that gets reports to give them reports.</p>
       <div class="picker-on">
         <p class="hint">
-          Every agent of this assignment gets the selected reports. The rest of its usual
-          {{ subset_size }} prior report{{ "" if subset_size == 1 else "s" }} is sampled as for any agent.
+          Every agent of this assignment gets the selected reports. The rest of the prior
+          reports of its type (<span id="type-reports">{{ draft_type.reports if draft_type else 0 }}</span>) is sampled as for any agent.
         </p>
         <p class="pick-summary" id="pick-summary" aria-live="polite"></p>
         <div class="picked" id="picked"></div>

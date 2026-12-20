@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from etal.app import create_app
 from etal.config import Config
-from etal.storage import AgentStatus, AgentType, Storage
+from etal.storage import AgentStatus, Storage
 
 
 @pytest.fixture
@@ -15,7 +15,7 @@ def client(tmp_path):
     """A client on a data directory with two reports, `client.reports` holding their ids."""
     with Storage(tmp_path) as storage:
         ids = []
-        for kind, title in ((AgentType.INDEPENDENT, "Warmup helps"), (AgentType.COMPOUND, "Why")):
+        for kind, title in (("independent", "Warmup helps"), ("compound", "Why")):
             agent = storage.create_agent(
                 type=kind, harness="fake", model="model-a", cost_budget_usd=1.0, time_budget_s=60
             )
@@ -53,7 +53,7 @@ def test_queue_without_and_with_reports(client):
     assert response.status_code == 303
     first = client.storage.list_assignments()[0]
     assert response.headers["location"] == f"/assignments?queued={first.id}"
-    assert (first.agent_type, first.count, first.remaining) == (AgentType.INDEPENDENT, 5, 5)
+    assert (first.agent_type, first.count, first.remaining) == ("independent", 5, 5)
     assert (first.message, first.report_ids) == ("augmentation", ())
 
     warmup, why = client.reports
@@ -64,7 +64,7 @@ def test_queue_without_and_with_reports(client):
     )
     assert response.status_code == 303
     second = client.storage.list_assignments()[1]
-    assert (second.agent_type, second.report_ids) == (AgentType.CRITICIZE, (why, warmup))
+    assert (second.agent_type, second.report_ids) == ("criticize", (why, warmup))
 
     page = client.get(f"/assignments?queued={second.id}").text
     assert "Queued 3 criticize agents." in page
@@ -77,7 +77,7 @@ def test_reports_preselected_from_the_url(client):
     warmup, _ = client.reports
     page = client.get(f"/assignments?report={warmup}&report=compound-gone").text
     assert checked_reports(page) == [warmup]
-    assert 'value="compound" checked' in page
+    assert 'value="compound" data-reports="4" checked' in page
     assert 'id="picker" disabled' not in page
     assert "There is no report &#39;compound-gone&#39;" in page
 
@@ -95,7 +95,7 @@ def test_validation_keeps_the_entered_values(client):
     page = response.text
     assert "from 1 to 50" in page
     assert "Write a message for the agents" in page
-    assert "Independent agents get no prior reports" in page
+    assert "Agents of type independent get no prior reports" in page
     assert "There is no report &#39;gone&#39;" in page
     assert 'name="count" min="1" max="50" value="500"' in page
     assert '<a href="#count">The number of agents must be' in page
@@ -114,11 +114,11 @@ def test_cancel_and_the_spawned_agents(client):
     storage = client.storage
     warmup, _ = client.reports
     assignment = storage.create_assignment(
-        agent_type=AgentType.CRITICIZE, count=3, message="check it", report_ids=[warmup]
+        agent_type="criticize", count=3, message="check it", report_ids=[warmup]
     )
     storage.take_assignment_slot()
     done = storage.create_agent(
-        type=AgentType.CRITICIZE,
+        type="criticize",
         harness="fake",
         model="model-z",
         cost_budget_usd=1.0,
@@ -126,7 +126,7 @@ def test_cancel_and_the_spawned_agents(client):
         assignment_id=assignment.id,
         status=AgentStatus.DONE,
     )
-    storage.update_agent(done.id, report_id=warmup, type=AgentType.COMPOUND)
+    storage.update_agent(done.id, report_id=warmup, type="compound")
 
     page = client.get("/assignments/list").text
     assert "<html" not in page

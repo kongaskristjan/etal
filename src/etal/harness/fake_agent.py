@@ -28,8 +28,9 @@ resumed.
 
 The directions are questions drawn from a small pool by the agent id, so agents collide now
 and then. An agent that was given reports flocks: its first direction repeats the direction
-stated in the first of them, which the checker calls a duplicate. A Criticize agent with an
-even id proposes to reproduce that report instead, and cites it as `reproduces`.
+stated in the first of them, which the checker calls a duplicate. An agent with an even id
+whose type's instruction mentions reproducing proposes to reproduce that report instead, and
+cites it as `reproduces`.
 
 Output: one JSON object per line on stdout.
 
@@ -177,7 +178,7 @@ def etal(*args: str, refused_ok: bool = False) -> subprocess.CompletedProcess:
 
 
 def report_ids(listing: str) -> list[str]:
-    return re.findall(r"^([a-z]+-[0-9a-f]{6})  ", listing, flags=re.MULTILINE)
+    return re.findall(r"^([a-z][a-z0-9-]*-[0-9a-f]{6})  ", listing, flags=re.MULTILINE)
 
 
 def look_around() -> list[str]:
@@ -200,7 +201,11 @@ def stated_direction(report: str) -> str | None:
     return stated and stated.group(1)
 
 
-def directions(agent_id: str, agent_type: str, reports: list[str]) -> list[str]:
+def may_reproduce(instruction: str) -> bool:
+    return "reproduc" in instruction.lower()
+
+
+def directions(agent_id: str, instruction: str, reports: list[str]) -> list[str]:
     rng = random.Random(agent_id)
     pools = (TOPICS, ASPECTS, DATASETS)
     own = [
@@ -209,15 +214,15 @@ def directions(agent_id: str, agent_type: str, reports: list[str]) -> list[str]:
     ]
     if not reports:
         return own
-    if agent_type == "criticize" and int(agent_id, 16) % 2 == 0:
+    if may_reproduce(instruction) and int(agent_id, 16) % 2 == 0:
         return [REPRODUCE.format(report=reports[0]), *own[:2]]
     read = stated_direction(reports[0])
     return [read, *own[:2]] if read else own
 
 
-def propose(agent_id: str, agent_type: str, reports: list[str]) -> tuple[Path, str | None]:
+def propose(agent_id: str, instruction: str, reports: list[str]) -> tuple[Path, str | None]:
     """Propose, or collect the stored outcome: the report folder and the accepted direction."""
-    outcome = etal("propose", *directions(agent_id, agent_type, reports)).stdout
+    outcome = etal("propose", *directions(agent_id, instruction, reports)).stdout
     folder = re.search(r"^Report folder: (\S+)$", outcome, flags=re.MULTILINE).group(1)
     accepted = re.search(r"^Accepted direction [^\n]*\n  (.+)$", outcome, flags=re.MULTILINE)
     return Path(folder), accepted and accepted.group(1)
@@ -295,9 +300,10 @@ def write_bad_report(folder: Path, reports: list[str]) -> None:
 
 def play(behaviour: str, resumed: bool) -> str:
     status = etal("status").stdout
-    agent_id, agent_type = re.search(r"^Agent (\w+), type: (\w+)", status).groups()
+    agent_id = re.search(r"^Agent (\w+), type: ", status, flags=re.MULTILINE).group(1)
+    instruction = re.search(r"^Your type's instruction: (.*)$", status, flags=re.MULTILINE)
     reports = look_around()
-    folder, direction = propose(agent_id, agent_type, reports)
+    folder, direction = propose(agent_id, instruction.group(1) if instruction else "", reports)
     if behaviour == "crash":
         print("fake agent: scripted crash", file=sys.stderr)
         sys.exit(3)
@@ -328,8 +334,9 @@ def check_duplicates() -> str:
     """Play the duplicate checker in its workspace and write the verdict file.
 
     The rule: a direction duplicates every report whose `report.md` contains its text (case
-    and white space aside). A Criticize agent's direction that starts with "Reproduce" and
-    names a report of the index is a reproduction, never a duplicate.
+    and white space aside). A direction that starts with "Reproduce" and names a report of the
+    index is a reproduction, never a duplicate, if the instruction of the agent's type mentions
+    reproducing.
     """
 
     def squeeze(text: str) -> str:
@@ -344,7 +351,8 @@ def check_duplicates() -> str:
     for rank, direction in enumerate(proposal["directions"], start=1):
         named = [report for report in bodies if report in direction]
         duplicated = [report for report, body in bodies.items() if squeeze(direction) in body]
-        if proposal["agent_type"] == "criticize" and direction.startswith("Reproduce") and named:
+        reproducing = may_reproduce(proposal["instruction"]) and direction.startswith("Reproduce")
+        if reproducing and named:
             closest += named
             notes.append(f"A deliberate reproduction of {named[0]}.")
         elif duplicated:

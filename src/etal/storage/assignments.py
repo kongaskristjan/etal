@@ -5,7 +5,6 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from etal.storage.agents import AgentType
 from etal.storage.base import StoreBase, utc_now
 
 SCHEMA = """
@@ -27,7 +26,7 @@ class Assignment:
     """`remaining` of the `count` agents are still to be spawned; `cancelled` will not be."""
 
     id: int
-    agent_type: AgentType
+    agent_type: str
     count: int
     remaining: int
     cancelled: int
@@ -38,14 +37,13 @@ class Assignment:
 
 def _assignment(row: sqlite3.Row) -> Assignment:
     values = dict(row)
-    values["agent_type"] = AgentType(values["agent_type"])
     values["report_ids"] = tuple(json.loads(values["report_ids"]))
     return Assignment(**values)
 
 
 class AssignmentsStore(StoreBase):
     def create_assignment(
-        self, *, agent_type: AgentType, count: int, message: str, report_ids: Iterable[str] = ()
+        self, *, agent_type: str, count: int, message: str, report_ids: Iterable[str] = ()
     ) -> Assignment:
         """Queue `count` agents of a type, optionally with reports the human picked for them."""
         with self.db:

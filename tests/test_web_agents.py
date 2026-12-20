@@ -17,9 +17,10 @@ from etal.harness.claude import ClaudeHarness
 from etal.harness.fake import FakeHarness
 from etal.orchestrator.loop import session_log
 from etal.sandbox.subprocess import SubprocessSandbox
-from etal.settings import ModelChoice, current_settings, save_settings
-from etal.storage import AgentStatus, AgentType, DeliveryReason, Usage, Verdict
+from etal.settings import DEFAULT_AGENT_TYPES, ModelChoice, current_settings, save_settings
+from etal.storage import AgentStatus, DeliveryReason, SpecialType, Usage, Verdict
 from etal.web import agent_logs
+from etal.web.ui import type_class
 
 FIXTURES = Path(__file__).parent / "fixtures" / "claude"
 LONG_AGO = "2020-01-01T00:00:00+00:00"
@@ -44,7 +45,7 @@ def client(tmp_path):
         yield client
 
 
-def spawn(storage, kind=AgentType.INDEPENDENT, status=AgentStatus.RESEARCHING, **values):
+def spawn(storage, kind="independent", status=AgentStatus.RESEARCHING, **values):
     """An agent row as the orchestrator leaves it once the agent has started."""
     created = {name: values.pop(name) for name in ("harness", "assignment_id") if name in values}
     agent = storage.create_agent(
@@ -82,15 +83,13 @@ def test_list_with_filters_and_gpu_summary(client):
     storage, pool = client.storage, client.orchestrator.pool
     assert "No agents yet" in client.get("/agents").text
 
-    assignment = storage.create_assignment(agent_type=AgentType.COMPOUND, count=1, message="m")
+    assignment = storage.create_assignment(agent_type="compound", count=1, message="m")
     done = spawn(storage, cost_budget_usd=None, time_budget_s=None)
     report_id = write_report(storage, done, "Warmup helps")
-    failed = spawn(
-        storage, AgentType.CRITICIZE, AgentStatus.FAILED, failure_reason="crashed <script>"
-    )
+    failed = spawn(storage, "criticize", AgentStatus.FAILED, failure_reason="crashed <script>")
     active = spawn(
         storage,
-        type=AgentType.COMPOUND,
+        type="compound",
         accepted_direction="Vary the <b>batch</b> size",
         assignment_id=assignment.id,
     )
@@ -137,6 +136,16 @@ def test_list_with_filters_and_gpu_summary(client):
     assert listed(refreshed) == [("done", done.id)]
     assert '<section id="gpu" class="gpu" aria-label="GPU memory" hx-swap-oob="true">' in refreshed
 
+    # A type that is no longer configured keeps its filter and its colour.
+    gone = spawn(storage, "deep-dive", AgentStatus.DONE)
+    page = client.get("/agents").text
+    options = re.findall(r'<option value="([^"]*)"', page)
+    assert options == ["", "independent", "compound", "criticize", "deep-dive", "overview"]
+    assert f'<span class="tag {type_class("deep-dive")}">deep-dive</span>' in page
+    assert listed(client.get("/agents?type=deep-dive").text) == [("done", gone.id)]
+    assert type_class("overview") == "type-overview"
+    assert len({type_class(kind.name) for kind in DEFAULT_AGENT_TYPES}) == 3
+
     # The report view links to its author and to the agents that read it.
     report = client.get(f"/reports/{report_id}").text
     assert f'agent <a href="/agents/{done.id}">' in report
@@ -147,11 +156,11 @@ def test_agent_view_with_proposals_deliveries_and_prompts(client):
     storage = client.storage
     settings = dataclasses.replace(current_settings(storage)[0], goal="Understand warmup.")
     revision = save_settings(storage, settings)
-    assignment = storage.create_assignment(agent_type=AgentType.CRITICIZE, count=1, message="m")
+    assignment = storage.create_assignment(agent_type="criticize", count=1, message="m")
     reports = [write_report(storage, spawn(storage), f"Report {n}") for n in range(6)]
     agent = spawn(
         storage,
-        AgentType.CRITICIZE,
+        "criticize",
         assignment_id=assignment.id,
         settings_revision_id=revision,
         human_message="Check <i>this</i>.",
@@ -192,7 +201,7 @@ def test_agent_view_with_proposals_deliveries_and_prompts(client):
     assert reasons == [
         "initial subset",
         "requested through a citation",
-        "Compound fallback",
+        "closest report (fallback)",
         "picked by the human",
         "seed for every agent",
         "requested",
@@ -317,7 +326,7 @@ def test_logs_are_translated_by_their_harness(client):
     assert "Duplicate checker's session log" in client.get(f"/agents/{agent.id}").text
     assert "Denied network hosts" not in client.get(f"/agents/{agent.id}").text
 
-    writer = spawn(storage, AgentType.OVERVIEW, status=AgentStatus.FAILED, finished_at=LONG_AGO)
+    writer = spawn(storage, SpecialType.OVERVIEW, status=AgentStatus.FAILED, finished_at=LONG_AGO)
     (storage.logs_dir(writer.id) / "denied-hosts.log").write_text("evil.com\npypi.io\nevil.com\n")
     page = client.get(f"/agents/{writer.id}").text
     assert "Duplicate checker's session log" not in page

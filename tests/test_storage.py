@@ -7,11 +7,10 @@ import pytest
 
 from etal.storage import (
     AgentStatus,
-    AgentType,
     Citation,
     CitationType,
     DeliveryReason,
-    ReportType,
+    SpecialType,
     Storage,
     Usage,
     Verdict,
@@ -24,7 +23,7 @@ def storage(tmp_path):
         yield storage
 
 
-def make_agent(storage, type=AgentType.COMPOUND, **overrides):
+def make_agent(storage, type="compound", **overrides):
     values = {"harness": "fake", "model": "fake-1", "cost_budget_usd": 1.0, "time_budget_s": 60.0}
     return storage.create_agent(type=type, **(values | overrides))
 
@@ -47,7 +46,7 @@ def make_report(storage, tmp_path, agent=None, citations=(), **overrides):
 
 
 def test_agent_lifecycle(storage):
-    agent = make_agent(storage, type=AgentType.INDEPENDENT, human_message="try sparsity")
+    agent = make_agent(storage, type="independent", human_message="try sparsity")
     assert re.fullmatch(r"[0-9a-f]{6}", agent.id)
     assert agent.status is AgentStatus.QUEUED
     assert storage.workspace_dir(agent.id).is_dir()
@@ -58,7 +57,7 @@ def test_agent_lifecycle(storage):
     started = storage.update_agent(agent.id, status=AgentStatus.STARTING, session_id="s1")
     assert started.started_at is not None and started.finished_at is None
 
-    fallen_back = storage.update_agent(agent.id, type=AgentType.COMPOUND)
+    fallen_back = storage.update_agent(agent.id, type="compound")
     assert (fallen_back.type, fallen_back.spawned_type) == ("compound", "independent")
 
     failed = storage.update_agent(agent.id, status=AgentStatus.FAILED, failure_reason="boom")
@@ -93,12 +92,12 @@ def test_store_report_and_citations_in_both_directions(storage, tmp_path):
         storage,
         tmp_path / "seed",
         report_id="seed-5eed00",
-        type=ReportType.SEED,
+        type=SpecialType.SEED,
         agent_id=None,
         give_to_all=True,
     )
     base = make_report(storage, tmp_path)
-    author = make_agent(storage, type=AgentType.CRITICIZE)
+    author = make_agent(storage, type="criticize")
     report = make_report(
         storage,
         tmp_path,
@@ -111,8 +110,8 @@ def test_store_report_and_citations_in_both_directions(storage, tmp_path):
     )
 
     assert seed.agent_id is None and seed.boost == 1.0 and seed.give_to_all
-    assert (seed.type, report.type) == (ReportType.SEED, ReportType.CRITICIZE)
-    assert report.type == AgentType.CRITICIZE and not report.give_to_all
+    assert (seed.type, report.type) == (SpecialType.SEED, "criticize")
+    assert report.type == "criticize" and not report.give_to_all
     assert not storage.set_report_give_to_all(seed.id, False).give_to_all
     seed = storage.get_report(seed.id)
     assert (storage.report_dir(report.id) / "report.md").read_text() == "# Title\n"
@@ -131,7 +130,7 @@ def test_store_report_and_citations_in_both_directions(storage, tmp_path):
     assert storage.citations_to(seed.id) == [Citation(report.id, seed.id, CitationType.RELATES)]
     assert storage.citations_to(report.id) == storage.citations_from(seed.id) == []
 
-    overview = make_report(storage, tmp_path, agent=make_agent(storage, type=AgentType.OVERVIEW))
+    overview = make_report(storage, tmp_path, agent=make_agent(storage, type=SpecialType.OVERVIEW))
     assert storage.list_reports()[-1] == overview
     assert storage.list_research_reports() == [seed, base, report]
 
@@ -174,7 +173,7 @@ def test_report_summaries_count_relationships(storage, tmp_path):
         agent=reader,
         citations=[(old.id, CitationType.BUILDS_UPON), (old.id, CitationType.REUSES)],
     )
-    critic = make_agent(storage, type=AgentType.CRITICIZE)
+    critic = make_agent(storage, type="criticize")
     storage.record_delivery(critic.id, old.id, DeliveryReason.INITIAL)
     storage.record_delivery(critic.id, middle.id, DeliveryReason.CITATION)
     new = make_report(
@@ -253,9 +252,9 @@ def test_proposals_and_checker_verdicts(storage, tmp_path):
 
 def test_assignment_slots_are_taken_oldest_first(storage):
     first = storage.create_assignment(
-        agent_type=AgentType.CRITICIZE, count=2, message="check the baseline", report_ids=["r-1"]
+        agent_type="criticize", count=2, message="check the baseline", report_ids=["r-1"]
     )
-    second = storage.create_assignment(agent_type=AgentType.COMPOUND, count=1, message="go on")
+    second = storage.create_assignment(agent_type="compound", count=1, message="go on")
     assert (first.remaining, first.report_ids) == (2, ("r-1",))
 
     taken = [storage.take_assignment_slot() for _ in range(4)]
@@ -267,7 +266,7 @@ def test_assignment_slots_are_taken_oldest_first(storage):
         None,
     ]
     assert [(a.count, a.remaining) for a in storage.list_assignments()] == [(2, 0), (1, 0)]
-    assert storage.get_assignment(second.id).agent_type is AgentType.COMPOUND
+    assert storage.get_assignment(second.id).agent_type == "compound"
 
 
 def test_settings_revisions(storage):

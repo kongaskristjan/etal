@@ -3,7 +3,6 @@
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 
 import httpx2
 import pytest
@@ -13,11 +12,11 @@ from etal.orchestrator.api import agent_api_router
 from etal.orchestrator.checker import CheckResult
 from etal.orchestrator.gpu import GpuPool
 from etal.reports.ingest import validate_report, write_citations
+from etal.settings import Settings
 from etal.storage import (
     AgentStatus,
-    AgentType,
     DeliveryReason,
-    ReportType,
+    SpecialType,
     Storage,
     Usage,
     Verdict,
@@ -25,7 +24,7 @@ from etal.storage import (
 
 pytestmark = pytest.mark.anyio
 
-SETTINGS = SimpleNamespace(max_report_mb=1, gpu_limit_mb=500)
+SETTINGS = Settings(max_report_mb=1, gpu_limit_mb=500, fallback_type="criticize")
 DIRECTIONS = ["Vary the learning rate", "Vary the batch size", "Vary the initialisation"]
 
 
@@ -46,7 +45,7 @@ class ScriptedChecker:
         return self.result
 
 
-def make_agent(storage, type=AgentType.COMPOUND, **overrides):
+def make_agent(storage, type="compound", **overrides):
     values = {"harness": "fake", "model": "mocked", "cost_budget_usd": 1.0, "time_budget_s": 600.0}
     return storage.create_agent(type=type, **(values | overrides))
 
@@ -61,7 +60,7 @@ def write_report(folder, title="A title", cites=(), abstract="A short summary.")
 
 def make_report(storage, tmp_path, cites=()):
     """Store a report by a fresh, finished agent."""
-    author = make_agent(storage, type=AgentType.INDEPENDENT, status=AgentStatus.DONE)
+    author = make_agent(storage, type="independent", status=AgentStatus.DONE)
     report_id = f"independent-{author.id}"
     folder = tmp_path / "drafts" / report_id
     write_report(folder, title=f"Report {author.id}", cites=cites)
@@ -71,7 +70,7 @@ def make_report(storage, tmp_path, cites=()):
     report = storage.store_report(
         folder,
         report_id=report_id,
-        type=AgentType.INDEPENDENT,
+        type="independent",
         title=result.title,
         abstract=result.abstract,
         agent_id=author.id,
@@ -149,6 +148,7 @@ async def test_status_shows_the_objective_and_the_remaining_budget(client, stora
         "not_proposed",
         None,
     )
+    assert reply["instruction"] == SETTINGS.agent_type("compound").instruction
     assert reply["gpu_limit_mb"] == 500
     unlimited = make_agent(storage, cost_budget_usd=None, time_budget_s=None)
     reply = (await client.get("/agent-api/status", headers=auth(unlimited))).json()
@@ -219,7 +219,7 @@ async def test_reports_are_fetched_only_along_citation_links(client, storage, tm
 
 async def test_propose_accepts_the_first_non_duplicate(client, storage, checker, tmp_path):
     prior = make_report(storage, tmp_path)
-    agent = make_agent(storage, type=AgentType.INDEPENDENT)
+    agent = make_agent(storage, type="independent")
     refused = await propose(client, agent, DIRECTIONS[:2])
     assert refused.status_code == 422 and "3 to 5" in refused.json()["detail"]
 
@@ -243,7 +243,7 @@ async def test_propose_accepts_the_first_non_duplicate(client, storage, checker,
     stored = storage.get_agent(agent.id)
     assert (stored.status, stored.type, stored.accepted_direction) == (
         AgentStatus.RESEARCHING,
-        AgentType.INDEPENDENT,
+        "independent",
         DIRECTIONS[1],
     )
     assert storage.list_proposals(agent.id)[0].closest_report_ids == (prior.id,)
@@ -252,32 +252,33 @@ async def test_propose_accepts_the_first_non_duplicate(client, storage, checker,
     assert storage.deliveries_to_agent(agent.id) == []
 
 
-async def test_all_duplicates_turn_the_agent_into_a_compound_agent(
+async def test_all_duplicates_turn_the_agent_into_one_of_the_fallback_type(
     client, storage, checker, tmp_path
 ):
     closest = [make_report(storage, tmp_path), make_report(storage, tmp_path)]
-    agent = make_agent(storage, type=AgentType.INDEPENDENT)
+    agent = make_agent(storage, type="independent")
     checker.result = CheckResult(None, ["dup"] * 3, [r.id for r in closest])
     reply = (await propose(client, agent)).json()
 
     assert (reply["proposal"], reply["type"], reply["direction"]) == (
-        "compound_fallback",
-        "compound",
+        "fallback",
+        "criticize",
         None,
     )
-    assert reply["report_folder"] == f"reports/compound-{agent.id}/"
+    assert reply["instruction"] == SETTINGS.agent_type("criticize").instruction
+    assert reply["report_folder"] == f"reports/criticize-{agent.id}/"
     assert reply["closest_reports"] == [{"id": r.id, "title": r.title} for r in closest]
     stored = storage.get_agent(agent.id)
     assert (stored.type, stored.spawned_type, stored.status) == (
-        AgentType.COMPOUND,
-        AgentType.INDEPENDENT,
+        "criticize",
+        "independent",
         AgentStatus.RESEARCHING,
     )
     assert {p.verdict for p in storage.list_proposals(agent.id)} == {Verdict.DUPLICATE}
     for report in closest:
         assert (workspace_reports(storage, agent) / report.id / "report.md").is_file()
-    assert [d.reason for d in storage.deliveries_to_agent(agent.id)] == ["compound_fallback"] * 2
-    assert (workspace_reports(storage, agent) / f"compound-{agent.id}" / "code").is_dir()
+    assert [d.reason for d in storage.deliveries_to_agent(agent.id)] == ["fallback"] * 2
+    assert (workspace_reports(storage, agent) / f"criticize-{agent.id}" / "code").is_dir()
 
 
 async def test_propose_again_waits_for_the_same_check(client, storage, checker):
@@ -349,7 +350,7 @@ async def test_submit_lists_problems_then_stores_the_report(client, storage, tmp
 
     report = storage.get_report(report_id)
     assert (report.type, report.title, report.abstract, report.agent_id) == (
-        AgentType.COMPOUND,
+        "compound",
         "My finding",
         "A short summary.",
         agent.id,
@@ -376,7 +377,7 @@ async def test_overview_agent_has_its_own_rules_and_its_report_is_hidden_from_ag
 ):
     first = make_report(storage, tmp_path)
     second = make_report(storage, tmp_path, cites=[(first.id, "reproduces")])
-    writer = make_agent(storage, type=AgentType.OVERVIEW)
+    writer = make_agent(storage, type=SpecialType.OVERVIEW)
     report_id = f"overview-{writer.id}"
 
     async def call(agent, method, path):
@@ -405,7 +406,7 @@ async def test_overview_agent_has_its_own_rules_and_its_report_is_hidden_from_ag
     )
     reply = (await call(writer, "POST", "/submit")).json()
     assert (reply["accepted"], reply["report"]) == (True, report_id)
-    assert storage.get_report(report_id).type == ReportType.OVERVIEW
+    assert storage.get_report(report_id).type == SpecialType.OVERVIEW
     assert storage.get_agent(writer.id).status == AgentStatus.DONE
     assert len(storage.citations_from(report_id)) == 2
     assert [c.source_id for c in storage.citations_to(first.id)] == [second.id]

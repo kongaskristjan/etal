@@ -38,11 +38,10 @@ from etal.reports.ingest import validate_report, write_citations
 from etal.storage import (
     Agent,
     AgentStatus,
-    AgentType,
     DeliveryReason,
     Proposal,
     Report,
-    ReportType,
+    SpecialType,
     Storage,
     Usage,
     Verdict,
@@ -115,9 +114,9 @@ def clear_workspace(storage: Storage, agent: Agent) -> None:
 def can_write(storage: Storage, agent: Agent) -> bool:
     """Whether the agent has its report folder: an overview agent from the start, a researcher
     once its proposal is decided."""
-    decided = ("accepted", "compound_fallback")
+    decided = ("accepted", "fallback")
     return (
-        agent.type == AgentType.OVERVIEW
+        agent.type == SpecialType.OVERVIEW
         or proposal_state(storage.list_proposals(agent.id)) in decided
     )
 
@@ -145,7 +144,7 @@ def remaining_budget(storage: Storage, agent: Agent) -> dict[str, float | None]:
 
 def proposal_state(proposals: list[Proposal]) -> str:
     """Where an agent's proposal stands: `not_proposed`, `checking`, `accepted` or
-    `compound_fallback` (every direction was a duplicate)."""
+    `fallback` (every direction was a duplicate)."""
     verdicts = {proposal.verdict for proposal in proposals}
     if not proposals:
         return "not_proposed"
@@ -153,7 +152,7 @@ def proposal_state(proposals: list[Proposal]) -> str:
         return "checking"
     if Verdict.ACCEPTED in verdicts:
         return "accepted"
-    return "compound_fallback"
+    return "fallback"
 
 
 class ProposeRequest(BaseModel):
@@ -170,7 +169,8 @@ def agent_api_router(
     """The agent API, including the GPU lease endpoint, as one router to mount in the app.
 
     `settings()` returns the current swarm settings; `max_report_mb` and `gpu_limit_mb` are
-    read from it on every request. `on_submitted(agent_id)` is called once an agent's report
+    read from it on every request, the agent types' instructions and the fallback type when
+    they are needed. `on_submitted(agent_id)` is called once an agent's report
     is stored.
     """
     checks: dict[str, asyncio.Task[bool]] = {}
@@ -212,12 +212,12 @@ def agent_api_router(
     def visible(report_id: str) -> Report | None:
         """The report, unless it is an overview: those do not exist for agents."""
         report = storage.get_report(report_id)
-        return report if report and report.type != ReportType.OVERVIEW else None
+        return report if report and report.type != SpecialType.OVERVIEW else None
 
     def require_report(agent: Agent, report_id: str) -> Report:
         """A report the agent has: one delivered to it, or any report for an overview agent."""
         report = visible(report_id)
-        has_all = agent.type == AgentType.OVERVIEW
+        has_all = agent.type == SpecialType.OVERVIEW
         if report is None or not (has_all or report_id in delivered_ids(agent.id)):
             raise HTTPException(
                 404,
@@ -233,9 +233,11 @@ def agent_api_router(
             storage.update_agent(agent_id, status=status)
 
     def situation(agent: Agent) -> dict[str, Any]:
+        kind = settings().agent_type(agent.type)
         return {
             "agent_id": agent.id,
             "type": agent.type,
+            "instruction": kind.instruction if kind else None,
             "status": agent.status,
             "failure_reason": agent.failure_reason,
             "proposal": proposal_state(storage.list_proposals(agent.id)),
@@ -253,7 +255,8 @@ def agent_api_router(
         closest_report_ids: list[str],
         direction: str | None,
     ) -> None:
-        """Make the outcome of a proposal final: the direction, or the Compound fallback.
+        """Make the outcome of a proposal final: the direction, or the fallback type with
+        the closest reports.
 
         The verdicts are written last: their presence marks the outcome as stored, so a failure
         on the way leaves the proposal pending and it is checked again.
@@ -261,9 +264,9 @@ def agent_api_router(
         changes: dict[str, Any] = {"accepted_direction": direction}
         closest_report_ids = [r for r in closest_report_ids if storage.get_report(r)]
         if direction is None:
-            changes["type"] = AgentType.COMPOUND
+            changes["type"] = settings().fallback_type
             for report_id in closest_report_ids:
-                deliver_report(storage, agent_id, report_id, DeliveryReason.COMPOUND_FALLBACK)
+                deliver_report(storage, agent_id, report_id, DeliveryReason.FALLBACK)
         create_report_folder(storage, storage.update_agent(agent_id, **changes))
         advance(agent_id, AgentStatus.RESEARCHING)
         for rank, verdict in verdicts.items():
@@ -327,7 +330,7 @@ def agent_api_router(
 
     @api.get("/reports")
     async def reports(agent: Caller) -> dict[str, Any]:
-        if agent.type == AgentType.OVERVIEW:
+        if agent.type == SpecialType.OVERVIEW:
             raise HTTPException(
                 409,
                 "As the overview agent you have every report: `index.json` lists them and "
@@ -366,7 +369,7 @@ def agent_api_router(
     async def fetch(report_id: str, agent: Caller) -> dict[str, Any]:
         require_running(agent)
         report = visible(report_id)
-        any_report = agent.type == AgentType.OVERVIEW
+        any_report = agent.type == SpecialType.OVERVIEW
         if report is None:
             listed = "`index.json`" if any_report else "`etal citations <report>`"
             raise HTTPException(
@@ -394,7 +397,7 @@ def agent_api_router(
     @api.post("/propose")
     async def propose(body: ProposeRequest, agent: Caller) -> dict[str, Any]:
         require_running(agent)
-        if agent.type == AgentType.OVERVIEW:
+        if agent.type == SpecialType.OVERVIEW:
             raise HTTPException(
                 409,
                 "An overview agent proposes no direction. Write the overview in "
@@ -455,7 +458,7 @@ def agent_api_router(
         folder = storage.workspace_dir(agent.id) / WORKSPACE_REPORTS / report_id
         reports_root: Path = storage.report_dir(report_id).parent
         result = validate_report(folder, reports_root, int(settings().max_report_mb * 2**20))
-        overview = agent.type == AgentType.OVERVIEW
+        overview = agent.type == SpecialType.OVERVIEW
         cited = {citation.target for citation in result.citations}
         not_given = set() if overview else cited - delivered_ids(agent.id)
         problems = result.problems + [

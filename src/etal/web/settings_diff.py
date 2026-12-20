@@ -44,15 +44,19 @@ def grouped_leaves(settings: Settings) -> list[tuple[str, list[Leaf]]]:
 
 
 def changes(old: Settings, new: Settings) -> list[Change]:
-    """The displayed values in which `new` differs from `old`, in form order."""
+    """The displayed values in which `new` differs from `old`, in form order, then those only
+    `old` has (eg. of a deleted agent type). A missing value is "none", a missing text empty."""
     before = {leaf.label: leaf for _, leaves in grouped_leaves(old) for leaf in leaves}
+    after = {leaf.label: leaf for _, leaves in grouped_leaves(new) for leaf in leaves}
     found = []
-    for _, leaves in grouped_leaves(new):
-        for leaf in leaves:
-            was = before[leaf.label].text
-            if leaf.text != was:
-                kind = "state" if leaf.label == STATE else ("text" if leaf.long else "value")
-                found.append(Change(leaf.label, was, leaf.text, kind))
+    for label in after | before:
+        leaf = after.get(label) or before[label]
+        missing = "" if leaf.long else "none"
+        was = before[label].text if label in before else missing
+        now = after[label].text if label in after else missing
+        if now != was:
+            kind = "state" if label == STATE else ("text" if leaf.long else "value")
+            found.append(Change(label, was, now, kind))
     return found
 
 

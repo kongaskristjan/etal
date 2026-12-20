@@ -18,8 +18,8 @@
       </li>
       {% endfor %}
     </ol>
-    {% if proposal_state == "compound_fallback" %}
-    <p class="note">Every direction was a duplicate, so the agent continues as a Compound agent on the closest reports.</p>
+    {% if proposal_state == "fallback" %}
+    <p class="note">Every direction was a duplicate, so the agent continues as a {{ agent.type }} agent on the closest reports.</p>
     {% endif %}
     {% if closest %}
     <h3>Closest reports named by the checker</h3>

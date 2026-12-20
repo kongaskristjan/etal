@@ -59,15 +59,16 @@ question and how you would investigate it, understandable on its own.
 The orchestrator compares them with all prior research, including reports you were not given,
 and accepts your first direction that is not a duplicate. The command waits for that decision,
 which can take several minutes, then prints the direction you must pursue and your report
-folder. If all your directions are duplicates you continue as a Compound agent instead: the
-closest prior reports are copied into reports/ for you to build on.
+folder. If all your directions are duplicates you continue as an agent of another type
+instead, on the closest prior reports, which are copied into reports/ for you.
 
 You propose once; a proposal cannot be changed. If the command is cut off (eg. by a timeout
 of your shell tool), run it again unchanged: it goes on waiting for the same decision.
 
-A Criticize agent may propose to reproduce a result: a direction that says so and names the
-report (eg. "Reproduce the warmup result of compound-1a2b3c with 5 new seeds") is not a
-duplicate. Cite that report with the type `reproduces` in your report.
+If the instruction of your agent type (see `etal status`) lets you reproduce results, you
+may propose to reproduce one: a direction that says so and names the report (eg. "Reproduce
+the warmup result of compound-1a2b3c with 5 new seeds") is not a duplicate. Cite that report
+with the type `reproduces` in your report.
 """
 
 SUBMIT_HELP = """\
@@ -200,6 +201,8 @@ def cmd_status(args: argparse.Namespace) -> int:
     reply = call("GET", "/status")
     finished = reply["status"] in ("done", "failed")
     print(f"Agent {reply['agent_id']}, type: {reply['type']}")
+    if reply["instruction"] and not finished:
+        print(f"Your type's instruction: {reply['instruction']}")
     if reply["status"] == "failed":
         print(f"The orchestrator has stopped this agent ({reply['failure_reason']}). Stop working.")
     elif reply["submitted_report"]:
@@ -213,11 +216,6 @@ def cmd_status(args: argparse.Namespace) -> int:
         print("\n".join(report_folder_lines(reply)))
     elif reply["proposal"] == "not_proposed":
         print(f"Direction: none yet. Look around, then run: {PROPOSE_EXAMPLE}")
-        if reply["type"] == "criticize":
-            print(
-                "As a Criticize agent you may propose to reproduce a result: say so in the "
-                "direction and name the report."
-            )
         print("Report folder: named once your direction is accepted.")
     elif reply["proposal"] == "checking":
         print(
@@ -230,8 +228,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         else:
             print(
                 "Direction: none accepted, because all your directions duplicate prior "
-                "research. Build on the reports you were given instead (`etal reports`): run "
-                "follow-up experiments that explain or improve their results."
+                "research. Work on the closest reports you were given instead (`etal reports`), "
+                "as your type's instruction says."
             )
         print("\n".join(report_folder_lines(reply)))
     if not finished and reply["type"] != "overview":
@@ -314,10 +312,11 @@ def cmd_propose(args: argparse.Namespace) -> int:
     else:
         print("None of your directions is accepted: they all duplicate prior research.")
         print("\n".join(duplicates))
+        print(f"\nYou are now a {reply['type']} agent. Your new type's instruction:")
+        print(f"  {reply['instruction'] or 'none'}")
         print(
-            "\nYou are now a Compound agent. Drop your directions and build on the closest "
-            "prior reports instead: read them, then run follow-up experiments that explain or "
-            "improve their results."
+            "Drop your directions and work on the closest prior reports instead, as that "
+            "instruction says:"
         )
         for report in reply["closest_reports"]:
             print(f"  {report['id']}  {report['title']}")

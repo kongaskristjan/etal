@@ -34,7 +34,7 @@
         <td class="col-direction">
           {% if a.accepted_direction %}<p class="direction" title="{{ a.accepted_direction }}">{{ a.accepted_direction }}</p>
           {% elif a.type == "overview" %}<p class="direction dim">Writes an overview of all reports; it proposes no direction.</p>
-          {% elif a.status in ("researching", "wrapping_up", "done") %}<p class="direction dim">Every proposed direction was a duplicate: compounds on the closest reports.</p>
+          {% elif a.status in ("researching", "wrapping_up", "done") %}<p class="direction dim">Every proposed direction was a duplicate: continues on the closest reports.</p>
           {% elif a.status == "proposing" %}<p class="direction dim">Proposed; waits for the duplicate checker.</p>
           {% elif a.status == "failed" %}<p class="direction dim">No direction was accepted.</p>
           {% else %}<p class="direction dim">Has not proposed yet.</p>{% endif %}

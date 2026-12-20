@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from etal.harness.credentials import missing_api_keys
 from etal.harness.models import CURRENT_MODELS
-from etal.settings import REGULAR_TYPES, Settings, SettingsError, current_settings
+from etal.settings import Settings, SettingsError, current_settings
 from etal.storage import SettingsRevision, Storage
 from etal.web.settings_diff import Change, changes, grouped_leaves, line_diff
 from etal.web.settings_form import (
@@ -95,7 +95,7 @@ def _form_page(
         "recent": history[: -RECENT_REVISIONS - 1 : -1],
         "revision_count": len(history),
         "options": {
-            "types": REGULAR_TYPES,
+            "field_problems": field_problems,
             "harnesses": tuple(request.app.state.orchestrator.harnesses),
             "models": CURRENT_MODELS,
             # The API keys that agents of the harnesses in the form would lack.

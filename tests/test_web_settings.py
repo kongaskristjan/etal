@@ -9,8 +9,15 @@ from fastapi.testclient import TestClient
 
 from etal.app import create_app
 from etal.config import Config
-from etal.settings import ModelChoice, Settings, current_settings, save_settings
-from etal.storage import AgentStatus, AgentType, Usage
+from etal.settings import (
+    DEFAULT_AGENT_TYPES,
+    AgentType,
+    ModelChoice,
+    Settings,
+    current_settings,
+    save_settings,
+)
+from etal.storage import AgentStatus, Usage
 from etal.web.settings_diff import line_diff
 from etal.web.settings_form import FIELDS, to_form
 
@@ -49,7 +56,9 @@ def test_form_covers_every_setting_and_shows_the_values_in_effect(client):
     assert '<a href="/settings" aria-current="page">Settings</a>' in page
     assert "The defaults are in effect" in page
     assert 'name="concurrency" value="2"' in page
-    assert 'name="type_probabilities.compound" value="40"' in page
+    assert 'name="agent_types.1.name" value="compound"' in page
+    assert 'name="agent_types.1.weight" value="40"' in page
+    assert '<option value="compound" selected>compound</option>' in page
     assert 'name="cost_budget_usd" value="" placeholder="no limit"' in page
     assert '<option value="fake" selected>fake</option>' in page
     assert 'name="models.0.model" value="mocked"' in page
@@ -71,9 +80,7 @@ def test_save_creates_a_revision_that_is_in_effect(client):
             "goal": f"  {GOAL}\r\nIn two lines. ",
             "time_budget_s": "900",
             "spend_cap_usd": "50",
-            "type_probabilities.independent": "1",
-            "type_probabilities.compound": "1",
-            "type_probabilities.criticize": "2",
+            "agent_types.2.weight": "2",
             "models.0.weight": "2",
             "models.3.harness": "claude",
             "models.3.model": "claude-opus-4-8",
@@ -85,7 +92,7 @@ def test_save_creates_a_revision_that_is_in_effect(client):
     assert revision_id == 1
     assert settings.goal == f"{GOAL}\nIn two lines."
     assert (settings.time_budget_s, settings.spend_cap_usd) == (900, 50)
-    assert settings.type_probabilities[AgentType.CRITICIZE] == 0.5
+    assert settings.agent_types[2].weight == 2
     assert settings.models == (
         ModelChoice("fake", "mocked", 2.0),
         ModelChoice("claude", "claude-opus-4-8", 1.0),
@@ -93,7 +100,7 @@ def test_save_creates_a_revision_that_is_in_effect(client):
 
     page = client.get(response.headers["location"]).text
     assert 'Saved as <a href="/settings/revisions/1">revision 1</a>, now in effect.' in page
-    assert 'name="type_probabilities.criticize" value="50"' in page
+    assert 'name="agent_types.2.weight" value="2"' in page
     assert 'name="models.1.model" value="claude-opus-4-8"' in page
 
 
@@ -210,13 +217,13 @@ def test_unchanged_save_creates_no_revision(client):
     assert response.headers["location"] == "/settings?unchanged=1"
     assert "Nothing was changed" in client.get(response.headers["location"]).text
 
-    # Probabilities are shown rounded; saving the form as shown must not store the rounding.
-    sevenths = {"independent": 1, "compound": 2, "criticize": 4}
-    uneven = Settings.from_dict({"goal": GOAL, "type_probabilities": sevenths})
+    # Weights are shown rounded; saving the form as shown must not store the rounding.
+    third = dataclasses.replace(DEFAULT_AGENT_TYPES[0], weight=1 / 3)
+    uneven = Settings(goal=GOAL, agent_types=(third, *DEFAULT_AGENT_TYPES[1:]))
     save_settings(client.storage, uneven)
-    assert 'name="type_probabilities.independent" value="14.3"' in client.get("/settings").text
+    assert 'name="agent_types.0.weight" value="0.333333333333"' in client.get("/settings").text
     assert save(client, concurrency="3").headers["location"] == "/settings?saved=3"
-    assert current_settings(client.storage)[0].type_probabilities == uneven.type_probabilities
+    assert current_settings(client.storage)[0].agent_types == uneven.agent_types
     assert save(client).headers["location"] == "/settings?unchanged=1"
     assert len(revisions(client)) == 3
 
@@ -225,7 +232,7 @@ def test_revisions_show_what_changed(client):
     save(client, goal=f"{GOAL}\nUse three seeds.")
     save(client, goal=f"{GOAL}\nUse five seeds.", concurrency="4")
     agent = client.storage.create_agent(
-        type=AgentType.INDEPENDENT,
+        type="independent",
         harness="fake",
         model="mocked",
         cost_budget_usd=5.0,
@@ -305,7 +312,7 @@ def test_header_shows_the_swarm_state_and_live_numbers_on_every_page(client):
     )
     agents = [
         client.storage.create_agent(
-            type=AgentType.INDEPENDENT,
+            type="independent",
             harness="fake",
             model="mocked",
             cost_budget_usd=5.0,
@@ -326,11 +333,17 @@ def test_header_shows_the_swarm_state_and_live_numbers_on_every_page(client):
     assert 'class="swarm swarm-capped"' in control and "Spend cap reached" in control
 
 
-def test_header_shows_why_the_orchestrator_paused_the_swarm(client):
+def test_header_shows_why_the_orchestrator_paused_the_swarm_or_spawns_nothing(client):
     reason = "Paused after 3 failed agents in a row. Last failure: Not logged in"
     client.app.state.orchestrator.pause_reason = reason
     control = client.get("/settings/swarm").text
     assert f'<span class="swarm-reason" title="{reason}">{reason}</span>' in control
+
+    save_settings(client.storage, Settings(goal=GOAL, running=True))
+    idle = "No agent can be spawned: every agent type with a weight needs more reports"
+    client.app.state.orchestrator.idle_reason = idle
+    control = client.get("/settings/swarm").text
+    assert f'<span class="swarm-reason" title="{idle}">{idle}</span>' in control
 
 
 def test_start_and_pause_flip_running_as_revisions(client):
@@ -383,3 +396,61 @@ def test_network_allowlist_is_edited_one_host_per_line(client):
         "example.com",
     )
     assert "pypi.org\narxiv.org\nexample.com</textarea>" in client.get("/settings").text
+
+
+def without_type(form, number):
+    return {
+        key: value for key, value in form.items() if not key.startswith(f"agent_types.{number}.")
+    }
+
+
+def test_agent_types_are_added_and_removed_and_show_in_the_revisions(client):
+    save(client, goal=GOAL)
+    form = without_type(to_form(current_settings(client.storage)[0]), 0) | {"base": "1"}
+    added = {"name": " Deep-Dive", "instruction": "Dig.\r\nThen dig more.", "weight": "5"}
+    added |= {"reports": "2", "min_reports": "1"}
+    form |= {f"agent_types.7.{part}": value for part, value in added.items()}
+    response = client.post("/settings", data=form | {"fallback_type": "deep-dive"})
+    assert response.headers["location"] == "/settings?saved=2"
+    settings = current_settings(client.storage)[0]
+    assert [kind.name for kind in settings.agent_types] == ["compound", "criticize", "deep-dive"]
+    assert settings.agent_types[2] == AgentType("deep-dive", "Dig.\nThen dig more.", 5, 2, 1)
+    assert settings.fallback_type == "deep-dive"
+
+    page = client.get("/settings").text
+    assert 'name="agent_types.2.name" value="deep-dive"' in page
+    assert '<option value="deep-dive" selected>deep-dive</option>' in page
+
+    view = client.get("/settings/revisions/2").text
+    names = 'independent, compound, criticize</span> <span class="arrow">→</span> '
+    assert names + '<span class="new">compound, criticize, deep-dive</span>' in view
+    assert "<h3>Agent type deep-dive: instruction</h3>" in view
+    assert '<div class="line add">Then dig more.</div>' in view
+    assert "<h3>Agent type independent: instruction</h3>" in view
+    assert '<div class="line del">Uncover and understand' in view
+    listing = client.get("/settings/revisions").text
+    assert '<span class="chip">Fallback type <b>compound → deep-dive</b></span>' in listing
+
+
+def test_agent_type_problems_are_shown_at_their_card(client):
+    form = to_form(Settings()) | {"base": ""}
+    bad = form | {
+        "agent_types.1.name": "a/b",
+        "agent_types.2.name": "independent",
+        "agent_types.2.reports": "-1",
+    }
+    response = client.post("/settings", data=bad)
+    assert response.status_code == 422
+    page = response.text
+    assert '<a href="#agent_types">Agent type 2: `a/b` cannot be a name.' in page
+    cards = page.split('<fieldset class="type-card')[1:]
+    assert cards[0].startswith('" aria-label="Agent type independent"')
+    assert cards[1].startswith(' invalid"') and "Agent type 2: `a/b` cannot be a name." in cards[1]
+    assert "Agent type 3: `independent` is also the name of agent type 1" in cards[2]
+    assert "Agent type 3: the number of prior reports must be 0 or greater." in cards[2]
+    assert '<a href="#fallback_type">Fallback type: `compound` is not in the list' in page
+    assert '<option value="compound" selected>compound (not listed)</option>' in page
+    assert revisions(client) == []
+
+    response = client.post("/settings", data={"base": "", "fallback_type": "compound"})
+    assert "Keep at least one agent type." in response.text

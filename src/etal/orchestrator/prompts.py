@@ -5,7 +5,7 @@ module adds the per-agent facts."""
 from collections.abc import Sequence
 
 from etal.settings import Settings
-from etal.storage import Agent, AgentType
+from etal.storage import Agent
 
 NOT_SUBMITTED_MESSAGE = (
     "Your session ended, but you have not submitted a report, so your work is not finished and "
@@ -26,9 +26,10 @@ def agent_prompt(settings: Settings, agent: Agent, seeds: Sequence[str] = ()) ->
     """The prompt that starts a researcher's session; `seeds` are the ids of the seed reports
     it was given as a baseline."""
     sections = [settings.agent_instructions, *_goal(settings)]
+    kind = settings.agent_type(agent.type)
     sections.append(
-        f"## Your objective\n\nYour agent type is {agent.type.capitalize()}. "
-        f"{settings.type_objectives[agent.type]}"
+        f"## Your objective\n\nYour agent type is {agent.type}."
+        + (f" {kind.instruction}" if kind else "")
     )
     if seeds:
         folders = " and ".join(f"`reports/{seed}/`" for seed in seeds)
@@ -98,12 +99,16 @@ def wrap_up_message(settings: Settings, agent: Agent) -> str:
     )
 
 
-def checker_prompt(settings: Settings, agent_type: AgentType, directions: Sequence[str]) -> str:
-    """The prompt of a duplicate check: the editable instructions, then the proposal."""
+def checker_prompt(settings: Settings, agent_type: str, directions: Sequence[str]) -> str:
+    """The prompt of a duplicate check: the editable instructions, then the proposal with the
+    instruction of the proposing agent's type, which may let it reproduce results."""
     ranked = "\n".join(f"{rank}. {text}" for rank, text in enumerate(directions, start=1))
+    kind = settings.agent_type(agent_type)
+    instruction = f" Its type's instruction: {kind.instruction}" if kind else ""
     return (
         f"{settings.checker_prompt}\n\n## The proposal\n\n"
-        f"Proposed by an agent of type {agent_type.capitalize()}, best first:\n\n{ranked}\n"
+        f"Proposed by an agent of type {agent_type}.{instruction}\n\n"
+        f"Its directions, best first:\n\n{ranked}\n"
     )
 
 

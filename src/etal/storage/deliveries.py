@@ -21,7 +21,8 @@ CREATE INDEX IF NOT EXISTS deliveries_report ON deliveries(report_id);
 class DeliveryReason(StrEnum):
     INITIAL = "initial"
     CITATION = "citation"
-    COMPOUND_FALLBACK = "compound_fallback"
+    FALLBACK = "fallback"
+    """A closest report of an agent whose directions were all duplicates."""
     ASSIGNMENT = "assignment"
     SEED = "seed"
     """A seed report the human gives to every agent."""

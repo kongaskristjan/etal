@@ -22,7 +22,7 @@
 {%- endmacro %}
 
 {% macro type_change(agent) -%}
-{% if agent.type != agent.spawned_type %}<span class="was" title="Spawned as {{ agent.spawned_type }}. Every direction it proposed was a duplicate, so it continues as a Compound agent on the closest reports.">was {{ agent.spawned_type }}</span>{% endif %}
+{% if agent.type != agent.spawned_type %}<span class="was" title="Spawned as {{ agent.spawned_type }}. Every direction it proposed was a duplicate, so it continues as a {{ agent.type }} agent on the closest reports.">was {{ agent.spawned_type }}</span>{% endif %}
 {%- endmacro %}
 
 {# What the agent holds of the GPU or waits for right now, else what it has used. #}

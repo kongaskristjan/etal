@@ -1,4 +1,4 @@
-{% macro type_tag(type) %}<span class="tag tag-{{ type }}">{{ type }}</span>{% endmacro %}
+{% macro type_tag(type) %}<span class="tag {{ type | type_class }}">{{ type }}</span>{% endmacro %}
 
 {% macro citation_chip(type, label, count=none) -%}
 <span class="chip chip-{{ type | replace(' ', '-') }}" title="{{ type }}">{{ label }}{% if count is not none %} <b>{{ count }}</b>{% endif %}</span>

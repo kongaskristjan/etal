@@ -44,13 +44,13 @@ class CheckResult:
 
     accepted_rank: int | None
     """1-based rank of the first direction that does not duplicate prior research; None if
-    all of them do, which turns the agent into a Compound agent."""
+    all of them do, which turns the agent into one of the fallback type."""
     notes: Sequence[str] = ()
     """One remark per direction in rank order, shown to the agent. May be shorter than the
     directions; remarks on ranks after the accepted one are dropped."""
     closest_report_ids: Sequence[str] = ()
     """The prior reports closest to the duplicates. When nothing is accepted they are given to
-    the agent to compound on."""
+    the agent to continue on."""
 
 
 class Checker(Protocol):
@@ -247,6 +247,11 @@ class SessionChecker:
         workspace = self._storage.agent_dir(agent.id) / CHECKER_DIR
         shutil.rmtree(workspace, ignore_errors=True)
         write_library(self._storage, workspace, reports)
-        proposal = {"agent_type": agent.type, "directions": list(directions)}
+        kind = self._settings().agent_type(agent.type)
+        proposal = {
+            "agent_type": agent.type,
+            "instruction": kind.instruction if kind else "",
+            "directions": list(directions),
+        }
         (workspace / PROPOSAL_FILE).write_text(json.dumps(proposal, indent=1))
         return workspace

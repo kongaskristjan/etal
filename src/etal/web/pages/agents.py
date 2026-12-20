@@ -22,14 +22,14 @@ from etal.settings import current_settings, settings_at
 from etal.storage import (
     TERMINAL_STATUSES,
     Agent,
-    AgentType,
     DeliveryReason,
     Report,
+    SpecialType,
     Storage,
     Usage,
 )
 from etal.web import agent_logs
-from etal.web.ui import NavEntry, get_storage, gpu_time, render, templates
+from etal.web.ui import NavEntry, get_storage, gpu_time, render, templates, type_choices
 
 NAV = NavEntry("Agents", "/agents", order=20)
 router = APIRouter(prefix="/agents")
@@ -53,8 +53,8 @@ REASONS = {
         "requested through a citation",
         "Fetched by the agent: it cites, or is cited by, a report the agent had",
     ),
-    DeliveryReason.COMPOUND_FALLBACK: (
-        "Compound fallback",
+    DeliveryReason.FALLBACK: (
+        "closest report (fallback)",
         "Every proposed direction was a duplicate; the checker named this as a closest report",
     ),
     DeliveryReason.SEED: ("seed for every agent", "A seed report that you give to every agent"),
@@ -150,7 +150,10 @@ async def agent_list(
         "refresh_url": f"{router.prefix}?{query}" if query else router.prefix,
         "all_url": f"{router.prefix}?{urlencode(filters | {'all': '1'})}",
         "groups": GROUPS,
-        "types": list(AgentType),
+        "types": type_choices(
+            (kind.name for kind in current_settings(storage)[0].agent_types),
+            [SpecialType.OVERVIEW, *(agent.type for agent in agents)],
+        ),
         "gpu": gpu,
         "partial": partial,
     }
@@ -205,7 +208,7 @@ async def agent_view(request: Request, agent_id: str) -> HTMLResponse:
             if delivery.report_id in summaries
         ],
         "documents": documents,
-        "checker_log": agent.type != AgentType.OVERVIEW
+        "checker_log": agent.type != SpecialType.OVERVIEW
         and (live or (folder / agent_logs.FILES[CHECKER_LOG]).is_file()),
         "denied_hosts": agent_logs.denied_hosts(folder / agent_logs.FILES["denied-hosts.log"]),
         "partial": partial,

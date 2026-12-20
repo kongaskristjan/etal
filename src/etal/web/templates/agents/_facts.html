@@ -33,7 +33,7 @@
       <dd>
         {% if a.accepted_direction %}{{ a.accepted_direction }}
         {% elif a.type == "overview" %}<span class="dim">None: an overview agent proposes no direction.</span>
-        {% elif proposal_state == "compound_fallback" %}<span class="dim">None: every proposed direction was a duplicate, so the agent compounds on the closest reports.</span>
+        {% elif proposal_state == "fallback" %}<span class="dim">None: every proposed direction was a duplicate, so the agent continues as a {{ a.type }} agent on the closest reports.</span>
         {% elif proposal_state == "checking" and live %}<span class="dim">The duplicate checker is judging the proposal.</span>
         {% elif live %}<span class="dim">Has not proposed yet.</span>
         {% else %}<span class="dim">None.</span>{% endif %}

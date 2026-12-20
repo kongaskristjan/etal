@@ -24,7 +24,7 @@ from etal.harness.credentials import (
     shared_login_volumes,
 )
 from etal.settings import current_settings, save_settings
-from etal.storage import AgentStatus, AgentType, Storage
+from etal.storage import AgentStatus, Storage
 
 pytestmark = pytest.mark.anyio
 
@@ -104,7 +104,7 @@ def test_host_login_is_mounted_over_a_placeholder_only_while_shared(tmp_path):
 def test_denied_hosts_are_logged_per_agent(tmp_path):
     with Storage(tmp_path) as storage:
         agent = storage.create_agent(
-            type=AgentType.INDEPENDENT, harness="fake", model="mocked",
+            type="independent", harness="fake", model="mocked",
             cost_budget_usd=1.0, time_budget_s=60.0,
         )  # fmt: skip
         log = denied_host_logger(storage)

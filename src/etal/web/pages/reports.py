@@ -18,16 +18,15 @@ from etal.settings import current_settings
 from etal.storage import (
     TERMINAL_STATUSES,
     Agent,
-    AgentType,
     Citation,
     CitationType,
     ReportSummary,
-    ReportType,
+    SpecialType,
     Storage,
 )
 from etal.web import report_files
 from etal.web.markdown import IFRAME_SANDBOX, render_markdown, render_report
-from etal.web.ui import NavEntry, form_values, get_storage, multiplier, render
+from etal.web.ui import NavEntry, form_values, get_storage, multiplier, render, type_choices
 
 NAV = NavEntry("Reports", "/reports", order=10)
 router = APIRouter(prefix="/reports")
@@ -144,7 +143,10 @@ async def report_list(
         "descending": descending,
         "default_sort": column.key == DEFAULT_SORT and descending == column.descending,
         "sort_url": sort_url,
-        "types": list(ReportType),
+        "types": type_choices(
+            (kind.name for kind in current_settings(storage)[0].agent_types),
+            [*SpecialType, *(summary.type for summary in summaries)],
+        ),
         "models": sorted({s.author_model for s in summaries if s.author_model}),
         **_actions_context(storage, summaries),
         "partial": partial,
@@ -260,7 +262,7 @@ async def set_give_to_all(request: Request, report_id: str) -> Any:
     report = storage.get_report(report_id)
     if report is None:
         raise HTTPException(404, "no such report")
-    if report.type != ReportType.SEED:
+    if report.type != SpecialType.SEED:
         raise HTTPException(422, "only a seed report can be given to every agent")
     report = storage.set_report_give_to_all(report_id, "on" in await form_values(request))
     if not request.headers.get("hx-request"):
@@ -334,11 +336,11 @@ async def file_view(request: Request, report_id: str, path: str):
 
 
 def _actions_context(storage: Storage, summaries: list[ReportSummary]) -> dict[str, Any]:
-    overviews = [summary for summary in summaries if summary.type == ReportType.OVERVIEW]
+    overviews = [summary for summary in summaries if summary.type == SpecialType.OVERVIEW]
     return {
         "latest_overview": overviews[-1] if overviews else None,
         "overview_in_progress": any(
-            agent.type == AgentType.OVERVIEW and agent.status not in TERMINAL_STATUSES
+            agent.type == SpecialType.OVERVIEW and agent.status not in TERMINAL_STATUSES
             for agent in storage.list_agents()
         ),
     }
@@ -355,7 +357,7 @@ def _overview_runs(storage: Storage) -> list[OverviewRun]:
             costs[agent.id].cost_usd if agent.id in costs else 0.0,
         )
         for agent in reversed(storage.list_agents())
-        if agent.type == AgentType.OVERVIEW
+        if agent.type == SpecialType.OVERVIEW
     ]
 
 

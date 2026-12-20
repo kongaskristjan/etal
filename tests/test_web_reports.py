@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from etal.app import create_app
 from etal.config import Config
 from etal.settings import ModelRef, current_settings, save_settings
-from etal.storage import AgentStatus, AgentType, CitationType, DeliveryReason, Storage, Usage
+from etal.storage import AgentStatus, CitationType, DeliveryReason, SpecialType, Storage, Usage
 from etal.web import report_files
 from etal.web.markdown import render_markdown, rewrite_url
 
@@ -80,7 +80,7 @@ def swarm(tmp_path):
     with Storage(tmp_path) as storage:
         warmup = store(
             storage,
-            AgentType.INDEPENDENT,
+            "independent",
             "model-a",
             WARMUP,
             files=(
@@ -91,7 +91,7 @@ def swarm(tmp_path):
         )
         repro = store(
             storage,
-            AgentType.CRITICIZE,
+            "criticize",
             "model-b",
             "# Reproduction of the spikes\n\n## Abstract\n\nIt holds.\n\n## Results\n\n"
             f"See [the original (reproduces)](../{warmup}/report.md#results).\n",
@@ -351,7 +351,7 @@ def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):
 
     overview = store(
         storage,
-        AgentType.OVERVIEW,
+        SpecialType.OVERVIEW,
         "model-o",
         "# Where we stand\n\n## Abstract\n\nIt holds.\n\n"
         f"[warmup (relates)](../{swarm.warmup}/report.md)",
@@ -360,11 +360,11 @@ def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):
     writer = storage.get_report(overview).agent_id
     storage.update_agent(writer, status=AgentStatus.DONE, human_message="Mind the seeds.")
     failed = storage.create_agent(
-        type=AgentType.OVERVIEW, harness="fake", model="o", cost_budget_usd=1, time_budget_s=1
+        type=SpecialType.OVERVIEW, harness="fake", model="o", cost_budget_usd=1, time_budget_s=1
     )
     storage.update_agent(failed.id, status=AgentStatus.FAILED, failure_reason="It crashed.")
     launched_row = storage.create_agent(
-        type=AgentType.OVERVIEW, harness="fake", model="o", cost_budget_usd=1, time_budget_s=1
+        type=SpecialType.OVERVIEW, harness="fake", model="o", cost_budget_usd=1, time_budget_s=1
     )
 
     assert 'hx-get="/reports/actions"' in swarm.get("/reports").text, "polls while in progress"

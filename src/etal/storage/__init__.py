@@ -1,11 +1,10 @@
 """Persistence: the SQLite index and the reports/agents folder tree behind one `Storage` client."""
 
 from etal.storage.agents import (
-    REGULAR_TYPES,
     TERMINAL_STATUSES,
     Agent,
     AgentStatus,
-    AgentType,
+    SpecialType,
 )
 from etal.storage.assignments import Assignment
 from etal.storage.base import utc_now
@@ -17,17 +16,14 @@ from etal.storage.reports import (
     CitationType,
     Report,
     ReportSummary,
-    ReportType,
 )
 from etal.storage.settings_revisions import SettingsRevision
 from etal.storage.usage import Usage
 
 __all__ = [
-    "REGULAR_TYPES",
     "TERMINAL_STATUSES",
     "Agent",
     "AgentStatus",
-    "AgentType",
     "Assignment",
     "Citation",
     "CitationType",
@@ -36,8 +32,8 @@ __all__ = [
     "Proposal",
     "Report",
     "ReportSummary",
-    "ReportType",
     "SettingsRevision",
+    "SpecialType",
     "Storage",
     "Usage",
     "Verdict",

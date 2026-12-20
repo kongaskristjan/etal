@@ -8,33 +8,58 @@ tolerantly: unknown keys are ignored and missing keys get their defaults.
 import math
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, fields
 from enum import StrEnum
-from types import MappingProxyType
 from typing import Any
 
 from etal.harness.credentials import Billing
 from etal.harness.models import harness_of
-from etal.storage import REGULAR_TYPES, AgentType, Storage
+from etal.storage import SpecialType, Storage
 
-DEFAULT_OBJECTIVES = {
-    AgentType.INDEPENDENT: (
-        "Uncover and understand patterns or techniques that could be related to the core objective."
+
+@dataclass(frozen=True, slots=True)
+class AgentType:
+    """A researcher type: what its agents are told, how often they are spawned at random and
+    how many prior reports they start with."""
+
+    name: str
+    """Also the first part of its reports' ids, `<name>-<agent id>`."""
+    instruction: str
+    weight: float = 1.0
+    """Relative to the other types' weights; 0 spawns the type only for an assignment."""
+    reports: int = 0
+    """How many prior reports an agent of this type is given; 0 for none."""
+    min_reports: int = 0
+    """How many research reports must exist before the type is spawned at random."""
+
+
+DEFAULT_AGENT_TYPES = (
+    AgentType(
+        "independent",
+        "Uncover and understand patterns or techniques that could be related to the core "
+        "objective.",
+        weight=30,
     ),
-    AgentType.COMPOUND: (
+    AgentType(
+        "compound",
         "Find patterns and open questions in the available evidence. Run follow-up experiments "
-        "to explain and improve existing techniques."
+        "to explain and improve existing techniques.",
+        weight=40,
+        reports=4,
+        min_reports=3,
     ),
-    AgentType.CRITICIZE: (
+    AgentType(
+        "criticize",
         "Test prior claims, assumptions and failure modes. Treat confirmation and refutation as "
-        "equally useful. May reproduce prior results."
+        "equally useful. May reproduce prior results.",
+        weight=30,
+        reports=4,
+        min_reports=3,
     ),
-}
-DEFAULT_PROBABILITIES = {
-    AgentType.INDEPENDENT: 0.3,
-    AgentType.COMPOUND: 0.4,
-    AgentType.CRITICIZE: 0.3,
-}
+)
+TYPE_NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
+"""A type name: it names report folders and appears in URLs and HTML classes."""
+MAX_TYPE_NAME = 30
 
 DEFAULT_AGENT_INSTRUCTIONS = """\
 You are one researcher in a swarm of autonomous research agents that work in parallel on the \
@@ -52,8 +77,9 @@ describes the commands and the report format. Your work has this lifecycle:
 1. Look around: `etal status`, then `etal reports`. Read the prior reports you were given, if \
 any, and fetch related ones through their citations where that helps.
 2. Propose 3 to 5 research directions, best first, with `etal propose`. The command waits and \
-returns the one direction that is accepted. Pursue that direction and no other. A Criticize \
-agent may propose to reproduce a result by saying so in the direction and naming the report.
+returns the one direction that is accepted. Pursue that direction and no other. If the \
+instruction of your agent type lets you reproduce results, you may propose to reproduce one by \
+saying so in the direction and naming the report.
 3. Research: run your experiments in this directory, and get to the bottom of the questions \
 that come up on the way rather than touching many things lightly. You may launch sub-agents \
 to work on parts of the accepted direction. If `etal status` shows a GPU memory limit, \
@@ -87,9 +113,10 @@ the reports that look close to a direction before you judge it.
 A direction is a duplicate only if an existing report has already answered substantially the \
 same question with the same approach, so that doing it again would add no information. It is \
 not a duplicate if it takes a different angle on the same topic, uses a different method, \
-tests a prior result under new conditions or builds on a report. A direction from a Criticize \
-agent which states that it reproduces a result of a named report is a deliberate reproduction \
-and never a duplicate. When you are unsure, it is not a duplicate: some overlap is acceptable, \
+tests a prior result under new conditions or builds on a report. If the instruction of the \
+proposing agent's type (given with the proposal) lets it reproduce results, a direction that \
+states that it reproduces a result of a named report is a deliberate reproduction and never a \
+duplicate. When you are unsure, it is not a duplicate: some overlap is acceptable, \
 and blocking good research is worse than a little duplication.
 
 Judge the directions in rank order and stop at the first that is not a duplicate. Do not judge \
@@ -220,11 +247,9 @@ LABELS = {
     "running": "Running",
     "goal": "Research goal",
     "agent_instructions": "Agent instructions",
-    "type_objectives": "Agent objectives",
-    "type_probabilities": "Type probabilities",
-    "min_reports_for_prior_types": "Reports needed before Compound and Criticize agents",
+    "agent_types": "Agent types",
+    "fallback_type": "Fallback type",
     "concurrency": "Concurrent agents",
-    "subset_size": "Prior reports per agent",
     "new_report_boost": "New report boost",
     "new_report_count": "Number of new reports boosted",
     "cost_budget_usd": "Cost budget per agent (USD)",
@@ -247,10 +272,8 @@ LABELS = {
     "overview_prompt": "Overview prompt",
 }
 _AT_LEAST = {
-    "min_reports_for_prior_types": 0,
     "concurrency": 1,
     "pause_after_failures": 1,
-    "subset_size": 1,
     "new_report_count": 0,
     "gpu_limit_mb": 1,
     "fake_gpu_mb": 1,
@@ -293,22 +316,17 @@ class ModelChoice(ModelRef):
 class Settings:
     """Everything the human can change during a swarm run. Valid and normalised once built.
 
-    Construction strips text, normalises the type probabilities to sum to 1 and raises
-    `SettingsError` listing every problem.
+    Construction strips text, writes type names in lower case and raises `SettingsError`
+    listing every problem.
     """
 
     running: bool = False
     goal: str = ""
     agent_instructions: str = DEFAULT_AGENT_INSTRUCTIONS
-    type_objectives: Mapping[AgentType, str] = field(
-        default_factory=lambda: dict(DEFAULT_OBJECTIVES)
-    )
-    type_probabilities: Mapping[AgentType, float] = field(
-        default_factory=lambda: dict(DEFAULT_PROBABILITIES)
-    )
-    min_reports_for_prior_types: int = 3
+    agent_types: tuple[AgentType, ...] = DEFAULT_AGENT_TYPES
+    fallback_type: str = "compound"
+    """The type an agent continues as when all its directions are duplicates."""
     concurrency: int = 2
-    subset_size: int = 4
     new_report_boost: float = 2.0
     new_report_count: int = 5
     cost_budget_usd: float | None = None
@@ -338,8 +356,8 @@ class Settings:
             set_(self, name, getattr(self, name).strip())
             if not getattr(self, name):
                 problems.append(f"{LABELS[name]} must not be empty.")
-        set_(self, "type_objectives", self._objectives(problems))
-        set_(self, "type_probabilities", self._probabilities(problems))
+        set_(self, "agent_types", self._agent_types(problems))
+        set_(self, "fallback_type", self._fallback_type(problems))
         set_(self, "models", self._models(problems))
         set_(self, "network_allowlist", self._hosts(problems))
         for name in _MODEL_REFS:
@@ -356,22 +374,62 @@ class Settings:
         if problems:
             raise SettingsError(problems)
 
-    def _objectives(self, problems: list[str]) -> Mapping[AgentType, str]:
-        objectives = {kind: self.type_objectives.get(kind, "").strip() for kind in REGULAR_TYPES}
-        for kind, text in objectives.items():
-            if not text:
-                problems.append(f"The objective of {kind} agents is empty; describe their task.")
-        return MappingProxyType(objectives)
+    def agent_type(self, name: str) -> AgentType | None:
+        """The configured type of that name; None for a type that was renamed or deleted."""
+        return next((kind for kind in self.agent_types if kind.name == name), None)
 
-    def _probabilities(self, problems: list[str]) -> Mapping[AgentType, float]:
-        weights = {kind: self.type_probabilities.get(kind, 0.0) for kind in REGULAR_TYPES}
-        if any(not (math.isfinite(w) and w >= 0) for w in weights.values()):
-            problems.append("Type probabilities must be 0 or greater.")
-        elif (total := sum(weights.values())) <= 0:
-            problems.append("At least one type probability must be greater than 0.")
-        elif abs(total - 1) > 1e-9:
-            weights = {kind: w / total for kind, w in weights.items()}
-        return MappingProxyType(weights)
+    def _agent_types(self, problems: list[str]) -> tuple[AgentType, ...]:
+        """The types with stripped texts and lower-case names. A problem about one type
+        starts with `Agent type <position>:`."""
+        types = tuple(
+            AgentType(t.name.strip().lower(), t.instruction.strip(), t.weight, t.reports,
+                      t.min_reports)
+            for t in self.agent_types
+        )  # fmt: skip
+        if not types:
+            problems.append("Keep at least one agent type.")
+        names: list[str] = []
+        for position, kind in enumerate(types, start=1):
+            label = f"Agent type {position}:"
+            if not kind.name:
+                problems.append(f"{label} enter a name.")
+            elif not TYPE_NAME.fullmatch(kind.name) or len(kind.name) > MAX_TYPE_NAME:
+                problems.append(
+                    f"{label} `{kind.name}` cannot be a name. Use lower-case letters, digits "
+                    f"and single hyphens, start with a letter, at most {MAX_TYPE_NAME} "
+                    "characters; no spaces or slashes."
+                )
+            elif kind.name in SpecialType:
+                problems.append(
+                    f"{label} `{kind.name}` is the type of the {kind.name} reports; choose "
+                    "another name."
+                )
+            elif kind.name in names:
+                problems.append(
+                    f"{label} `{kind.name}` is also the name of agent type "
+                    f"{names.index(kind.name) + 1}; every type needs its own name."
+                )
+            names.append(kind.name)
+            if not kind.instruction:
+                problems.append(f"{label} the instruction is empty; describe the agents' task.")
+            if not (math.isfinite(kind.weight) and kind.weight >= 0):
+                problems.append(f"{label} the weight must be 0 or greater.")
+            if kind.reports < 0:
+                problems.append(f"{label} the number of prior reports must be 0 or greater.")
+            if kind.min_reports < 0:
+                problems.append(f"{label} the minimum of reports must be 0 or greater.")
+        if types and not any(kind.weight > 0 for kind in types):
+            problems.append("Give at least one agent type a weight greater than 0.")
+        return types
+
+    def _fallback_type(self, problems: list[str]) -> str:
+        name = self.fallback_type.strip().lower()
+        if self.agent_types and self.agent_type(name) is None:
+            problems.append(
+                f"{LABELS['fallback_type']}: `{name}` is not in the list of types; choose one "
+                "of them."
+            )
+        return name
 
     def _models(self, problems: list[str]) -> tuple[ModelChoice, ...]:
         models = tuple(
@@ -418,8 +476,7 @@ class Settings:
     def to_dict(self) -> dict[str, Any]:
         """A JSON-serialisable document that `from_dict` reads back to equal settings."""
         data = {f.name: getattr(self, f.name) for f in fields(self)}
-        data["type_objectives"] = {str(k): v for k, v in self.type_objectives.items()}
-        data["type_probabilities"] = {str(k): v for k, v in self.type_probabilities.items()}
+        data["agent_types"] = [asdict(kind) for kind in self.agent_types]
         data["models"] = [asdict(m) for m in self.models]
         data["network_allowlist"] = list(self.network_allowlist)
         for name in _MODEL_REFS:
@@ -441,7 +498,7 @@ class Settings:
             try:
                 values[f.name] = _PARSERS[f.name](data[f.name])
             except _Invalid as error:
-                problems.append(str(error))
+                problems += error.args
         try:
             settings = cls(**values)
         except SettingsError as error:
@@ -481,7 +538,7 @@ def _model_ref(name: str, ref: ModelRef, problems: list[str]) -> ModelRef:
 
 
 class _Invalid(ValueError):
-    """A value of the wrong shape; its message is shown to the human."""
+    """A value of the wrong shape; its messages are shown to the human."""
 
 
 _KIND_WORDS = {bool: "true or false", str: "text", int: "a whole number", float: "a number"}
@@ -524,16 +581,31 @@ def _choice(name: str, kind: type[StrEnum]) -> Callable[[Any], StrEnum]:
     return parse
 
 
-def _type_map(name: str, noun: str, kind: type, defaults: Mapping[AgentType, Any]) -> Callable:
-    def parse(value: Any) -> dict[AgentType, Any]:
-        if not isinstance(value, Mapping):
-            raise _Invalid(f"{LABELS[name]} must map each agent type to a value.")
-        return {
-            t: _value(kind, value[t], f"The {noun} of {t} agents") if t in value else d
-            for t, d in defaults.items()
-        }
+_TYPE_PARTS = (
+    ("name", str, "the name", ""),
+    ("instruction", str, "the instruction", ""),
+    ("weight", float, "the weight", 1.0),
+    ("reports", int, "the number of prior reports", 0),
+    ("min_reports", int, "the minimum of reports", 0),
+)
 
-    return parse
+
+def _agent_types(value: Any) -> tuple[AgentType, ...]:
+    if not isinstance(value, list | tuple) or not all(isinstance(i, Mapping) for i in value):
+        raise _Invalid(f"{LABELS['agent_types']} must be a list of types.")
+    types, problems = [], []
+    for position, item in enumerate(value, start=1):
+        parts = {}
+        for key, kind, noun, default in _TYPE_PARTS:
+            try:
+                parts[key] = _value(kind, item.get(key, default), f"Agent type {position}: {noun}")
+            except _Invalid as error:
+                problems.append(str(error))
+        if len(parts) == len(_TYPE_PARTS):
+            types.append(AgentType(**parts))
+    if problems:
+        raise _Invalid(*problems)
+    return tuple(types)
 
 
 def _model(value: Any, weighted: bool) -> ModelRef:
@@ -560,10 +632,7 @@ def _hosts(value: Any) -> tuple[str, ...]:
 
 
 _PARSERS: dict[str, Callable[[Any], Any]] = {
-    "type_objectives": _type_map("type_objectives", "objective", str, DEFAULT_OBJECTIVES),
-    "type_probabilities": _type_map(
-        "type_probabilities", "probability", float, DEFAULT_PROBABILITIES
-    ),
+    "agent_types": _agent_types,
     "models": _models,
     "network_allowlist": _hosts,
     "billing": _choice("billing", Billing),

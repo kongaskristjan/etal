@@ -9,7 +9,7 @@ import secrets
 from pathlib import Path
 
 from etal.reports.ingest import validate_report, write_citations
-from etal.storage import Report, ReportType, Storage
+from etal.storage import Report, SpecialType, Storage
 
 
 def import_seed(
@@ -34,7 +34,7 @@ def import_seed(
     report = storage.store_report(
         folder,
         report_id=report_id,
-        type=ReportType.SEED,
+        type=SpecialType.SEED,
         title=result.title,
         abstract=result.abstract,
         citations=[(citation.target, citation.type) for citation in result.citations],
@@ -48,6 +48,6 @@ def _new_id(storage: Storage) -> str:
     """A report id whose hex part is not the id of an agent, so it stays unique among them."""
     while True:
         suffix = secrets.token_hex(3)
-        report_id = f"{ReportType.SEED}-{suffix}"
+        report_id = f"{SpecialType.SEED}-{suffix}"
         if storage.get_agent(suffix) is None and storage.get_report(report_id) is None:
             return report_id

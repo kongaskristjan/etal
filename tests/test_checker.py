@@ -13,6 +13,7 @@ from etal.harness.fake import FakeHarness
 from etal.orchestrator.checker import (
     CHECKER_DIR,
     CHECKER_LOG,
+    CHECKER_PROMPT_FILE,
     CheckEnded,
     CheckResult,
     SessionChecker,
@@ -21,8 +22,8 @@ from etal.orchestrator.checker import (
 )
 from etal.orchestrator.sessions import SANDBOX_MARGIN_S
 from etal.sandbox.subprocess import SubprocessSandbox
-from etal.settings import ModelRef, Settings
-from etal.storage import AgentStatus, AgentType, Storage
+from etal.settings import AgentType, ModelRef, Settings
+from etal.storage import AgentStatus, Storage
 
 pytestmark = pytest.mark.anyio
 
@@ -77,7 +78,7 @@ def storage(tmp_path):
 
 
 def add_report(storage, tmp_path, text):
-    author = make_agent(storage, type=AgentType.INDEPENDENT, status=AgentStatus.DONE)
+    author = make_agent(storage, type="independent", status=AgentStatus.DONE)
     report_id = f"independent-{author.id}"
     folder = tmp_path / "drafts" / report_id
     folder.mkdir(parents=True)
@@ -85,7 +86,7 @@ def add_report(storage, tmp_path, text):
         f"# Report\n\n## Abstract\n\nShort.\n\n## Direction\n\n{text}\n"
     )
     storage.store_report(
-        folder, report_id=report_id, type=AgentType.INDEPENDENT, title="Report", abstract="Short.",
+        folder, report_id=report_id, type="independent", title="Report", abstract="Short.",
         agent_id=author.id, move=True,
     )  # fmt: skip
     return report_id
@@ -162,17 +163,26 @@ async def test_fake_checker_accepts_rejects_and_falls_back(storage, tmp_path):
     assert TIME_LIMITS[-1] == Settings().checker_time_s + SANDBOX_MARGIN_S
 
 
-async def test_reproduction_by_a_criticize_agent_is_not_a_duplicate(storage, tmp_path):
-    checker = make_checker(storage, None)
+async def test_reproduction_is_not_a_duplicate_if_the_type_instruction_allows_it(storage, tmp_path):
+    types = (
+        AgentType("replicate", "Repeat key results: you may reproduce them.", weight=1),
+        AgentType("criticize", "Test prior claims.", weight=1),
+    )
+    checker = make_checker(storage, None, agent_types=types, fallback_type="criticize")
     lr = add_report(storage, tmp_path, LR)
     reproduction = f"Reproduce the loss curve of {lr} with a new seed"
     add_report(storage, tmp_path, reproduction)
 
-    critic = make_agent(storage, type=AgentType.CRITICIZE)
-    result = await checker.check(critic, [reproduction, LR, NOISE])
+    replicator = make_agent(storage, type="replicate")
+    result = await checker.check(replicator, [reproduction, LR, NOISE])
     assert (result.accepted_rank, result.closest_report_ids) == (1, (lr,))
-    compound = make_agent(storage, type=AgentType.COMPOUND)
-    assert (await checker.check(compound, [reproduction, LR, NOISE])).accepted_rank == 3
+    prompt = (storage.logs_dir(replicator.id) / CHECKER_PROMPT_FILE).read_text()
+    assert (
+        "Proposed by an agent of type replicate. Its type's instruction: Repeat key results: "
+        "you may reproduce them.\n\nIts directions, best first:\n\n1. Reproduce" in prompt
+    )
+    critic = make_agent(storage, type="criticize")
+    assert (await checker.check(critic, [reproduction, LR, NOISE])).accepted_rank == 3
 
 
 async def test_unusable_verdict_gets_one_resume(storage, tmp_path):

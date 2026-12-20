@@ -9,7 +9,7 @@
     <label class="check"><input type="checkbox" name="on" value="1"{% if report.give_to_all %} checked{% endif %}> Give to every agent</label>
     <noscript><button>Save</button></noscript>
     <p class="hint">
-      {% if report.give_to_all %}Every new agent starts with this report as its baseline, Independent agents included.
+      {% if report.give_to_all %}Every new agent starts with this report as its baseline, whatever its type.
       {% else %}Off: agents are given this report like any other, by sampling and your boost.{% endif %}
     </p>
   </form>

@@ -10,15 +10,13 @@ from typing import Annotated, Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from etal.settings import current_settings
+from etal.settings import Settings, current_settings
 from etal.storage import (
-    REGULAR_TYPES,
     TERMINAL_STATUSES,
     Agent,
-    AgentType,
     Assignment,
     ReportSummary,
-    ReportType,
+    SpecialType,
     Storage,
 )
 from etal.web.markdown import render_markdown
@@ -30,14 +28,13 @@ router = APIRouter(prefix="/assignments")
 MAX_COUNT = 50
 ANCHORS = {"type": "field-type", "count": "count", "message": "message", "report": "picker"}
 """Where the form shows each field that a problem can be about."""
-REPORT_TYPES = frozenset({AgentType.COMPOUND, AgentType.CRITICIZE})
 
 
 @dataclass
 class Draft:
     """The values of the queue form, as entered."""
 
-    type: str = AgentType.INDEPENDENT
+    type: str = ""
     count: str = "1"
     message: str = ""
     report_ids: list[str] = field(default_factory=list)
@@ -66,8 +63,10 @@ async def assignments_page(
     storage = get_storage(request)
     reports = _reports(storage)
     picked = list(dict.fromkeys(report or ()))
+    types = current_settings(storage)[0].agent_types
+    preferred = [kind for kind in types if bool(kind.reports) == bool(picked)]
     draft = Draft(
-        type=AgentType.COMPOUND if picked else AgentType.INDEPENDENT,
+        type=(preferred or types)[0].name,
         report_ids=[report_id for report_id in picked if report_id in reports],
     )
     problems = [(_missing(report_id), "report") for report_id in picked if report_id not in reports]
@@ -86,11 +85,11 @@ async def queue(request: Request) -> Any:
         message=fields.get("message", [""])[-1].strip(),
         report_ids=list(dict.fromkeys(fields.get("report", []))),
     )
-    problems = _problems(draft, reports)
+    problems = _problems(draft, reports, current_settings(storage)[0])
     if problems:
         return _page(request, storage, reports, draft, problems, status_code=422)
     assignment = storage.create_assignment(
-        agent_type=AgentType(draft.type),
+        agent_type=draft.type,
         count=int(draft.count),
         message=draft.message,
         report_ids=draft.report_ids,
@@ -121,7 +120,7 @@ def _reports(storage: Storage) -> dict[str, ReportSummary]:
     return {
         summary.id: summary
         for summary in reversed(storage.list_report_summaries())
-        if summary.type != ReportType.OVERVIEW
+        if summary.type != SpecialType.OVERVIEW
     }
 
 
@@ -140,10 +139,8 @@ def _page(
         "problems": problems,
         "field_problems": _by_field(problems),
         "anchors": ANCHORS,
-        "types": REGULAR_TYPES,
-        "report_types": REPORT_TYPES,
-        "objectives": settings.type_objectives,
-        "subset_size": settings.subset_size,
+        "types": settings.agent_types,
+        "draft_type": settings.agent_type(draft.type),
         "running": settings.running,
         "max_count": MAX_COUNT,
         "picks": [(r, render_markdown(r.id, r.abstract)) for r in reports.values()],
@@ -172,28 +169,30 @@ def _list_context(storage: Storage, reports: dict[str, ReportSummary]) -> dict[s
     }
 
 
-def _problems(draft: Draft, reports: dict[str, ReportSummary]) -> list[tuple[str, str]]:
+def _problems(
+    draft: Draft, reports: dict[str, ReportSummary], settings: Settings
+) -> list[tuple[str, str]]:
     """What keeps the draft from being queued, each phrased so the human can fix it, with the
     field it is about.
 
     Unknown reports are also dropped from the draft, as the form cannot show them.
     """
     problems = []
-    if draft.type not in REGULAR_TYPES:
-        problems.append(
-            ("Choose the type of the agents: independent, compound or criticize.", "type")
-        )
+    kind = settings.agent_type(draft.type)
+    if kind is None:
+        names = ", ".join(kind.name for kind in settings.agent_types)
+        problems.append((f"Choose the type of the agents: {names}.", "type"))
     if not (draft.count.isdigit() and 1 <= int(draft.count) <= MAX_COUNT):
         problems.append(
             (f"The number of agents must be a whole number from 1 to {MAX_COUNT}.", "count")
         )
     if not draft.message:
         problems.append(("Write a message for the agents: what should they look into?", "message"))
-    if draft.report_ids and draft.type == AgentType.INDEPENDENT:
+    if draft.report_ids and kind and not kind.reports:
         problems.append(
             (
-                "Independent agents get no prior reports. Choose compound or criticize to give"
-                " them the selected reports, or deselect them.",
+                f"Agents of type {kind.name} get no prior reports. Choose a type that gets "
+                "reports to give them the selected reports, or deselect them.",
                 "type",
             )
         )

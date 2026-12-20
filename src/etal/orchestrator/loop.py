@@ -4,7 +4,8 @@ One `Orchestrator` per process, owned by the app's lifespan. It holds the GPU po
 duplicate checker, the harnesses and the sandbox backend, serves the agent API through
 `router`, and runs one task per active agent next to the task that spawns them. The swarm
 settings are read from storage for every spawning decision. When too many agents in a row
-fail, it pauses the swarm itself. The overview agent is launched by the human and runs next to
+fail, it pauses the swarm itself; when it cannot spawn although a slot is free, it says why in
+`idle_reason`. The overview agent is launched by the human and runs next to
 the swarm: outside the concurrency limit, and also while the swarm is paused.
 """
 
@@ -47,7 +48,7 @@ from etal.orchestrator.sessions import SANDBOX_MARGIN_S, RunEnd, harness_failure
 from etal.sandbox.base import Sandbox
 from etal.sandbox.subprocess import SubprocessSandbox
 from etal.settings import Settings, current_settings, save_settings
-from etal.storage import Agent, AgentStatus, AgentType, DeliveryReason, Storage, utc_now
+from etal.storage import Agent, AgentStatus, DeliveryReason, SpecialType, Storage, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -130,9 +131,10 @@ class Orchestrator:
         self._failures_in_a_row = 0
         self.pause_reason: str | None = None
         """Why the orchestrator paused the swarm itself; None once the swarm is started again."""
+        self.idle_reason: str | None = None
+        """Why the running swarm spawns no agent into a free slot, eg. no type is eligible."""
         self._wake = asyncio.Event()
         self._spawner: asyncio.Task[None] | None = None
-        self._unusable_models: object = None
         self._stopped: set[str] = set()
 
     def settings(self) -> Settings:
@@ -198,20 +200,19 @@ class Orchestrator:
                     await self._wake.wait()
 
     def _spawn_due(self) -> None:
-        """Spawn agents until the swarm is paused, full or at its spend cap."""
+        """Spawn agents until the swarm is paused, full or at its spend cap, or no type is due."""
         storage = self.storage
         settings, revision_id = current_settings(storage)
         if settings.running:
             self.pause_reason = None
+        was_idle, self.idle_reason = self.idle_reason, None
         models = [model for model in settings.models if model.harness in self.harnesses]
         if settings.running and not any(model.weight > 0 for model in models):
-            if self._unusable_models != settings.models:
-                self._unusable_models = settings.models
-                logger.warning(
-                    "No agent can be spawned: none of the models in the settings uses a known "
-                    "harness (%s)",
-                    ", ".join(self.harnesses),
-                )
+            self._idle(
+                "No agent can be spawned: no model with a weight above 0 uses a harness of this "
+                f"server ({', '.join(self.harnesses)}). Change the models in Settings.",
+                was_idle,
+            )
             return
         while (
             settings.running
@@ -221,18 +222,19 @@ class Orchestrator:
                 and storage.total_usage().cost_usd >= settings.spend_cap_usd
             )
         ):
-            assignment = storage.take_assignment_slot()
             reports = storage.list_research_reports()
+            assignment = storage.take_assignment_slot()
+            if assignment:
+                type_name = assignment.agent_type
+            elif kind := choose_type(settings.agent_types, len(reports), self._rng):
+                type_name = kind.name
+            else:
+                self._idle(_no_eligible_type(settings, len(reports)), was_idle)
+                return
+            kind = settings.agent_type(type_name)
             model = choose_model(models, self._rng)
             agent = storage.create_agent(
-                type=assignment.agent_type
-                if assignment
-                else choose_type(
-                    settings.type_probabilities,
-                    len(reports),
-                    settings.min_reports_for_prior_types,
-                    self._rng,
-                ),
+                type=type_name,
                 harness=model.harness,
                 model=model.model,
                 cost_budget_usd=settings.cost_budget_usd,
@@ -242,10 +244,9 @@ class Orchestrator:
                 human_message=(assignment.message or None) if assignment else None,
             )
             subset = sample_reports(
-                agent.type,
                 reports,
+                count=kind.reports if kind else 0,
                 selected=assignment.report_ids if assignment else (),
-                subset_size=settings.subset_size,
                 new_report_boost=settings.new_report_boost,
                 new_report_count=settings.new_report_count,
                 rng=self._rng,
@@ -253,6 +254,12 @@ class Orchestrator:
             self._runs[agent.id] = asyncio.create_task(
                 self._run(agent, settings, subset), name=f"agent-{agent.id}"
             )
+
+    def _idle(self, reason: str, was: str | None) -> None:
+        """Show why nothing is spawned; logged when the reason is new."""
+        if reason != was:
+            logger.warning("%s", reason)
+        self.idle_reason = reason
 
     def launch_overview(self, message: str = "") -> Agent:
         """Start an overview agent at once, with the human's `message` if there is one.
@@ -270,7 +277,7 @@ class Orchestrator:
         if not storage.list_research_reports():
             raise LaunchError("There are no reports to summarise yet.")
         agent = storage.create_agent(
-            type=AgentType.OVERVIEW,
+            type=SpecialType.OVERVIEW,
             harness=ref.harness,
             model=ref.model,
             cost_budget_usd=settings.cost_budget_usd,
@@ -371,7 +378,7 @@ class Orchestrator:
         plus the grace budgets.
         """
         storage = self.storage
-        overview = agent.type == AgentType.OVERVIEW
+        overview = agent.type == SpecialType.OVERVIEW
         if overview:
             reports = storage.list_research_reports()
             write_library(storage, storage.workspace_dir(agent.id), reports, detailed=True)
@@ -463,3 +470,15 @@ class Orchestrator:
             f"The {agent.harness} session ended twice without a submitted report, the second "
             f"time after being reminded; {log_hint}"
         )
+
+
+def _no_eligible_type(settings: Settings, report_count: int) -> str:
+    """Why no agent type can be spawned at random with `report_count` research reports."""
+    needs = ", ".join(
+        f"{kind.name} {kind.min_reports}" for kind in settings.agent_types if kind.weight > 0
+    )
+    return (
+        f"No agent can be spawned: every agent type with a weight needs more reports than the "
+        f"{report_count} that exist ({needs}). Lower a minimum in Settings, add a seed report, "
+        "or queue an assignment."
+    )
