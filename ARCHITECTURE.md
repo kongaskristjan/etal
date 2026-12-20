@@ -609,7 +609,7 @@ sequenceDiagram
 
 ### Session transcript
 
-A session log is the harness CLI's raw output. `Harness.transcribe(line)` turns one line into `Entry` items (`harness/transcript.py`) for the human: a `Kind` (`said`, `thinking`, `tool`, `result`, `error`, `usage`, `event`, `raw`), a text, a label such as the tool's name, the sub-agent that did it, and the line's time if it has one. It depends on that line alone, so any part of a log can be translated without the lines before it. Texts are shortened (a tool result to its first and last lines); the raw log keeps everything.
+A session log is the harness CLI's raw output, plus one line of the orchestrator's own before a resume, `{"etal": "resume", "message", "time"}` (`orchestrator_line`), which shows the message the session was resumed with at that point of the transcript. `transcript.entries(line, transcribe)` reads the orchestrator's lines and hands the others to `Harness.transcribe(line)`, which turns one line into `Entry` items (`harness/transcript.py`) for the human: a `Kind` (`said`, `thinking`, `tool`, `result`, `error`, `usage`, `event`, `raw`, `orchestrator`), a text, a label such as the tool's name, the sub-agent that did it, and the line's time if it has one. It depends on that line alone, so any part of a log can be translated without the lines before it. Texts are shortened (a tool result to its first and last lines); the raw log keeps everything.
 
 | Harness | Shown |
 |---|---|

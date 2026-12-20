@@ -248,7 +248,7 @@ async def log(
     known = orchestrator.harnesses.get(harness)
     transcribe = known.transcribe if known else transcript.raw
     context = {
-        "entries": [entry for line in chunk.lines for entry in transcribe(line)],
+        "entries": [e for line in chunk.lines for e in transcript.entries(line, transcribe)],
         "chunk": chunk,
         "url": f"{router.prefix}/{agent.id}/log/{name}",
         "earlier": chunk.start > 0 and offset is None,

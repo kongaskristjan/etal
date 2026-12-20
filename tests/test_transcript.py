@@ -9,7 +9,7 @@ from test_harness_session import ScriptHarness
 from etal.harness.claude import ClaudeHarness
 from etal.harness.codex import CodexHarness
 from etal.harness.fake import FakeHarness
-from etal.harness.transcript import Entry, Kind
+from etal.harness.transcript import Entry, Kind, entries, orchestrator_line
 
 FIXTURES = Path(__file__).parent / "fixtures" / "claude"
 
@@ -174,6 +174,22 @@ def test_fake_agent_lines():
     assert transcribe("fake agent: scripted crash") == [
         Entry(Kind.RAW, "fake agent: scripted crash")
     ]
+
+
+def test_orchestrator_lines_are_shown_between_the_harness_lines():
+    time = "2026-12-20T01:30:00.000000+00:00"
+    resume = orchestrator_line("Your budget is used up. Write up what you have.", time)
+    lines = ['{"type": "session", "session_id": "s1"}', resume, '{"etal": 1}']
+
+    shown = [entry for line in lines for entry in entries(line, FakeHarness().transcribe)]
+
+    assert shown[1] == Entry(
+        Kind.ORCHESTRATOR,
+        "Your budget is used up. Write up what you have.",
+        "Resumed by the orchestrator with",
+        time=time,
+    )
+    assert [entry.kind for entry in shown] == [Kind.EVENT, Kind.ORCHESTRATOR, Kind.RAW]
 
 
 def test_harness_without_a_translation_shows_its_lines():

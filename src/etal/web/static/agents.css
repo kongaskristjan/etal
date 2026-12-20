@@ -125,6 +125,8 @@ button.danger:hover { background: var(--bad-bg); }
 .t-error .t-label, .t-error .t-text { color: var(--bad); }
 .t-event, .t-usage { font-size: 0.9rem; color: var(--muted); }
 .t-event .t-label { color: var(--text); }
+.t-orchestrator .t-body { padding: 0.35rem 0.6rem; background: var(--warn-bg); border-left: 3px solid var(--warn); border-radius: 3px; }
+.t-orchestrator .t-label { color: var(--warn); }
 
 /* Prompts */
 

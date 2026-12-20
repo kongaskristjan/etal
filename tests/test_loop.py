@@ -147,11 +147,17 @@ async def test_agent_out_of_budget_submits_in_the_wrap_up(tmp_path):
 
         [agent] = storage.list_agents()
         assert (agent.status, agent.report_id) == (AgentStatus.DONE, f"independent-{agent.id}")
-        assert "Your budget is used up." in (storage.logs_dir(agent.id) / RESUME_FILE).read_text()
-        sessions = [line for line in log_lines(storage, agent) if line["type"] == "session"]
+        message = (storage.logs_dir(agent.id) / RESUME_FILE).read_text()
+        assert "Your budget is used up." in message
+        lines = log_lines(storage, agent)
+        types = [line.get("type") or line.get("etal") for line in lines]
+        assert types.index("resume") == types.index("session", 1) - 1
+        resumed = lines[types.index("resume")]
+        assert resumed == {"etal": "resume", "message": message.strip(), "time": resumed["time"]}
+        sessions = [line for line in lines if line.get("type") == "session"]
         assert sessions == [{"type": "session", "session_id": agent.session_id}] * 2
         # Both runs count their steps from one, and every step is one usage line.
-        steps = [line for line in log_lines(storage, agent) if line["type"] == "usage"]
+        steps = [line for line in lines if line.get("type") == "usage"]
         assert len(steps) > 5
         assert storage.agent_usage(agent.id).cost_usd == pytest.approx(len(steps) * STEP_COST)
 

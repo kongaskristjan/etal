@@ -22,6 +22,7 @@ from etal.harness.claude import ClaudeHarness
 from etal.harness.codex import CodexHarness
 from etal.harness.credentials import credentials_env
 from etal.harness.fake import FakeHarness
+from etal.harness.transcript import orchestrator_line
 from etal.orchestrator.api import (
     WORKSPACE_REPORTS,
     agent_api_router,
@@ -46,7 +47,7 @@ from etal.orchestrator.sessions import RunEnd, harness_failure, run_session
 from etal.sandbox.base import Sandbox
 from etal.sandbox.subprocess import SubprocessSandbox
 from etal.settings import Settings, current_settings, save_settings
-from etal.storage import Agent, AgentStatus, AgentType, DeliveryReason, Storage
+from etal.storage import Agent, AgentStatus, AgentType, DeliveryReason, Storage, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -438,6 +439,8 @@ class Orchestrator:
                 f"a session id to resume it with; {log_hint}"
             )
         (logs / RESUME_FILE).write_text(message + "\n")
+        with session_log(storage, agent.id).open("a", encoding="utf-8") as log:
+            log.write(orchestrator_line(message, utc_now()) + "\n")
         command = harness.resume_command(session_id, message, agent.model)
         second = await session(command, cost_limit, deadline)
         if storage.get_agent(agent.id).report_id:
