@@ -269,7 +269,7 @@ class Group:
 AGENT_TYPES = AgentTypes(
     "agent_types",
     "Each new agent is given one of these types, drawn in proportion to the weights among the "
-    "types whose minimum the number of reports has reached; a type of weight 0 is not spawned. "
+    "types whose minimum of reports exist; a type of weight 0 is not spawned. "
     "The instruction is the agent's objective, after the agent instructions. Its prior reports "
     "are sampled (fewer if there are fewer), and it can fetch more along their citations. The "
     "name starts the ids of the type's reports.",
