@@ -73,8 +73,10 @@ src/etal/
     sampling.py  choose_type, choose_model, sample_reports: the random choices at spawn
     prompts.py   agent_prompt, overview_prompt, the resume messages, checker_prompt
     sessions.py  run_session: one harness run with usage logging, cost limit and deadline
-    api.py       agent_api_router: the agent-facing HTTP API; deliver_report, gpu_usage_logger
-    checker.py   Checker protocol, CheckResult; SessionChecker (LLM session), parse_verdict
+    api.py       agent_api_router: the agent-facing HTTP API; deliver_report, clear_workspace,
+                 gpu_usage_logger
+    checker.py   Checker protocol, CheckResult; SessionChecker (LLM session), parse_verdict,
+                 CheckEnded
     library.py   write_library: every report's text and an index, for the checker and the
                  overview agent
     gpu.py       GpuPool (VRAM leases, FIFO queue), gpu_router (the lease endpoint),
@@ -94,7 +96,8 @@ src/etal/
     settings_diff.py a revision's displayed values, changes between two revisions, line_diff()
     markdown.py      render_markdown, render_report: report markdown to sanitised HTML; rewrite_url
     report_files.py  resolve (safe paths inside a report folder), list_files, raw_response
-    agent_logs.py    read (whole lines of a log by byte range), the agent files a page may serve
+    agent_logs.py    read (whole lines of a log by byte range), the agent files a page may
+                     serve, denied_hosts
     pages/
       reports.py     the Reports page: list, report view, file viewer, raw files, boost,
                      adding a seed report, asking for an overview
@@ -102,23 +105,18 @@ src/etal/
       assignments.py the Assignments page: queue form with report picker, live list, cancel
       settings.py    the Settings page: form, revisions, and the swarm start/pause routes
     templates/
-      base.html      page frame, top navigation and the swarm control
-      _swarm.html    the swarm control: state, live numbers, start/pause button
-      reports/       templates of the Reports page (partials start with `_`)
-      agents/        templates of the Agents page; `_macros.html` has the agent link and the
-                     status chip that other pages use too
-      assignments/   templates of the Assignments page
-      settings/      templates of the Settings page; `_widgets.html` has a macro per field type
+      base.html      page frame, top navigation and the swarm control (`_swarm.html`)
+      <page>/        a page's templates, partials start with `_`; `agents/_macros.html` has the
+                     agent link and status chip used everywhere, `settings/_widgets.html` a
+                     macro per field type
     static/
       app.css        shared look: colours (light and dark), frame with the swarm control,
-                     tables, controls, filters, notices, side columns, tags, chips
+                     tables, controls, filters, notices, field problems, side columns, chips
       filters.js     keeps empty filters out of the URLs of filter forms
-      reports.css, reports.js   the Reports page's own styles and behaviour
-      agents.css, agents.js     the Agents page's own styles and behaviour
-      assignments.css, assignments.js   the Assignments page's own styles and behaviour
-      settings.css, settings.js the Settings page's own styles and behaviour
+      <page>.css, <page>.js   a page's own styles and behaviour
       vendor/        htmx and KaTeX (script, styles, woff2 fonts), served locally
-tests/           pytest suite; fixtures/claude/ holds recorded (scrubbed) Claude Code streams,
+tests/           pytest suite; conftest.py has the fake swarm fixtures and QuickServer;
+                 fixtures/claude/ holds recorded (scrubbed) Claude Code streams,
                  fixtures/codex/constructed/ Codex streams written by hand from its documentation;
                  fake_docker.py stands in for the docker CLI
 checks/          opt-in checks against the real CLIs, not part of `make test`
@@ -376,7 +374,7 @@ For every agent, an overview report does not exist: it cannot be fetched and is 
 
 ## Fake agent
 
-`harness/fake_agent.py` is a standard-library script that plays an agent's lifecycle by running `etal` as a subprocess and reading its text output, so tests take the same path as LLM agents. It is started in the agent's workspace like a harness CLI:
+`harness/fake_agent.py` is a standard-library script that plays an agent's lifecycle through the `etal` command and its text output, so tests take the same path as LLM agents. It loads the `etal` found on `PATH` once and runs its `main()` in its own process for each call, which saves a Python start per step. It is started in the agent's workspace like a harness CLI:
 
 ```
 fake_agent.py --model ok|slow|crash|bad-report|linger|checker|overview [--resume <session id>] "<prompt or message>"
@@ -394,7 +392,7 @@ The directions are questions drawn from a pool by the agent id. An agent that wa
 
 ## Settings
 
-`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, the number of failed agents in a row that pauses the swarm, GPU and report size limits, the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1, allowlist entries as lower-case host names).
+`Settings` is a frozen dataclass of everything the human can change during a run: `running`, the goal, the agent instructions, per-type objectives and probabilities, spawning and sampling parameters, per-agent budgets and wrap-up grace, the spend cap, the number of failed agents in a row that pauses the swarm, GPU and report size limits, whether ended agents' workspaces are deleted (`delete_workspaces`), the `network_allowlist` of the Docker sandboxes' proxy, the weighted `models` regular agents are sampled from, the duplicate checker's model, prompt and time limit, and the overview agent's model and prompt. Building one validates it and raises `SettingsError` with every problem as a message for the Settings page; it normalises where the intent is clear (stripped text, type probabilities scaled to sum to 1, allowlist entries as lower-case host names).
 
 Each saved change is a new row in `settings_revisions`, holding `Settings.to_dict()`. `from_dict` ignores unknown keys and defaults missing ones, so older revisions stay readable as fields are added.
 
@@ -431,7 +429,7 @@ classDiagram
     SessionChecker --> Sandbox
 ```
 
-It runs one spawner task and one task per active agent; these tasks are the concurrency slots. Duplicate checks run inside the propose request's check task and hold no slot. The kit is installed once into `DATA_DIR/kit`. `stop()` cancels all tasks: every sandbox is stopped and agents without a report are failed. `stop_agent()` cancels one agent's task the same way for the human; the agent fails as "stopped by the human". When an agent's task ends for any reason, a duplicate check still running for it is ended too (`SessionChecker.end`): its sandbox is stopped and the proposal stays unchecked.
+It runs one spawner task and one task per active agent; these tasks are the concurrency slots. Duplicate checks run inside the propose request's check task and hold no slot. The kit is installed once into `DATA_DIR/kit`. `stop()` cancels all tasks: every sandbox is stopped and agents without a report are failed. `stop_agent()` cancels one agent's task the same way for the human; the agent fails as "stopped by the human". When an agent's task ends for any reason, a duplicate check still running for it is ended too (`SessionChecker.end`), and its workspace is cleared (`clear_workspace`, see Data directory).
 
 ### Spawning
 
@@ -517,7 +515,7 @@ flowchart TD
     valid -->|no, again| unchecked
 ```
 
-The session's usage is logged to the agent whose proposal is checked, so it counts towards that agent's budget.
+The session's usage is logged to the agent whose proposal is checked, so it counts towards that agent's budget. When the check ends, its sandbox is stopped, `verdict.json` is kept in the agent's `logs/` and the checker workspace is deleted. `end(agent id)` cancels a check still running when its agent ends: `check` raises `CheckEnded`, the propose route answers 503 as for a failed check, and the proposal stays unchecked.
 
 ## GPU leases
 
@@ -781,7 +779,7 @@ sequenceDiagram
     end
 ```
 
-The button's form carries `hx-preserve` and an id that names the state, so a poll keeps the very element while the state is unchanged and a click is never lost to a refresh. The refusal message is swapped out of band into an element outside the polled one. `save_checked` is the one rule both ways of changing settings go through: a running swarm needs a goal.
+The button's form carries `hx-preserve` and an id that names the state, so a poll keeps the very element while the state is unchanged and a click is never lost to a refresh. The refusal message is swapped out of band into an element outside the polled one. `save_checked` is the one rule both ways of changing settings go through: a running swarm needs a goal. Both wake the orchestrator, so a start or a save takes effect without waiting for the spawner's tick.
 
 ### Settings page
 
@@ -789,7 +787,7 @@ The button's form carries `hx-preserve` and an id that names the state, so a pol
 |---|---|
 | `GET /settings` | The form with the settings in effect; `?revision=N` fills it with an old revision. |
 | `POST /settings` | Validates through `Settings`; problems re-render the form (422) with the entered values, a save redirects to `?saved=N`, a save without changes to `?unchanged=1`. |
-| `GET /settings/revisions` | Every revision: when, how long in effect, what changed, agents spawned under it. |
+| `GET /settings/revisions` | Every revision: when, how long in effect, what changed, agents spawned under it (linked to the Agents list filtered by revision). |
 | `GET /settings/revisions/{id}` | One revision: its changes against the one before (the defaults for the first), and all its values. |
 | `GET`, `POST /settings/swarm` | The swarm control, see above. |
 
@@ -851,7 +849,7 @@ flowchart LR
 | Route | Does |
 |---|---|
 | `GET /assignments` | The queue form and the list. `report` (repeatable) preselects reports, eg. from the report view's "Assign agents to this report" link. |
-| `POST /assignments` | Validates type, count (1 to 50), message and the picked reports; queues the assignment and redirects, or shows the form again with the problems and the entered values (422). |
+| `POST /assignments` | Validates type, count (1 to 50), message and the picked reports; queues the assignment and redirects, or shows the form again (422) with the entered values and each problem in the summary and at its field, as on the Settings page. |
 | `GET /assignments/list` | The list alone. While an assignment has agents waiting or running, the list carries `hx-trigger="every 3s"` and replaces itself, so polling stops by itself. |
 | `POST /assignments/{id}/cancel` | Moves `remaining` to `cancelled`; spawned agents keep running. |
 
@@ -861,10 +859,10 @@ The report picker holds every research report in the page and filters it in the 
 
 | Route | Does |
 |---|---|
-| `GET /agents` | The GPU summary and the list, newest first, the newest 100 unless `all` is set. `status` (`active`, `done`, `failed`) and `type` filter it. The list replaces itself every 3 s with its current filters, and brings the GPU summary along as an out-of-band swap. |
-| `GET /agents/{id}` | The agent: facts with budget meters, session log, checker log, prompts, proposals with verdicts, the reports it was given with the reason. |
+| `GET /agents` | The GPU summary and the list, newest first, the newest 100 unless `all` is set. `status` (`active`, `done`, `failed`), `type` and `revision` (the settings revision spawned under) filter it. The list replaces itself every 3 s with its current filters, and brings the GPU summary along as an out-of-band swap. |
+| `GET /agents/{id}` | The agent: facts with budget meters, session log, checker log (not for an overview agent), prompts, proposals with verdicts, the reports it was given with the reason, and the hosts of `denied-hosts.log` with their counts if the file exists. |
 | `GET /agents/{id}/log/{session\|checker}` | A part of a log as transcript entries (see below). |
-| `GET /agents/{id}/raw/{file}` | One of the agent's log files as plain text: `session.log`, `checker.log`, `prompt.md`, `resume.md`, `checker-prompt.md`, `verdict.json`. |
+| `GET /agents/{id}/raw/{file}` | One of the agent's log files as plain text: `session.log`, `checker.log`, `prompt.md`, `resume.md`, `checker-prompt.md`, `verdict.json`, `denied-hosts.log`. |
 | `POST /agents/{id}/stop` | `Orchestrator.stop_agent`, then the page reloads. |
 
 The list and the view are built from the agent rows, the usage totals and `GpuPool.snapshot()`. An agent counts as live while its status is not terminal, while it still holds a slot, and for a few seconds after it ended, so that the last log lines are fetched. While it is live, the view's header polls `GET /agents/{id}`, which answers with the header and, out of band, the side column and the prompts; an opened prompt is kept across these swaps (`hx-preserve`).
