@@ -50,16 +50,24 @@ async def receive_seed(
     if request.headers.get("content-type", "").split(";", 1)[0].lower() != "multipart/form-data":
         return None, ["Choose a folder containing report.md."], True
     body = _bounded_body(request, max_bytes + 8 * 2**20)
+    parser = _FolderParser(
+        request.headers, body, max_files=MAX_UPLOAD_FILES, max_fields=2, max_part_size=4096
+    )
     try:
-        form = await _FolderParser(
-            request.headers, body, max_files=MAX_UPLOAD_FILES, max_fields=2, max_part_size=4096
-        ).parse()
+        form = await parser.parse()
     except MultiPartException as error:
-        return None, [error.message], True
+        return None, [error.message], "give_to_all" in dict(parser.items)
+    except OSError:
+        return None, ["The uploaded files could not be saved."], "give_to_all" in dict(parser.items)
     try:
         give_to_all = "give_to_all" in form
         uploads = form.getlist("files")
         try:
+            if any(
+                name != "files" and isinstance(value, UploadFile)
+                for name, value in form.multi_items()
+            ):
+                raise ValueError("The upload contains an unexpected file field.")
             if not uploads or any(not isinstance(file, UploadFile) for file in uploads):
                 raise ValueError("Choose a folder containing report.md.")
             files = [file for file in uploads if isinstance(file, UploadFile)]
