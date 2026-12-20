@@ -26,6 +26,7 @@
 - Avoid verbose comments
 - Avoid redundant tests
 - Keep unit tests fast
+- Every setting, table column and other non-obvious field in the UI has a question mark icon next to it with a hoverable tooltip
 - Manually test frontend changes in a browser with the Playwright CLI
   - Use `playwright-cli`, not Playwright scripts
   - Each sub-agent uses its own session: `playwright-cli -s=<name> ...`, and closes it when done
