@@ -110,6 +110,7 @@ src/etal/
     markdown.py      render_markdown, render_report: report markdown to sanitised HTML; rewrite_url
     report_files.py  resolve (safe paths inside a report folder), list_files, raw_response
     seed_upload.py   bounded multipart folder upload and temporary staging for seed import
+    seed-guide.md    copyable instructions for coding agents preparing seed reports
     agent_logs.py    read (whole lines of a log by byte range), the agent files a page may
                      serve, denied_hosts
     pages/
@@ -330,7 +331,7 @@ Only `reports/` and `logs/` are read by the pages. With the `delete_workspaces` 
 
 `reports/seed.py` has `import_seed(storage, folder, max_bytes, give_to_all)` for the human's own report: the folder is validated where it lies, under its own name, and then stored as `seed-<6 hex>` (an id no agent has) without an author. It returns the report, or the problems to fix in the folder. The seed form can copy a folder from an absolute path on the server or upload a folder chosen in the browser. `web/seed_upload.py` uses a bounded multipart stream with disk spooling, rejects unsafe or conflicting relative paths, restores the folder tree in temporary storage and passes it to `import_seed`. The seed importer also rejects `.etal` and active swarm data folders.
 
-The Add seed report page previews `web/examples/seed-baseline/report.md` for copying and offers the same report plus a minimal training script with a GPU memory request as a ZIP download.
+The Add seed report page displays `web/seed-guide.md` as copyable Markdown instructions for coding agents, with a complete example report, training script and figure.
 
 ```mermaid
 flowchart LR

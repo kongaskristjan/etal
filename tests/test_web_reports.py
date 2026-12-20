@@ -4,9 +4,7 @@ adding a seed report and asking for an overview."""
 import dataclasses
 import re
 from html import unescape
-from io import BytesIO
 from types import SimpleNamespace
-from zipfile import ZipFile
 
 import pytest
 from fastapi import HTTPException
@@ -18,6 +16,7 @@ from etal.settings import ModelRef, current_settings, save_settings
 from etal.storage import AgentStatus, CitationType, DeliveryReason, SpecialType, Storage, Usage
 from etal.web import report_files
 from etal.web.markdown import render_markdown, rewrite_url
+from etal.web.pages.reports import SEED_GUIDE
 
 HOSTILE = """
 <script>alert(1)</script>
@@ -421,17 +420,20 @@ def test_seed_server_path_cannot_copy_swarm_data(swarm, tmp_path):
     assert len(storage.list_reports()) == 2
 
 
-def test_seed_example_download_matches_preview_and_imports(swarm):
+def test_seed_guide_matches_source_and_its_example_imports(swarm):
     page = swarm.get("/reports/seed").text
-    snippet = unescape(re.search(r'<pre id="seed-markdown"[^>]*>(.*?)</pre>', page, re.S)[1])
-    response = swarm.get("/reports/seed/example.zip")
-    assert response.status_code == 200 and response.headers["content-type"] == "application/zip"
-    assert 'filename="seed-baseline.zip"' in response.headers["content-disposition"]
-    with ZipFile(BytesIO(response.content)) as archive:
-        assert set(archive.namelist()) == {"seed-baseline/report.md", "seed-baseline/code/train.py"}
-        files = [("files", (name, archive.read(name))) for name in archive.namelist()]
-        content = archive.read("seed-baseline/report.md")
-    assert content.decode() == snippet
+    assert "Instructions for AI agents" in page and "Copy to clipboard" in page
+    assert page.count("<pre ") == 1
+    snippet = unescape(re.search(r'<pre id="seed-instructions"[^>]*>(.*?)</pre>', page, re.S)[1])
+    assert snippet == SEED_GUIDE.read_text(encoding="utf-8")
+    report = re.search(r"```markdown\n(.*?)```", snippet, re.S)[1]
+    code = "\n".join(re.findall(r"```python\n(.*?)```", snippet, re.S))
+    compile(code, "code/train.py", "exec")
+    files = [
+        ("files", ("seed-report/report.md", report.encode())),
+        ("files", ("seed-report/code/train.py", code.encode())),
+        ("files", ("seed-report/assets/loss.png", b"generated figure")),
+    ]
 
     added = swarm.post("/reports/seed/upload", files=files)
     assert added.status_code == 303
@@ -439,12 +441,8 @@ def test_seed_example_download_matches_preview_and_imports(swarm):
     assert seed.title == "Linear fit baseline" and not seed.give_to_all
     view = swarm.get(added.headers["location"]).text
     assert "python code/train.py" in view
-    assert "etal_gpu.request_gpu" in view
-    assert b"request_gpu(256)" in swarm.get(f"/reports/{seed.id}/raw/code/train.py").content
-    standalone = swarm.post(
-        "/reports/seed/upload", files=[("files", ("example/report.md", content))]
-    )
-    assert standalone.status_code == 303
+    assert f'<img src="/reports/{seed.id}/raw/assets/loss.png"' in view
+    assert swarm.get(f"/reports/{seed.id}/raw/code/train.py").content == code.encode()
 
 
 def test_overviews_are_asked_for_and_easy_to_find(swarm, monkeypatch):

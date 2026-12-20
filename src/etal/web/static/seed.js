@@ -1,17 +1,17 @@
-/* Copy the starter report exactly as shown, with selection as a fallback. */
+/* Copy the seed report instructions exactly as shown, with selection as a fallback. */
 
 var seedCopy = document.getElementById("seed-copy");
-var seedMarkdown = document.getElementById("seed-markdown");
+var seedInstructions = document.getElementById("seed-instructions");
 var seedCopyStatus = document.getElementById("seed-copy-status");
 
 seedCopy.hidden = false;
 seedCopy.addEventListener("click", async function () {
   try {
-    await navigator.clipboard.writeText(seedMarkdown.textContent);
+    await navigator.clipboard.writeText(seedInstructions.textContent);
     seedCopyStatus.textContent = "Copied";
   } catch {
     var range = document.createRange();
-    range.selectNodeContents(seedMarkdown);
+    range.selectNodeContents(seedInstructions);
     var selection = window.getSelection();
     selection.removeAllRanges();
     selection.addRange(range);

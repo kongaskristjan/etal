@@ -43,43 +43,15 @@
     <p class="submit-row"><button type="submit" class="primary">Add seed report</button> <a href="/reports">Cancel</a></p>
   </form>
 
-  <section class="seed-example" aria-labelledby="seed-example-title">
-    <div class="seed-example-head">
-      <h2 id="seed-example-title">Example seed report</h2>
-      <a class="button" href="/reports/seed/example.zip">Download example ZIP</a>
-    </div>
-    <p>Download a minimal report folder with the example Markdown and a training script, or create your own folder.</p>
-    <div class="seed-example-grid">
-      <div>
-        <h3>1. Create a folder</h3>
-        <p>Keep all the files for your report together in one folder.</p>
-        <pre class="seed-code">seed-baseline/
-├── report.md
-├── code/    <span class="dim">(optional)</span>
-│   └── train.py
-└── assets/  <span class="dim">(optional)</span>
-    └── comparisons.svg</pre>
-        <dl class="seed-files">
-          <dt><code>report.md</code></dt>
-          <dd>All your written findings, notes and instructions in Markdown. Required.</dd>
-          <dt><code>code/</code></dt>
-          <dd>Scripts, source files and instructions for running them.</dd>
-          <dt><code>assets/</code></dt>
-          <dd>Figures, plots and other supporting files. Link to each figure in the report.</dd>
-        </dl>
+  <section class="seed-guide" aria-labelledby="seed-guide-title">
+    <h2 id="seed-guide-title">Instructions for AI agents</h2>
+    <p>Copy these instructions into your coding agent to have it prepare a seed report.</p>
+    <div class="seed-snippet">
+      <div class="seed-snippet-head">
+        <span id="seed-copy-status" role="status"></span>
+        <button type="button" id="seed-copy" hidden>Copy to clipboard</button>
       </div>
-      <div>
-        <h3>2. Write <code>report.md</code></h3>
-        <p>Copy this example into <code>report.md</code>. The download also includes <code>code/train.py</code>.</p>
-        <div class="seed-snippet">
-          <div class="seed-snippet-head">
-            <strong><code>report.md</code></strong>
-            <span id="seed-copy-status" role="status"></span>
-            <button type="button" id="seed-copy" hidden>Copy Markdown</button>
-          </div>
-          <pre id="seed-markdown" class="seed-code">{{ example_markdown }}</pre>
-        </div>
-      </div>
+      <pre id="seed-instructions" class="seed-code">{{ seed_guide }}</pre>
     </div>
   </section>
 </div>

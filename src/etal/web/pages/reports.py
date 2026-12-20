@@ -5,14 +5,12 @@ import math
 import mimetypes
 from collections.abc import Callable
 from dataclasses import dataclass
-from io import BytesIO
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from etal.orchestrator.loop import LaunchError
 from etal.reports.seed import import_seed
@@ -43,7 +41,7 @@ NAV = NavEntry("Reports", "/reports", order=10)
 router = APIRouter(prefix="/reports")
 
 MAX_TEXT_BYTES = 512_000
-SEED_EXAMPLE = WEB_DIR / "examples" / "seed-baseline"
+SEED_GUIDE = WEB_DIR / "seed-guide.md"
 
 # Cited-by counts in display order, named from the cited report's point of view.
 CITED_BY_LABELS = {
@@ -238,25 +236,11 @@ def _seed_page(
             "problems": problems or [],
             "max_bytes": max_bytes,
             "max_files": MAX_UPLOAD_FILES,
-            "example_markdown": (SEED_EXAMPLE / "report.md").read_text(encoding="utf-8"),
+            "seed_guide": SEED_GUIDE.read_text(encoding="utf-8"),
         },
     )
     response.status_code = 422 if problems else 200
     return response
-
-
-@router.get("/seed/example.zip")
-async def seed_example() -> Response:
-    """Download the standalone example report and its training script."""
-    data = BytesIO()
-    with ZipFile(data, "w", compression=ZIP_DEFLATED) as archive:
-        for path in ("report.md", "code/train.py"):
-            archive.write(SEED_EXAMPLE / path, f"{SEED_EXAMPLE.name}/{path}")
-    return Response(
-        data.getvalue(),
-        media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="seed-baseline.zip"'},
-    )
 
 
 @router.post("/seed")
